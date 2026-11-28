@@ -1,9 +1,27 @@
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { reviewedSportingTerms } from './buyer-review.js';
-import { PublicKey } from '@solana/web3.js';
+import { PublicKey,Transaction } from '@solana/web3.js';
 import { TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import { grantSettlement, transferTerms, reserveFunding } from './player-transfer.js';
+import { checkPurchasePayroll,purchasePayroll } from './incoming-transfers.js';
+
+// A payroll-backed sale can become ineligible between review and broadcast.
+// Keep the fee sponsor's spendable signature in the private operator journal.
+export function managerPurchase(encoded) {
+  const tx=Transaction.from(Buffer.from(encoded,'base64'));
+  tx.signatures[0].signature=null;
+  return tx.serialize({requireAllSignatures:false}).toString('base64');
+}
+
+export function reservedPurchase(db,trial) {
+  const row=db.prepare('SELECT journal FROM grant_sales WHERE mint=? AND revision=?')
+    .get(String(trial.listing.playerMint),trial.listing.grant.revision);
+  if (!row) throw Error('Missing reserved purchase approval.');
+  const {purchase}=JSON.parse(row.journal);
+  if (managerPurchase(purchase)!==trial.purchase) throw Error('The purchase differs from its manager approvals.');
+  return purchase;
+}
 
 // Private operator inputs. Neither control groups nor the initial funded
 // amount are accepted from a manager's listing or purchase request.
@@ -42,6 +60,7 @@ export function openGrantLedger(filename, {genesis, treasury, controlGroups, rev
     const row = get(playerMint);
     if (!row || row.bb !== address(bbMint) || row.sponsor !== address(sponsor) || row.owner !== address(seller))
       throw new Error('No matching grant record for this title, currency and seller.');
+    checkPurchasePayroll(db,{bbMint,sponsor},buyer);
     if (buyer.equals(seller) || buyer.equals(sponsor) || [buyer,seller,sponsor].some(key=>key.equals(treasury)))
       throw new Error('Separate club, payroll and grant treasury accounts are required.');
     const held = reviewHolds.find(h=>h.clubs.includes(row.owner) && h.clubs.includes(address(buyer)));
@@ -86,6 +105,9 @@ export function openGrantLedger(filename, {genesis, treasury, controlGroups, rev
         .run(address(playerMint),address(bbMint),address(sponsor),address(seller),claim,claim);
     },
     quote,
+    requiresPayroll:listing=>Boolean(purchasePayroll(db,listing)),
+    reservedPurchase:trial=>reservedPurchase(db,trial),
+    checkBuyer:(listing,buyer)=>checkPurchasePayroll(db,listing,buyer),
     pending(mint) {
       return db.prepare('SELECT signature,journal FROM grant_sales WHERE mint=? AND receipt IS NULL').get(address(mint));
     },
@@ -98,6 +120,8 @@ export function openGrantLedger(filename, {genesis, treasury, controlGroups, rev
           return existing.receipt ? JSON.parse(existing.receipt) : null;
         }
         const {grant,disclosures,sportingReview} = quote(trial.listing,trial.buyer);
+        if (Boolean(trial.payrollApproval)!==this.requiresPayroll(trial.listing))
+          throw Error('Transfer payroll changed. Review the purchase again.');
         if (disclosures!==trial.listing.disclosures || !isDeepStrictEqual(sportingReview,trial.sportingReview))
           throw new Error('The buyer sporting review changed. Review the sale again.');
         if (!isDeepStrictEqual(trial.listing.grant,grant))

@@ -86,8 +86,8 @@ export function sportingRegister(db,clock=Date.now) {
         db.prepare('INSERT OR IGNORE INTO sporting_players VALUES(?,?,?,?,?)').run(player,mint,genesis,bb,sponsor);
         if (!db.prepare('SELECT 1 FROM sporting_players WHERE player=? AND mint=? AND genesis=? AND bb=? AND sponsor=?')
           .get(player,mint,genesis,bb,sponsor)) throw new Error('Conflicting pilot player or network binding.');
-        db.prepare("INSERT OR IGNORE INTO sporting_sales(reference,player,seller,buyer,terms,status) VALUES(?,?,?,?,?,'pending')")
-          .run(reference,player,seller,buyer,JSON.stringify(terms));
+        db.prepare('INSERT OR IGNORE INTO sporting_sales(reference,player,seller,buyer,terms,status) VALUES(?,?,?,?,?,?)')
+          .run(reference,player,seller,buyer,JSON.stringify(terms),terms.payrollApproval?'approved':'pending');
         const row=db.prepare('SELECT status FROM sporting_sales WHERE reference=? AND player=? AND seller=? AND buyer=?')
           .get(reference,player,seller,buyer);
         if (!row) throw new Error('Club mapping changed for an existing transfer reference.');
@@ -97,17 +97,17 @@ export function sportingRegister(db,clock=Date.now) {
     unresolved({genesis,bbMint,sponsor}) {
       checkPilot(genesis,bbMint,sponsor);
       return db.prepare(`SELECT reference,terms,status FROM sporting_sales JOIN sporting_players USING(player)
-        WHERE genesis=? AND status IN ('pending','expired') ORDER BY sporting_sales.rowid`).all(genesis);
+        WHERE genesis=? AND status IN ('approved','pending','expired') ORDER BY sporting_sales.rowid`).all(genesis);
     },
     mark(reference,status) {
-      if (!['failed','expired'].includes(status)) throw new Error('Invalid transfer status.');
-      db.prepare("UPDATE sporting_sales SET status=? WHERE reference=? AND status IN ('pending','expired')").run(status,reference);
+      if (!['pending','failed','expired'].includes(status)) throw new Error('Invalid transfer status.');
+      db.prepare("UPDATE sporting_sales SET status=? WHERE reference=? AND status IN ('approved','pending','expired')").run(status,reference);
     },
     finalize(reference,{slot,position,effectiveAt},clock=Date.now) {
       return atomic(()=>{
         const observedAt=clock();
         const changed=db.prepare(`UPDATE sporting_sales SET status='finalized',slot=?,position=?,effectiveAt=?,observedAt=?
-          WHERE reference=? AND status IN ('pending','expired')`).run(slot,position,effectiveAt,observedAt,reference);
+          WHERE reference=? AND status IN ('approved','pending','expired')`).run(slot,position,effectiveAt,observedAt,reference);
         if (!changed.changes) return;
         // The registration and all still-editable squads change in the same
         // write transaction. An in-flight sheet then retries its version check.
@@ -121,7 +121,8 @@ export function sportingRegister(db,clock=Date.now) {
           WHERE r.key=s.player AND json_extract(r.value,'$.reference')=s.reference AND json_extract(r.value,'$.club')=s.buyer
             AND json_extract(r.value,'$.returnPending') IS NULL
           ORDER BY json_extract(f.state,'$.schedule.deadlineAt'),f.id LIMIT 1) AS firstFixture
-        FROM sporting_sales s ORDER BY s.rowid DESC`).all();
+        FROM sporting_sales s WHERE s.status='finalized' OR COALESCE(json_extract(s.terms,'$.payrollApproval'),0)=0
+        ORDER BY s.rowid DESC`).all();
     }
   };
 }

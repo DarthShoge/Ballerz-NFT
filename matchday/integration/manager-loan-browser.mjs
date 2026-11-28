@@ -105,6 +105,7 @@ export async function managerLoanJourney(browser,origin,agreement,managers,check
     await borrower.getByText('Northbank Athletic · Wage year 1').waitFor();
     await borrower.getByText('Total accrued · 0 test BB').waitFor();
     await borrower.getByText('This wage year is still open.').waitFor();
+    await borrower.getByText('Incoming transfers clear of wage arrears.').waitFor();
     await borrower.getByText(/Jude Kavan.*scheduled/).waitFor();
     assert.equal(await borrower.getByRole('heading',{name:'Purchase reserve funding'}).isVisible(),false);
     await parent.getByRole('link',{name:'My loans'}).click();

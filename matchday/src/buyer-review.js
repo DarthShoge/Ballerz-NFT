@@ -5,6 +5,7 @@ import { PublicKey } from '@solana/web3.js';
 import { ed25519 } from '@noble/curves/ed25519';
 import { buyerMessage } from '../public/buyer-message.js';
 import { clubs } from './football.js';
+import { attachSaleLedger } from './incoming-transfers.js';
 
 function initialise(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS transfer_discipline(
@@ -124,7 +125,7 @@ export function reviewedSportingTerms(filename,terms,buyer,genesis) {
 // Attach before BEGIN IMMEDIATE so a pending purchase cannot race a new loan.
 export function loanSaleBinding(db,filename) {
   if (filename) {
-    db.prepare('ATTACH DATABASE ? AS resale').run(realpathSync(filename));
+    attachSaleLedger(db,filename);
     db.exec('CREATE TABLE IF NOT EXISTS resale.grant_sporting_source(mint TEXT PRIMARY KEY,filename TEXT NOT NULL)');
   }
   function bind(terms,checkPending=true) {

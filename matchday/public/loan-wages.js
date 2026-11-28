@@ -7,7 +7,7 @@ const money=row=>BigInt(row.wholeBB).toLocaleString()+' test BB'+(row.remainder=
 let version=0,unwatch;
 function close() {
   version++;unwatch?.();unwatch=undefined;
-  for (const id of ['title','cutoff','total','lines','notice','settlement','sources']) el(id).replaceChildren();
+  for (const id of ['title','cutoff','total','lines','notice','settlement','sources','incoming']) el(id).replaceChildren();
   el('funding').hidden=true;
   el('report').hidden=true;el('open').disabled=false;
 }
@@ -29,6 +29,11 @@ el('lookup').onsubmit=async event=>{
     if (attempt!==version) return;
     const club=({northbank:'Northbank Athletic',eastport:'Eastport Rovers'})[result.club] ?? result.club;
     el('title').textContent=club+' · Wage year '+result.year;
+    const incoming=result.incomingTransfers;
+    if (incoming.status==='banned')
+      el('incoming').textContent='Incoming transfers blocked · '+BigInt(incoming.overdueBB).toLocaleString()+' test BB in overdue wages across all years.';
+    else if (incoming.status==='eligible') el('incoming').textContent='Incoming transfers clear of wage arrears.';
+    else el('incoming').textContent='Incoming transfers awaiting wage reconciliation.';
     for (const reserve of result.reserves) {
       for (const row of reserve.sources) {
         const li=document.createElement('li');

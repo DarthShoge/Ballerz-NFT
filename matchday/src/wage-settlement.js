@@ -4,6 +4,7 @@ import { clubs } from './football.js';
 import { finalizedWagePayment, payrollTerms, wagePaymentInstructions } from './wage-payment.js';
 import { clubReserves } from './wage-reserves.js';
 import { wageCollector } from './wage-collector.js';
+import { bindTransferPayroll } from './incoming-transfers.js';
 
 export function wageSettlement(db, rpc, config, statement, clock = Date.now) {
   db.exec(`CREATE TABLE IF NOT EXISTS wage_market (id INTEGER PRIMARY KEY CHECK(id=1), binding TEXT NOT NULL) STRICT;
@@ -26,6 +27,7 @@ export function wageSettlement(db, rpc, config, statement, clock = Date.now) {
     CREATE INDEX IF NOT EXISTS wage_refunds_sale ON wage_refunds(sale);
     CREATE TABLE IF NOT EXISTS wage_collections (signature TEXT PRIMARY KEY, club TEXT NOT NULL, sale TEXT NOT NULL,
       income TEXT NOT NULL, year INTEGER NOT NULL, amount TEXT NOT NULL, slot INTEGER NOT NULL) STRICT;`);
+  bindTransferPayroll(db,config());
   function market(club) {
     const epoch = db.prepare('SELECT start_at FROM world_clock WHERE id=1').get()?.start_at;
     if (!Number.isSafeInteger(epoch)) throw Error('Set the shared wage calendar first.');
