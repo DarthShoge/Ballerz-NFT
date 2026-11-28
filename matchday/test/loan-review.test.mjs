@@ -12,7 +12,7 @@ import { AccountLayout, MintLayout, TOKEN_PROGRAM_ID, getAssociatedTokenAddressS
 import { sportingRegister } from '../src/sporting-register.js';
 import { loanNetwork, loanTerms, reviewLoan } from '../src/loan-review.js';
 import { DEVNET_GENESIS } from '../src/devnet-settlement.js';
-import { GAME_WEEK_MS } from '../src/world-clock.js';
+import { GAME_WEEK_MS,GAME_YEAR_MS } from '../src/world-clock.js';
 
 const startAt=Date.UTC(2027,0,1);
 const request={player:'northbank-7',borrower:'northbank',startAt,endAt:startAt+4*GAME_WEEK_MS};
@@ -68,6 +68,31 @@ function pilotTitle(db) {
   }};
   return {rpc,register,sale,pilot,holding,parent,borrower};
 }
+
+test('a free incoming loan waits for full repayment and rechecks the borrower at the last approval',async t=>{
+  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+  const {rpc,register,sale,pilot,parent,borrower}=pilotTitle(db), now=startAt-1000;
+  register.finalize(sale.reference,{slot:25,position:0,effectiveAt:now-1},()=>now);
+  const desk=loanAgreements(db,rpc,()=>pilot,()=>now);
+  db.exec("CREATE TABLE wage_closings(club,year,arrears); CREATE TABLE world_clock(id,start_at)");
+  db.prepare('INSERT INTO world_clock VALUES(1,?)').run(now-2*GAME_YEAR_MS);
+  const add=db.prepare('INSERT INTO wage_closings VALUES(?,?,?)');
+  add.run('eastport',1,'900');add.run('northbank',1,'0');add.run('northbank',2,'0');
+  const terms=(await desk.propose({...request,borrowerWageBps:0})).terms;
+  const approve=k=>desk.approve(terms.id,String(k.publicKey),Buffer.from(ed25519.sign(Buffer.from(loanMessage(terms)),k.secretKey.slice(0,32))).toString('base64'));
+  await approve(parent);
+  const balance=db.prepare("UPDATE wage_closings SET arrears=? WHERE club='northbank' AND year=1");
+  for (const overdue of ['100','1']) {
+    balance.run(overdue);
+    await assert.rejects(desk.propose(request),/overdue wages/);
+    await assert.rejects(approve(borrower),/overdue wages/);
+    assert.equal(desk.get(terms.id).confirmedAt,null);
+  }
+  balance.run('0');
+  assert.equal((await approve(borrower)).confirmedAt,now);
+  balance.run('25');
+  assert.equal((await approve(borrower)).confirmedAt,now);
+});
 
 test('a loan quote requires matching finalized title and cannot change sporting rights',async t=>{
   const db=new DatabaseSync(':memory:');t.after(()=>db.close());

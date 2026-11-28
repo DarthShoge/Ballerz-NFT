@@ -16,6 +16,8 @@ const rpc=new Connection(endpoint,'finalized');
 const local=['127.0.0.1','localhost','[::1]'].includes(new URL(endpoint).hostname);
 do {
   const config=load(file);
+  if (config.saleLedger) config.saleLedger=path(config.saleLedger);
+  if (config.grantLedger) config.grantLedger=path(config.grantLedger);
   config.genesis=(local && config.validatorGenesis) || DEVNET_GENESIS;
   const store=openStore(path(config.fixtureDb));
   try {
@@ -26,7 +28,7 @@ do {
     if (config.grantLedger) {
       let grants;
       try {
-        grants=new DatabaseSync(path(config.grantLedger),{readOnly:true});
+        grants=new DatabaseSync(config.grantLedger,{readOnly:true});
         for (const row of grants.prepare('SELECT mint,journal FROM grant_sales ORDER BY rowid').iterate())
           if (Object.hasOwn(config.players,row.mint)) journals.push(JSON.parse(row.journal));
       } catch (error) { errors.push(error.message); } finally { grants?.close(); }

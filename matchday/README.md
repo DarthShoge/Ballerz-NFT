@@ -183,6 +183,14 @@ Run `node scripts/collect-loan-wages.mjs operator.json eastport reserve /private
 
 General collections leave room for eligible purchase reserves in the oldest outstanding bill.
 
+#### Incoming transfers and wage arrears
+
+The funded pilot checks the receiving club at purchase review, reservation and submission, and before issuing or approving an incoming loan. A positive unpaid balance in any closed wage year blocks arrivals, including zero-fee loans. A partial payment keeps the ban in force. The finalized receipt that clears the last overdue BB restores eligibility on the next attempt. Outgoing sales, existing loans and match selection continue. Managers can see their current club-wide status under **My loans → Club loan wages**, even when viewing an earlier year.
+
+Set `saleLedger` in the payroll operator configuration to the grant sale database for the funded market. Open the loan desk or run the payroll reconciler before issuing funded purchases. This permanently connects all titles in that BB mint and sponsor market to the same sporting database. Configure each buyer wallet in `wallets` and reopen the desk after adding an alias. A missing club binding or an unclosed completed wage year holds a purchase for reconciliation. Reconcile outstanding legacy signed purchases before first attaching payroll.
+
+The manager's payroll-backed purchase approval contains the club signatures. The private operator journal retains the fee sponsor signature for submission after the eligibility check. Keep that journal private. A finalized transfer can always be recovered by its receipt. The standalone first-transfer demo uses its own fixed assets and game accounts. [Incoming transfer ban decision](../docs/studio/founder-rules.md#incoming-transfer-ban) · [S10-03](../docs/studio/backlog.md#s10-03) · [#68](https://github.com/DarthShoge/Ballerz-NFT/issues/68)
+
 #### Purchase reserve funding and refunds
 
 The grant operator can award a restricted wage contribution using a `wageBursaries` entry with `playerMint`, `buyer`, `revision`, `owner` and whole-BB `bb`. Assign a dedicated operator-controlled source wallet per beneficiary. Its BB token account must authorize the custody sponsor for the intended SPL allowance. The transfer review shows the award and the buyer's debit. At settlement the purchase draws both contributions atomically into wage custody. A historical purchase without an award is entirely club-funded.

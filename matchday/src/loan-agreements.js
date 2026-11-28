@@ -7,6 +7,7 @@ import { clubWallets } from './club-wallets.js';
 import { sportingRegister } from './sporting-register.js';
 import { loanWages } from './loan-wages.js';
 import { buyerReviews,loanSaleBinding } from './buyer-review.js';
+import { incomingStatus,requireIncoming,IncomingTransferError } from './incoming-transfers.js';
 
 export class LoanError extends Error {
   constructor(message, status = 409) { super(message); this.status = status; }
@@ -66,6 +67,8 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
     if (ownership.get(terms.player)?.reference !== terms.ownershipReference)
       throw new LoanError('The registered owner changed. Request a new agreement.');
     if (now >= terms.startAt) throw new LoanError('The approval deadline has passed.');
+    try {requireIncoming(incomingStatus(db,terms.borrower,now,Boolean(config.wageSettlement)));}
+    catch(error) {if (error instanceof IncomingTransferError) throw new LoanError(error.message);throw error;}
   }
   async function propose(request) {
     if (!request || Object.keys(request).some(key=>!['player','borrower','startAt','endAt','borrowerWageBps'].includes(key)))

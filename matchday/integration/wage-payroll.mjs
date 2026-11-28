@@ -3,7 +3,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { Keypair, Transaction, SystemProgram, sendAndConfirmTransaction } from '@solana/web3.js';
 import { getAssociatedTokenAddressSync } from '@solana/spl-token';
-import { fixedMint } from '../scripts/transfer-trial.mjs';
+import { fixedMint,signTrial,settleTrial } from '../scripts/transfer-trial.mjs';
+import { openGrantLedger } from '../src/grant-ledger.js';
+import { indexTransfers } from '../src/registration-index.js';
 import { openStore } from '../src/local-store.js';
 import { clubLoanWages } from '../src/club-loan-wages.js';
 import { loanAgreements } from '../src/loan-agreements.js';
@@ -13,18 +15,26 @@ import { wageStatementMessage } from '../public/wage-statement-message.js';
 
 export async function wagePayrollJourney(rpc,payer,world) {
   const source = Keypair.generate(), treasury = Keypair.generate().publicKey;
-  const mint = await fixedMint(rpc,payer,'wage-settlement-bb',[[source.publicKey,105n],[treasury,0n]]);
+  const manager=Keypair.generate(),seller=Keypair.generate(),alias=Keypair.generate();
+  const wallet=String(manager.publicKey);
+  const mint = await fixedMint(rpc,payer,'wage-settlement-bb',[[source.publicKey,105n],[treasury,0n],[manager.publicKey,2n]]);
+  const title=await fixedMint(rpc,payer,'wage-ban-test-title',[[seller.publicKey,1n]]);
   await sendAndConfirmTransaction(rpc,new Transaction().add(SystemProgram.transfer({
     fromPubkey:payer.publicKey,toPubkey:source.publicKey,lamports:2000000})),[payer],{commitment:'finalized'});
   const file = join(world,'year-end-wages.sqlite');
   const store = openStore(file);
   const epoch = Math.min(Date.now(),(await rpc.getBlockTime(await rpc.getSlot('finalized')))*1000)-GAME_YEAR_MS-10000;
-  const manager = Keypair.generate(), wallet=String(manager.publicKey);
+  const saleLedger=join(world,'wage-ban-grants.sqlite');
   const config = {genesis:await rpc.getGenesisHash(),sponsor:String(payer.publicKey),bbMint:String(mint),
-    wallets:{[wallet]:'eastport'},loanManagers:{eastport:wallet},
-    players:{winger:'northbank-7'},wageSettlement:{treasury:String(treasury),
+    saleLedger,wallets:{[wallet]:'eastport',[alias.publicKey]:'eastport',[seller.publicKey]:'northbank'},loanManagers:{eastport:wallet},
+    players:{winger:'northbank-7',[title]:'northbank-5'},wageSettlement:{treasury:String(treasury),
       payroll:{eastport:String(source.publicKey),northbank:String(Keypair.generate().publicKey)}}};
   let db = new DatabaseSync(file);
+  const grants=openGrantLedger(saleLedger,{genesis:config.genesis,treasury:Keypair.generate().publicKey,
+    controlGroups:new Map([[wallet,'A'],[String(alias.publicKey),'A'],[String(seller.publicKey),'B']])});
+  const listing={bbMint:mint,playerMint:title,sponsor:payer.publicKey,seller:seller.publicKey,price:1,wages:0};
+  const quote=(buyer=manager)=>grants.quote(listing,buyer.publicKey);
+  const buy=reviewedTerms=>signTrial(rpc,payer,seller,manager,{bbMint:mint,playerMint:title},{ledger:grants,reviewedTerms});
   try {
     store.worldStart(epoch);
     store.registration.observe({mint:'winger',player:'northbank-7',genesis:config.genesis,bb:String(mint),
@@ -32,21 +42,37 @@ export async function wagePayrollJourney(rpc,payer,world) {
     store.registration.finalize('original',{slot:1,position:0,effectiveAt:epoch-1},()=>epoch);
     const desk = loanAgreements(db,rpc,()=>config);
     desk.publishRate({mint:'winger',year:1,annualBB:100});
+    const open = () => clubLoanWages(db,()=>config,Date.now,rpc).settlement;
+    let payroll = open();
+    await grants.register(listing,0);
+    assert.throws(()=>quote(),/completed wage years/);
+    await payroll.reconcile('eastport');
+    const reviewed=quote();
+    const approved=await buy(reviewed);
+    assert.equal(Transaction.from(Buffer.from(approved.purchase,'base64')).signature,null);
+    await indexTransfers(rpc,store.registration,config,[approved]);
+    assert.ok(store.registration.status().every(row=>row.player!=='northbank-5'));
     const terms = {mint:'winger',player:'northbank-7',ownershipReference:'original',parent:'eastport',borrower:'northbank',
       borrowerWageBps:0,parentWageBps:10000,startAt:epoch,endAt:epoch+GAME_YEAR_MS};
     db.prepare(`INSERT INTO loan_agreements(id,mint,startAt,endAt,terms,checkedSlot,parentSignature,borrowerSignature,confirmedAt,ownershipSlot)
       VALUES('example','winger',?,?,?,1,'p','b',?,1)`).run(epoch,terms.endAt,JSON.stringify(terms),epoch-1);
-    const open = () => clubLoanWages(db,()=>config,Date.now,rpc).settlement;
-    let payroll = open();
     const pay = async amount => {
       const prepared = await payroll.prepare('eastport',String(amount));
       const tx = Transaction.from(Buffer.from(prepared.unsignedTransaction,'base64'));
       return sendAndConfirmTransaction(rpc,tx,[source],{commitment:'finalized'});
     };
     assert.equal((await payroll.reconcile('eastport')).years[0].arrears,'100');
+    assert.throws(()=>quote(),/overdue wages/);
+    assert.throws(()=>quote(alias),/overdue wages/);
+    await payroll.reconcile('northbank');
+    grants.checkBuyer(listing,seller.publicKey);
+    assert.throws(()=>quote(Keypair.generate()),/Bind the buyer wallet/);
+    await assert.rejects(settleTrial(rpc,approved,grants),/overdue wages/);
     const first = await pay(40);
     await assert.rejects(payroll.reconcile('northbank',first),/authority/);
     assert.equal((await payroll.reconcile('eastport',first)).years[0].arrears,'60');
+    await assert.rejects(buy(reviewed),/overdue wages/);
+    assert.equal((await rpc.getTokenAccountBalance(getAssociatedTokenAddressSync(title,seller.publicKey),'finalized')).value.amount,'1');
     db.close(); db = new DatabaseSync(file); payroll = open();
     assert.equal((await payroll.reconcile('eastport',first)).years[0].paid,'40');
     const second = await pay(65);
@@ -61,9 +87,22 @@ export async function wagePayrollJourney(rpc,payer,world) {
     const proof=statements.challenge(wallet,origin,1);
     const signature=Buffer.from(ed25519.sign(Buffer.from(wageStatementMessage(origin,wallet,proof)),
       manager.secretKey.slice(0,32))).toString('base64');
-    const {settlement}=statements.read({wallet,year:1,nonce:proof.nonce,signature},origin);
+    const {settlement,incomingTransfers}=statements.read({wallet,year:1,nonce:proof.nonce,signature},origin);
+    assert.equal(incomingTransfers.status,'eligible');
     assert.equal(settlement.paid,'100');
     assert.equal(settlement.arrears,'0');
     assert.equal(settlement.slot,Math.max(...results.map(row=>row.slot)));
-  } finally {db.close();store.close();}
+    // Refresh only after normal recovery proves that an old offer expired.
+    let receipt,completed=approved;
+    try {receipt=await settleTrial(rpc,approved,grants);}
+    catch(error) {
+      if (!/expired/i.test(error.message) || grants.pending(title)) throw error;
+      completed=await buy(quote());
+      receipt=await settleTrial(rpc,completed,grants);
+    }
+    assert.equal(receipt.buyerTitle.after,'1');
+    assert.equal(receipt.buyerBB.after,'1');
+    await indexTransfers(rpc,store.registration,config,[completed]);
+    assert.equal(store.registration.status().find(row=>row.reference===receipt.signature)?.buyer,'eastport');
+  } finally {grants.close();db.close();store.close();}
 }

@@ -9,6 +9,7 @@ import {
   getAssociatedTokenAddressSync, getAccount, getMint
 } from '@solana/spl-token';
 import { publishListing, purchaseListing, verifyTransfer } from '../src/player-transfer.js';
+import { managerPurchase } from '../src/grant-ledger.js';
 
 export async function fixedMint(rpc,sponsor,seed,initialHoldings) {
   const owner = sponsor.publicKey;
@@ -86,7 +87,11 @@ export async function signTrial(rpc, sponsor, seller, buyer, assets, {ledger,rev
     sportingReview:reviewedTerms.sportingReview}),publication:publication.serialize().toString('base64'),
     purchase:purchase.serialize().toString('base64')};
   // Commit the sole authorized revision before releasing spendable bytes.
-  if (ledger) ledger.reserve(trial,bs58.encode(purchase.signature));
+  if (ledger) {
+    if (ledger.requiresPayroll(listing)) trial.payrollApproval=true;
+    ledger.reserve(trial,bs58.encode(purchase.signature));
+    if (trial.payrollApproval) trial.purchase=managerPurchase(trial.purchase);
+  }
   return trial;
 }
 
@@ -97,7 +102,7 @@ export function parseTrial(json) {
   return trial;
 }
 
-export async function submitSigned(rpc,encoded,listing) {
+export async function submitSigned(rpc,encoded,listing,beforeSend) {
   const wire = Buffer.from(encoded,'base64');
   const tx = Transaction.from(wire);
   if (!tx.verifySignatures() || tx.recentBlockhash !== listing.blockhash) throw new Error('Invalid signed transaction.');
@@ -112,6 +117,7 @@ export async function submitSigned(rpc,encoded,listing) {
     if (!status) {
       if (!((await rpc.isBlockhashValid(listing.blockhash,{commitment:'confirmed'})).value))
         throw new Error('Listing expired. Check its original signature before requesting a new listing: ' + signature);
+      beforeSend?.();
       await rpc.sendRawTransaction(wire,{preflightCommitment:'confirmed'});
     }
     const confirmed = await rpc.confirmTransaction({signature,blockhash:listing.blockhash,
@@ -125,6 +131,8 @@ export async function submitSigned(rpc,encoded,listing) {
 }
 
 export async function settleTrial(rpc,trial,ledger) {
+  if (ledger && !Transaction.from(Buffer.from(trial.purchase,'base64')).signature)
+    trial={...trial,purchase:ledger.reservedPurchase(trial)};
   const published = Transaction.from(Buffer.from(trial.publication,'base64'));
   const purchase = Transaction.from(Buffer.from(trial.purchase,'base64'));
   const {lamports} = SystemInstruction.decodeCreateAccount(published.instructions[0]);
@@ -142,8 +150,9 @@ export async function settleTrial(rpc,trial,ledger) {
     await requireLegacyAssets(trial.listing);
   }
   try {
-    await submitSigned(rpc,trial.publication,trial.listing);
-    const {record,signature,tx} = await submitSigned(rpc,trial.purchase,trial.listing);
+    const checkBuyer=ledger && (()=>ledger.checkBuyer(trial.listing,trial.buyer));
+    await submitSigned(rpc,trial.publication,trial.listing,checkBuyer);
+    const {record,signature,tx} = await submitSigned(rpc,trial.purchase,trial.listing,checkBuyer);
     const receipt = {signature,playerMint:trial.listing.playerMint.toBase58(),bbMint:trial.listing.bbMint.toBase58(),
       ...verifyTransfer(record,tx,trial.listing,trial.buyer)};
     return ledger ? ledger.finalize(receipt,trial.buyer) : receipt;

@@ -8,6 +8,7 @@ import { AccountLayout, AuthorityType, ASSOCIATED_TOKEN_PROGRAM_ID, MINT_SIZE, M
   getAssociatedTokenAddressSync as ata } from '@solana/spl-token';
 import { FailedTransactionMetadata, LiteSVM } from 'litesvm';
 import { cancelListingVersion, publishListing, purchaseListing } from '../src/player-transfer.js';
+import { managerPurchase } from '../src/grant-ledger.js';
 
 test('underfunded wages roll back the fee and title; an expired signed purchase cannot close', () => {
   const svm = new LiteSVM().withSigverify(true).withBlockhashCheck(true);
@@ -82,6 +83,12 @@ test('underfunded wages roll back the fee and title; an expired signed purchase 
   listing.blockhash=svm.latestBlockhash();
   send(publishListing(listing,rent(MULTISIG_SIZE)),home,next);
   const sale=purchaseListing(listing,buyer);
+  sale.sign(operator,home,away);
+  const approval=Transaction.from(Buffer.from(managerPurchase(sale.serialize().toString('base64')),'base64'));
+  assert.equal(approval.verifySignatures(false),true);
+  assert.equal(approval.verifySignatures(),false);
+  assert.throws(()=>svm.sendTransaction(approval),/signature/i);
+  assert.equal(amount(playerMint,seller),1n);
   send(sale,home,away);
   assert.equal(amount(bbMint,treasury),70000n);
   assert.equal(amount(bbMint,seller),30000n);

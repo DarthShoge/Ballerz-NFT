@@ -3,6 +3,8 @@ import { getMint } from '@solana/spl-token';
 import bs58 from 'bs58';
 import { clubs } from './football.js';
 import { purchaseListing, verifyTransfer } from './player-transfer.js';
+import { DatabaseSync } from 'node:sqlite';
+import { reservedPurchase } from './grant-ledger.js';
 
 export function decodeTerms({listing,buyer}) {
   const decoded={price:listing.price,wages:listing.wages,blockhash:listing.blockhash,
@@ -28,12 +30,20 @@ function observe(register,config,journal) {
   if (!clubs.some(c=>c.squad.some(p=>p.id===player)) || bb!==config.bbMint || sponsor!==config.sponsor ||
       !clubs.some(c=>c.id===seller) || !clubs.some(c=>c.id===destination) || seller===destination)
     throw new Error('Unknown sporting player, currency, sponsor or club wallet.');
-  const signed=Transaction.from(Buffer.from(journal.purchase,'base64'));
+  let signed=Transaction.from(Buffer.from(journal.purchase,'base64'));
+  const withheld=!signed.signature && listing.grant;
+  if (withheld) {
+    const file=config.grantLedger??config.saleLedger;
+    if (!file) throw Error('Configure the private sale ledger to index a payroll-backed purchase approval.');
+    const ledger=new DatabaseSync(file,{readOnly:true});
+    try { signed=Transaction.from(Buffer.from(reservedPurchase(ledger,journal),'base64')); }
+    finally {ledger.close();}
+  }
   if (!signed.verifySignatures() || !signed.serializeMessage().equals(purchaseListing(listing,buyer).serializeMessage()))
     throw new Error('Purchase signatures do not match the registration terms.');
   const reference=bs58.encode(signed.signature);
   register.observe({reference,player,mint,bb,sponsor,seller,buyer:destination,genesis:config.genesis,
-    terms:{listing,buyer}});
+    terms:{listing,buyer,...((withheld || config.wageSettlement || journal.payrollApproval) && {payrollApproval:true})}});
 }
 
 async function reconcile(rpc,register,row,clock) {
@@ -43,6 +53,7 @@ async function reconcile(rpc,register,row,clock) {
     const height=await rpc.getBlockHeight('finalized');
     const status=(await rpc.getSignatureStatuses([row.reference],{searchTransactionHistory:true})).value[0];
     if (status?.confirmationStatus==='finalized' && status.err) register.mark(row.reference,'failed');
+    else if (status && row.status==='approved') register.mark(row.reference,'pending');
     else if (!status && height>listing.lastValidBlockHeight) register.mark(row.reference,'expired');
     return;
   }
