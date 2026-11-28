@@ -24,12 +24,14 @@ function disclosure(db,mint,now) {
     json_extract(s.terms,'$.buyer') AS owner,s.reference FROM sporting_players p JOIN sporting_sales s USING(player)
     WHERE p.mint=? AND s.status='finalized' ORDER BY s.slot DESC,s.position DESC LIMIT 1`).get(mint);
   if (!sale) return null;
-  const loans=db.prepare(`SELECT a.startAt,a.endAt,json_extract(a.terms,'$.borrower') AS borrower,
+  const loans=db.prepare(`SELECT a.id,a.startAt,a.endAt,json_extract(a.terms,'$.arrearsRecall') AS clause,json_extract(a.terms,'$.borrower') AS borrower,
     json_extract(a.terms,'$.borrowerWageBps') AS borrowerWageBps,json_extract(a.terms,'$.parentWageBps') AS parentWageBps
     FROM loan_agreements a WHERE a.mint=? AND a.confirmedAt IS NOT NULL AND
     (a.endAt>? OR EXISTS(SELECT 1 FROM sporting_loan_holds h WHERE h.agreement=a.id)
     OR EXISTS(SELECT 1 FROM sporting_loans l WHERE l.agreement=a.id AND l.returned=0))
-    ORDER BY a.startAt`).all(mint,now).map(loan=>({...loan,returnPending:loan.endAt<=now}));
+    ORDER BY a.startAt`).all(mint,now).map(({id,clause,...loan})=>({...loan,returnPending:loan.endAt<=now,
+      ...(clause && {arrearsRecall:true,recallPending:loan.endAt>now &&
+        !!db.prepare('SELECT 1 FROM loan_recall_requests WHERE agreement=?').get(id)})}));
   const suspension=db.prepare('SELECT remaining,checkedAt,revision FROM transfer_discipline WHERE mint=? AND results=?')
     .get(mint,results(db)) ?? null;
   return {...sale,loans,suspension:suspension && {...suspension}};

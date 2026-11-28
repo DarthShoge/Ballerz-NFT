@@ -12,7 +12,8 @@ export function loanNetwork(endpoint, validatorGenesis) {
   return (loopback && validatorGenesis) || DEVNET_GENESIS;
 }
 
-export function loanTerms(parent, {borrower, startAt, endAt, borrowerWageBps = 10000}, now) {
+export function loanTerms(parent, {borrower, startAt, endAt, borrowerWageBps = 10000, arrearsRecall = false}, now) {
+  if (typeof arrearsRecall !== 'boolean') throw Error('The arrears recall clause must be true or false.');
   if (borrower === parent || !clubs.some(club => club.id === borrower))
     throw new Error('Choose a different registered borrowing club.');
   for (const time of [startAt, endAt]) {
@@ -24,19 +25,22 @@ export function loanTerms(parent, {borrower, startAt, endAt, borrowerWageBps = 1
   if (!Number.isInteger(borrowerWageBps) || borrowerWageBps < 0 || borrowerWageBps > 10000)
     throw new Error('Borrower wage share must be 0 to 10000 basis points.');
   return {
-    parent, borrower, startAt, endAt, borrowerWageBps,
+    parent, borrower, startAt, endAt, borrowerWageBps, ...(arrearsRecall && {arrearsRecall:true}),
     parentWageBps: 10000 - borrowerWageBps,
     trainingClubDuringLoan: borrower
   };
 }
 
-// A review describes proposed terms. Activation requires a separate agreement.
-export async function reviewLoan(db, rpc, config, request, clock = Date.now, minimumSlot = 0) {
+export function registeredTitle(db,player) {
   const latest = db.prepare(`SELECT p.genesis,p.bb,p.sponsor,p.mint,s.slot,s.reference,s.buyer AS parent,
       json_extract(s.terms,'$.buyer') AS wallet
     FROM sporting_sales s JOIN sporting_players p USING(player)
     WHERE p.player=? AND s.status='finalized' ORDER BY s.slot DESC,s.position DESC LIMIT 1`);
-  const row = latest.get(request.player);
+  return latest.get(player);
+}
+
+export async function verifiedLoanTitle(db,rpc,config,player,minimumSlot=0) {
+  const row = registeredTitle(db,player);
   if (!row) throw new Error('A finalized player registration is required.');
   if (row.genesis !== config.genesis || row.bb !== config.bbMint || row.sponsor !== config.sponsor ||
       await rpc.getGenesisHash() !== row.genesis) throw new Error('Loan review does not match this pilot.');
@@ -54,11 +58,16 @@ export async function reviewLoan(db, rpc, config, request, clock = Date.now, min
       mint.mintAuthority || mint.freezeAuthority || !title.isInitialized || title.isFrozen ||
       !title.owner.equals(owner) || !title.mint.equals(mintAddress) || title.amount !== 1n)
     throw new Error('The finalized title does not match the registered owner.');
-  if (latest.get(request.player)?.reference !== row.reference)
+  if (registeredTitle(db,player)?.reference !== row.reference)
     throw new Error('Player registration changed during review. Request fresh terms.');
+  return {...row,checkedSlot:snapshot.context.slot};
+}
+
+export async function reviewLoan(db, rpc, config, request, clock = Date.now, minimumSlot = 0) {
+  const row=await verifiedLoanTitle(db,rpc,config,request.player,minimumSlot);
   return {
     status: 'proposal', player: request.player, mint: row.mint, genesis: row.genesis,
-    ownerWallet: row.wallet, ownershipReference: row.reference, checkedSlot: snapshot.context.slot,
+    ownerWallet: row.wallet, ownershipReference: row.reference, checkedSlot: row.checkedSlot,
     ...loanTerms(row.parent, request, clock())
   };
 }

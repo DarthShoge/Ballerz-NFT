@@ -33,7 +33,7 @@ export async function loanApi(request,desk) {
   const reply = (data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
   if (!desk) return reply({error:'The loan desk is offline.'},503);
   const path=new URL(request.url).pathname;
-  const match = /^\/api\/loans\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(\/approve)?$/.exec(path);
+  const match = /^\/api\/loans\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(\/approve|\/recall)?$/.exec(path);
   const inbox=path==='/api/loans/inbox' || path==='/api/loans/inbox/challenge';
   const training=['/api/loans/training','/api/loans/training/challenge','/api/loans/training/order'].includes(path);
   const statements=path==='/api/loans/wages' || path==='/api/loans/wages/challenge';
@@ -44,6 +44,12 @@ export async function loanApi(request,desk) {
     if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json')
       return reply({error:'Expected a JSON approval.'},415);
     const body = await request.json().catch(()=>null);
+    if (match?.[2]==='/recall') {
+      if (!body || typeof body.wallet!=='string' || typeof body.signature!=='string' ||
+          !Number.isSafeInteger(body.expiresAt) || Object.keys(body).length!==3)
+        return reply({error:'Submit the signed recall request.'},400);
+      return reply(await desk.requestRecall(match[1],body));
+    }
     if (inbox || training || statements) {
       const origin=request.headers.get('origin');
       if (!origin || !URL.canParse(origin) || !['http:','https:'].includes(new URL(origin).protocol) ||

@@ -8,6 +8,7 @@ import { sportingRegister } from './sporting-register.js';
 import { loanWages } from './loan-wages.js';
 import { buyerReviews,loanSaleBinding } from './buyer-review.js';
 import { incomingStatus,requireIncoming,IncomingTransferError } from './incoming-transfers.js';
+import { loanRecalls } from './loan-recalls.js';
 
 export class LoanError extends Error {
   constructor(message, status = 409) { super(message); this.status = status; }
@@ -28,6 +29,7 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
   const wages = loanWages(db);
   const bindSale=loanSaleBinding(db,loadConfig()?.saleLedger);
   const wallets = clubWallets(db);
+  const recalls = loanRecalls(db,rpc,loadConfig,clock,wallets,write,get,bindSale);
   const overlapping = db.prepare(`SELECT * FROM loan_agreements
     WHERE mint=? AND startAt < ? AND endAt > ? AND superseded=0`);
   const ownership = db.prepare(`SELECT reference FROM sporting_sales
@@ -52,7 +54,8 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
     else if (now >= row.startAt) status = 'expired';
     const {matchMinutes}=db.prepare('SELECT COALESCE(SUM(minutes),0) AS matchMinutes FROM sporting_loan_minutes WHERE agreement=?').get(row.id);
     const terms = JSON.parse(row.terms);
-    return {terms, status, matchMinutes, wages:wages.report(terms,row.confirmedAt !== null,now), parentApproved: !!row.parentSignature,
+    return {terms, status, matchMinutes, ...(terms.arrearsRecall && {recall:recalls.view(row,terms,now)}),
+      wages:wages.report(terms,row.confirmedAt !== null,now), parentApproved: !!row.parentSignature,
       borrowerApproved: !!row.borrowerSignature, confirmedAt: row.confirmedAt, ownershipSlot: row.ownershipSlot};
   }
   function checkAuthority(terms,now) {
@@ -71,7 +74,7 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
     catch(error) {if (error instanceof IncomingTransferError) throw new LoanError(error.message);throw error;}
   }
   async function propose(request) {
-    if (!request || Object.keys(request).some(key=>!['player','borrower','startAt','endAt','borrowerWageBps'].includes(key)))
+    if (!request || Object.keys(request).some(key=>!['player','borrower','startAt','endAt','borrowerWageBps','arrearsRecall'].includes(key)))
       throw new LoanError('Use only the supported ordinary loan terms.',400);
     const config = loadConfig();
     const {status,checkedSlot,...quote} = await reviewLoan(db,rpc,config,request,clock);
@@ -128,6 +131,7 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
       return view(get(id));
     });
   }
-  return {propose, approve, get:id=>view(get(id)), buyers:buyerReviews(db,loadConfig,clock,bindSale),
+  return {propose, approve, requestRecall:async(id,input)=>{await recalls.request(id,input);return view(get(id));},
+    get:id=>view(get(id)), buyers:buyerReviews(db,loadConfig,clock,bindSale),
     publishRate:input=>write(()=>wages.publish(loadConfig(),input))};
 }

@@ -18,6 +18,7 @@ function render() {
   el('loans').replaceChildren(...(loans.length?loans.map(loan=>
     loan.borrower+' · '+time(loan.startAt)+' to '+time(loan.endAt)+
     ' · Borrower wage share '+loan.borrowerWageBps/100+'% · Inherited parent wage share '+loan.parentWageBps/100+'%'+
+    (loan.arrearsRecall?' · Arrears recall clause':'')+(loan.recallPending?' · Recall requested':'')+
     (loan.returnPending?' · Matchday return pending':'')):['No confirmed loan commitments.']).map(line=>{
       const li=document.createElement('li'); li.textContent=line; return li;
     }));

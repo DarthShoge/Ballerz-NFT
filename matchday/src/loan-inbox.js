@@ -42,24 +42,32 @@ export function loanInbox(db,clock=Date.now) {
   const proof=walletProof(inboxMessage,clock);
   db.exec(`CREATE INDEX IF NOT EXISTS parent_inbox ON loan_agreements(json_extract(terms,'$.ownerWallet'));
     CREATE INDEX IF NOT EXISTS borrower_inbox ON loan_agreements(json_extract(terms,'$.borrowerWallet'));`);
-  const agreements=db.prepare(`SELECT id,terms,startAt,endAt,confirmedAt,parentSignature IS NOT NULL AS parentApproved,
-    borrowerSignature IS NOT NULL AS borrowerApproved FROM loan_agreements WHERE superseded=0 AND
-    (json_extract(terms,'$.ownerWallet')=? OR json_extract(terms,'$.borrowerWallet')=?) ORDER BY startAt DESC`);
+  const agreements=db.prepare(`WITH inbox AS (
+    SELECT a.*,s.buyer AS currentParent,json_extract(s.terms,'$.buyer') AS currentWallet
+    FROM loan_agreements a LEFT JOIN sporting_sales s ON a.confirmedAt IS NOT NULL AND a.endAt>?
+      AND json_extract(a.terms,'$.arrearsRecall')=1 AND s.reference=(
+        SELECT reference FROM sporting_sales WHERE player=json_extract(a.terms,'$.player') AND status='finalized'
+        ORDER BY slot DESC,position DESC LIMIT 1)
+    WHERE a.superseded=0)
+    SELECT id,terms,startAt,endAt,confirmedAt,currentParent,currentWallet,parentSignature IS NOT NULL AS parentApproved,
+      borrowerSignature IS NOT NULL AS borrowerApproved FROM inbox WHERE currentWallet=? OR
+      json_extract(terms,'$.ownerWallet')=? OR json_extract(terms,'$.borrowerWallet')=? ORDER BY startAt DESC`);
   function list(input,origin) {
     proof.verify(input,origin);
     const {wallet}=input;
     const now=clock();
-    return agreements.all(wallet,wallet).map(row=>{
+    return agreements.all(now,wallet,wallet,wallet).map(row=>{
       const terms=JSON.parse(row.terms);
-      const parent=terms.ownerWallet===wallet;
+      const parent=terms.ownerWallet===wallet || (row.currentWallet===wallet && terms.borrowerWallet!==wallet);
       const player=clubs.flatMap(club=>club.squad).find(player=>player.id===terms.player);
       const clubName=id=>clubs.find(club=>club.id===id)?.name ?? id;
       let status='Awaiting your approval';
       if (row.confirmedAt!==null) status=now<row.startAt?'Scheduled':now<row.endAt?'Active':'Ended';
       else if (now>=row.startAt) status='Expired';
       else if (parent?row.parentApproved:row.borrowerApproved) status='Awaiting the other manager';
-      return {id:row.id,player:player?.name ?? terms.player,from:clubName(terms.parent),to:clubName(terms.borrower),
-        role:parent?'Parent club':'Borrowing club',startAt:row.startAt,status};
+      return {id:row.id,player:player?.name ?? terms.player,from:clubName(row.currentParent??terms.parent),to:clubName(terms.borrower),
+        role:row.currentWallet && row.currentWallet!==wallet && terms.ownerWallet===wallet?'Original parent club':
+          parent?'Parent club':'Borrowing club',startAt:row.startAt,status};
     });
   }
   return {challenge:proof.challenge,list};

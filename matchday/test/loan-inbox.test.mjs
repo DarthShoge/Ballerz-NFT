@@ -10,6 +10,7 @@ import { loanApi } from '../src/loan-desk.js';
 test('manager inbox requires a fresh wallet proof for this origin and returns only that wallet’s agreements',async t=>{
   const db=new DatabaseSync(':memory:'); t.after(()=>db.close());
   db.exec('CREATE TABLE loan_agreements(id TEXT,terms TEXT,startAt INTEGER,endAt INTEGER,confirmedAt INTEGER,parentSignature TEXT,borrowerSignature TEXT,superseded INTEGER)');
+  db.exec('CREATE TABLE sporting_sales(reference TEXT,player TEXT,status TEXT,slot INTEGER,position INTEGER,buyer TEXT,terms TEXT)');
   let now=1000;
   const desk={inbox:loanInbox(db,()=>now)};
   const origin='http://localhost:4173';
@@ -37,6 +38,14 @@ test('manager inbox requires a fresh wallet proof for this origin and returns on
   assert.equal((await post('',args)).status,403);
   const unknown=String(stranger.publicKey);
   assert.deepEqual(await (await post('',proof(stranger,unknown,await getTicket(unknown)))).json(),[]);
+  db.prepare("UPDATE loan_agreements SET confirmedAt=900,terms=? WHERE id='mine'").run(JSON.stringify({...terms,arrearsRecall:true}));
+  const sale=db.prepare("INSERT INTO sporting_sales VALUES(?,'northbank-7',?, ?,0,'eastport',?)");
+  sale.run('original','finalized',1,JSON.stringify({buyer:wallet}));
+  sale.run('new','pending',2,JSON.stringify({buyer:unknown}));
+  const inherited=async()=> (await (await post('',proof(stranger,unknown,await getTicket(unknown)))).json()).map(r=>[r.id,r.role]);
+  assert.deepEqual(await inherited(),[]);
+  db.exec("UPDATE sporting_sales SET status='finalized' WHERE reference='new'");
+  assert.deepEqual(await inherited(),[['mine','Parent club']]);
   const expired=await getTicket(wallet);
   now=expired.expiresAt;
   assert.equal((await post('',proof(parent,wallet,expired))).status,403);
