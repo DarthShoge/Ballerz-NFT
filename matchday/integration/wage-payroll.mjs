@@ -43,6 +43,13 @@ export async function wagePayrollJourney(rpc,payer,world) {
     const desk = loanAgreements(db,rpc,()=>config);
     desk.publishRate({mint:'winger',year:1,annualBB:100});
     const open = () => clubLoanWages(db,()=>config,Date.now,rpc).settlement;
+    const statement = () => {
+      const statements=clubLoanWages(db,()=>config,Date.now,rpc), origin='http://localhost:4173';
+      const proof=statements.challenge(wallet,origin,1);
+      const signature=Buffer.from(ed25519.sign(Buffer.from(wageStatementMessage(origin,wallet,proof)),
+        manager.secretKey.slice(0,32))).toString('base64');
+      return statements.read({wallet,year:1,nonce:proof.nonce,signature},origin);
+    };
     let payroll = open();
     await grants.register(listing,0);
     assert.throws(()=>quote(),/completed wage years/);
@@ -71,7 +78,9 @@ export async function wagePayrollJourney(rpc,payer,world) {
     const first = await pay(40);
     await assert.rejects(payroll.reconcile('northbank',first),/authority/);
     assert.equal((await payroll.reconcile('eastport',first)).years[0].arrears,'60');
+    assert.deepEqual(statement().incomingTransfers,{status:'banned',overdueBB:'60'});
     await assert.rejects(buy(reviewed),/overdue wages/);
+    await assert.rejects(settleTrial(rpc,approved,grants),/overdue wages/);
     assert.equal((await rpc.getTokenAccountBalance(getAssociatedTokenAddressSync(title,seller.publicKey),'finalized')).value.amount,'1');
     db.close(); db = new DatabaseSync(file); payroll = open();
     assert.equal((await payroll.reconcile('eastport',first)).years[0].paid,'40');
@@ -83,11 +92,7 @@ export async function wagePayrollJourney(rpc,payer,world) {
     }
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM wage_receipts').get().n,2);
     assert.equal((await rpc.getTokenAccountBalance(getAssociatedTokenAddressSync(mint,treasury),'finalized')).value.amount,'105');
-    const statements=clubLoanWages(db,()=>config,Date.now,rpc), origin='http://localhost:4173';
-    const proof=statements.challenge(wallet,origin,1);
-    const signature=Buffer.from(ed25519.sign(Buffer.from(wageStatementMessage(origin,wallet,proof)),
-      manager.secretKey.slice(0,32))).toString('base64');
-    const {settlement,incomingTransfers}=statements.read({wallet,year:1,nonce:proof.nonce,signature},origin);
+    const {settlement,incomingTransfers}=statement();
     assert.equal(incomingTransfers.status,'eligible');
     assert.equal(settlement.paid,'100');
     assert.equal(settlement.arrears,'0');

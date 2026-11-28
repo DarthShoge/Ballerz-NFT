@@ -189,7 +189,7 @@ The funded pilot checks the receiving club at purchase review, reservation and s
 
 Set `saleLedger` in the payroll operator configuration to the grant sale database for the funded market. Open the loan desk or run the payroll reconciler before issuing funded purchases. This permanently connects all titles in that BB mint and sponsor market to the same sporting database. Configure each buyer wallet in `wallets` and reopen the desk after adding an alias. A missing club binding or an unclosed completed wage year holds a purchase for reconciliation. Reconcile outstanding legacy signed purchases before first attaching payroll.
 
-The manager's payroll-backed purchase approval contains the club signatures. The private operator journal retains the fee sponsor signature for submission after the eligibility check. Keep that journal private. A finalized transfer can always be recovered by its receipt. The standalone first-transfer demo uses its own fixed assets and game accounts. [Incoming transfer ban decision](../docs/studio/founder-rules.md#incoming-transfer-ban) · [S10-03](../docs/studio/backlog.md#s10-03) · [#68](https://github.com/DarthShoge/Ballerz-NFT/issues/68)
+The manager's payroll-backed purchase approval contains the club signatures. The private operator journal retains the fee sponsor signature for submission after the eligibility check. Keep that journal private. A finalized transfer can always be recovered by its receipt. The standalone first-transfer demo uses its own fixed assets and game accounts. [Incoming transfer ban decision](../docs/studio/founder-rules.md#transfer-ban) · [S10-03](../docs/studio/backlog.md#s10-03) · [#68](https://github.com/DarthShoge/Ballerz-NFT/issues/68)
 
 #### Purchase reserve funding and refunds
 
