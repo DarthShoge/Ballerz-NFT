@@ -27,7 +27,7 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
   const write=()=>writeFileSync(configFile,JSON.stringify(config));
   write();
   const env={...process.env,BALLERZ_DEVNET_RPC:rpc.rpcEndpoint,FIXTURE_DB:fixtureDb,
-    BALLERZ_LOAN_OPERATOR:configFile,PORT:'0',HOST:'127.0.0.1',WORLD_START_UTC:new Date(Date.now()-86400000).toISOString()};
+    BALLERZ_LOAN_OPERATOR:configFile,PORT:'0',HOST:'127.0.0.1',WORLD_START_UTC:new Date(Date.now()-50*GAME_WEEK_MS).toISOString()};
   const index=async()=>JSON.parse((await promisify(execFile)(process.execPath,
     [fileURLToPath(new URL('../scripts/register-transfers.mjs',import.meta.url)),configFile],{env})).stdout);
   const server=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{env,stdio:['ignore','pipe','pipe']});
@@ -157,7 +157,7 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
       configFile,String(trial.listing.playerMint),'0'],{env});
     await buyerPage.getByRole('button',{name:'Refresh review'}).click();
     await buyerPage.getByText(/0 matches · Verified/).waitFor();
-    const [{report}]=await (await fetch(origin+'/api/buyer-reviews')).json();
+    let [{report}]=await (await fetch(origin+'/api/buyer-reviews')).json();
     const wallet=String(managers.borrower.publicKey);
     await buyerPage.exposeFunction('reviewSignature',bytes=>{
       assert.equal(Buffer.from(bytes).toString(),buyerMessage(report,wallet));
@@ -170,7 +170,6 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     await acknowledge.click();
     await buyerPage.getByText('Sporting terms acknowledged for '+wallet+'.').waitFor();
     assert.ok(!JSON.stringify(report).includes(agreement.terms.id));
-    await buyerPage.close();
     // Run the real API and validator with a game clock at the four-week boundary.
     // Seed a closed wage balance in this disposable fixture, as payroll settlement
     // and partial/full repayment are exercised separately in wage-payroll.mjs.
@@ -206,6 +205,16 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
       assert.equal(desk.get(agreement.terms.id).status,'active');
       assert.equal(desk.buyers.list()[0].report.loans[0].recallPending,true);
     } finally {await recallPage.close();db.close();}
+    // The pending request changes the inherited terms and requires a fresh acknowledgement.
+    const beforeRecall=buyerMessage(report,wallet);
+    [{report}]=await (await fetch(origin+'/api/buyer-reviews')).json();
+    assert.notEqual(buyerMessage(report,wallet),beforeRecall);
+    await buyerPage.getByRole('button',{name:'Refresh review'}).click();
+    await buyerPage.getByText(/Recall requested/).waitFor();
+    const refreshed=buyerPage.waitForResponse(r=>r.url().endsWith('/acknowledge'));
+    await acknowledge.click();
+    assert.equal((await refreshed).status(),200);
+    await buyerPage.close();
     return receipt;
   } finally {
     try { await browser?.close(); } finally { server.kill(); await closed; }
