@@ -11,3 +11,11 @@ export async function publishedPurchase(rpc,listing,reference) {
     before=oldest;
   }
 }
+
+// Settlement verifies this expiry against the operator's original journal.
+// Once it passes on the finalized fork, direct history can recover an old
+// receipt even if the RPC has pruned the listing account's signature index.
+export async function expiredPurchase(rpc,listing,height) {
+  return height>listing.lastValidBlockHeight &&
+    !(await rpc.isBlockhashValid(listing.blockhash,{commitment:'finalized'})).value;
+}

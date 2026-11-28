@@ -10,7 +10,7 @@ import {
 } from '@solana/spl-token';
 import { publishListing, purchaseListing, verifyTransfer } from '../src/player-transfer.js';
 import { managerPurchase } from '../src/grant-ledger.js';
-import { publishedPurchase } from '../src/purchase-history.js';
+import { publishedPurchase,expiredPurchase } from '../src/purchase-history.js';
 
 export async function fixedMint(rpc,sponsor,seed,initialHoldings) {
   const owner = sponsor.publicKey;
@@ -109,7 +109,8 @@ export async function submitSigned(rpc,encoded,listing,beforeSend,privateApprova
   if (!tx.verifySignatures() || tx.recentBlockhash !== listing.blockhash) throw new Error('Invalid signed transaction.');
   const signature = bs58.encode(tx.signature);
   const config = {commitment:'finalized',maxSupportedTransactionVersion:0};
-  const visible=!privateApproval || await publishedPurchase(rpc,listing,signature);
+  const visible=!privateApproval || await publishedPurchase(rpc,listing,signature) ||
+    await expiredPurchase(rpc,listing,await rpc.getBlockHeight('finalized'));
   let record = visible && await rpc.getTransaction(signature,config);
   if (!record) {
     // Resume a pending transaction by its original signature. Never replace its
@@ -163,12 +164,12 @@ export async function settleTrial(rpc,trial,ledger) {
       // A timeout alone cannot release a sale. Check finalized height first
       // so an absent history response cannot race the last valid block.
       const height = await rpc.getBlockHeight('finalized');
-      const visible=!trial.payrollApproval || await publishedPurchase(rpc,trial.listing,reference);
+      const expired=await expiredPurchase(rpc,trial.listing,height);
+      const visible=!trial.payrollApproval || expired || await publishedPurchase(rpc,trial.listing,reference);
       const status = visible && (await rpc.getSignatureStatuses([reference],{searchTransactionHistory:true})).value[0];
       if (status?.confirmationStatus==='finalized' && status.err) ledger.release(reference);
-      else if (!status && height>trial.listing.lastValidBlockHeight &&
-          !(await rpc.isBlockhashValid(trial.listing.blockhash,{commitment:'finalized'})).value &&
-          (!visible || !await rpc.getTransaction(reference,{commitment:'finalized',maxSupportedTransactionVersion:0}))) {
+      else if (!status && expired &&
+          !await rpc.getTransaction(reference,{commitment:'finalized',maxSupportedTransactionVersion:0})) {
         const {playerMint,seller} = trial.listing;
         const title = await getAccount(rpc,getAssociatedTokenAddressSync(playerMint,seller),'finalized');
         if (title.amount===1n && title.owner.equals(seller) && title.mint.equals(playerMint)) ledger.release(reference);
