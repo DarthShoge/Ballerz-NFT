@@ -5,6 +5,7 @@ import { clubs } from './football.js';
 import { purchaseListing, verifyTransfer } from './player-transfer.js';
 import { DatabaseSync } from 'node:sqlite';
 import { reservedPurchase } from './grant-ledger.js';
+import { publishedPurchase } from './purchase-history.js';
 
 export function decodeTerms({listing,buyer}) {
   const decoded={price:listing.price,wages:listing.wages,blockhash:listing.blockhash,
@@ -47,7 +48,12 @@ function observe(register,config,journal) {
 }
 
 async function reconcile(rpc,register,row,clock) {
-  const {listing,buyer}=decodeTerms(JSON.parse(row.terms));
+  const terms=JSON.parse(row.terms);
+  const {listing,buyer}=decodeTerms(terms);
+  if (terms.payrollApproval && !await publishedPurchase(rpc,listing,row.reference)) {
+    if (await rpc.getBlockHeight('finalized')>listing.lastValidBlockHeight) register.mark(row.reference,'expired');
+    return;
+  }
   const record=await rpc.getTransaction(row.reference,{commitment:'finalized',maxSupportedTransactionVersion:0});
   if (!record) {
     const height=await rpc.getBlockHeight('finalized');
@@ -79,7 +85,9 @@ export async function indexTransfers(rpc,register,config,journals,clock=Date.now
     try { observe(register,config,journal); } catch (error) { errors.push(error.message); }
   }
   for (const row of register.unresolved(config)) {
-    try { await reconcile(rpc,register,row,clock); } catch (error) { errors.push(row.reference+': '+error.message); }
+    try { await reconcile(rpc,register,row,clock); } catch (error) {
+      errors.push(JSON.parse(row.terms).payrollApproval?'Could not reconcile the payroll-backed purchase.':row.reference+': '+error.message);
+    }
   }
   if (errors.length) throw new Error(errors.join('\n'));
 }

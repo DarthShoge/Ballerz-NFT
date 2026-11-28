@@ -57,7 +57,16 @@ export async function wagePayrollJourney(rpc,payer,world) {
     const reviewed=quote();
     const approved=await buy(reviewed);
     assert.equal(Transaction.from(Buffer.from(approved.purchase,'base64')).signature,null);
-    await indexTransfers(rpc,store.registration,config,[approved]);
+    const privateReference=grants.pending(title).signature;
+    const privateRpc=new Proxy(rpc,{get(target,key) {
+      const method=target[key];
+      if (typeof method!=='function') return method;
+      return (...args)=>{
+        assert.ok(!JSON.stringify(args).includes(privateReference),'Unsubmitted purchase signature left the operator');
+        return method.apply(target,args);
+      };
+    }});
+    await indexTransfers(privateRpc,store.registration,config,[approved]);
     assert.ok(store.registration.status().every(row=>row.player!=='northbank-5'));
     const terms = {mint:'winger',player:'northbank-7',ownershipReference:'original',parent:'eastport',borrower:'northbank',
       borrowerWageBps:0,parentWageBps:10000,startAt:epoch,endAt:epoch+GAME_YEAR_MS};
@@ -74,7 +83,7 @@ export async function wagePayrollJourney(rpc,payer,world) {
     await payroll.reconcile('northbank');
     grants.checkBuyer(listing,seller.publicKey);
     assert.throws(()=>quote(Keypair.generate()),/Bind the buyer wallet/);
-    await assert.rejects(settleTrial(rpc,approved,grants),/overdue wages/);
+    await assert.rejects(settleTrial(privateRpc,approved,grants),/overdue wages/);
     const first = await pay(40);
     await assert.rejects(payroll.reconcile('northbank',first),/authority/);
     assert.equal((await payroll.reconcile('eastport',first)).years[0].arrears,'60');
