@@ -34,7 +34,7 @@ export function fixtureSuspensions(db) {
       JOIN sporting_players p ON p.player=r.key
       WHERE json_extract(f.state,'$.result') IS NULL AND json_type(f.state,'$.appearanceApproval')='object'
       AND json_extract(f.state,'$.schedule.playtestKickoffAt') IS NULL AND deadline<=?
-      AND json_extract(r.value,'$.suspended')=1 AND json_extract(r.value,'$.disciplinePending')=0
+      AND json_extract(r.value,'$.suspended')=1
       AND COALESCE(json_extract(r.value,'$.returnPending'),0)=0
       AND NOT EXISTS(SELECT 1 FROM suspension_locks l WHERE l.fixture=f.id AND l.mint=p.mint
         AND l.deadline=json_extract(f.state,'$.schedule.deadlineAt'))
@@ -52,19 +52,32 @@ export function fixtureSuspensions(db) {
     if (!state.appearanceApproval || state.computerAway) return;
     const count=officialResults(db);
     const {result}=state;
-    const played=!state.schedule.playtestKickoffAt && !result.kind && appearanceSides(state).length===2 &&
-      result.performances?.length===2 && result.performances.every(Array.isArray);
-    if (played) {
+    const played=!state.schedule.playtestKickoffAt && !result.kind && appearanceSides(state).length===2;
+    // The absence of a player is meaningful only in a complete match report.
+    const participants=new Set();
+    const complete=played && result.performances?.length===2 && state.plans.every((plan,side)=>{
+      const team=result.performances[side];
+      if (!Array.isArray(team) || !Array.isArray(plan?.xi) || new Set(plan.xi).size!==11 || plan.xi.length!==11) return false;
+      const ids=new Set(team.map(p=>p?.playerId));
+      if (ids.size!==team.length || !plan.xi.every(id=>ids.has(id))) return false;
+      for (const id of ids) {
+        if (typeof id!=='string' || participants.has(id)) return false;
+        participants.add(id);
+      }
+      return true;
+    });
+    if (complete) {
       for (const {mint,player,ruling} of db.prepare(`SELECT l.mint,p.player,d.ruling FROM suspension_locks l
         JOIN transfer_discipline d USING(mint) JOIN sporting_players p USING(mint)
         WHERE l.fixture=? AND l.releasedAt IS NULL AND l.eligible=1 AND d.remaining>0 AND d.results=?`).all(id,count-1)) {
-        if (state.registrations?.[player]?.ruling!==ruling ||
-            result.performances?.some(team=>team.some(p=>p.playerId===player))) continue;
+        const registration=state.registrations?.[player];
+        if (registration?.ruling!==ruling || registration.disciplinePending || participants.has(player)) continue;
         db.prepare('UPDATE transfer_discipline SET remaining=remaining-1,revision=revision+1,checkedAt=? WHERE mint=?').run(now,mint);
         db.prepare('UPDATE suspension_locks SET served=1 WHERE fixture=? AND deadline=? AND mint=?').run(id,state.schedule.deadlineAt,mint);
       }
     }
     release(id,now);
+    if (played && !complete) return; // Keep the buyer disclosure unverified until the operator reconciles it.
     // A missing historical result still needs an operator review. Only advance
     // baselines that were current immediately before this result was committed.
     db.prepare('UPDATE transfer_discipline SET results=? WHERE results=?').run(count,count-1);

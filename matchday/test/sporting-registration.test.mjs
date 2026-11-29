@@ -69,7 +69,8 @@ const offerView=async(db,game,now)=>(await call(db,'/'+game.id,now,game.home)).d
 // browser/validator journey also completes a real engine match.
 function finish(pilot,game,time,kind,extra={}) {
   const row=pilot.db.read(game.id), state=JSON.parse(row.state);
-  state.result={score:[1,0],engineVersion:'test',performances:[[],[]],timeline:[],...extra,...(kind && {kind})};
+  state.result={score:[1,0],engineVersion:'test',performances:state.plans.map(plan=>(plan?.xi ?? []).map(playerId=>({playerId}))),
+    timeline:[],...extra,...(kind && {kind})};
   assert.ok(pilot.db.update(game.id,row.version,state,time));
   assert.equal(pilot.db.update(game.id,row.version,state,time),false);
   return state;
@@ -114,6 +115,36 @@ test('suspension follows the mint across a loan return and resale; a missed dead
   const next=await fixture(pilot.db,end+500);
   pilot.approve(next);
   assert.ok(hasPlayer(await offerView(pilot.db,next,end+102),0));
+});
+
+test('an incomplete performance report leaves the suspension outstanding for reconciliation',async t=>{
+  const pilot=persistedLoan(t);
+  pilot.restart(start);
+  pilot.record(1);
+  const game=await fixture(pilot.db,pilot.begins);
+  pilot.approve(game);
+  await submitBoth(pilot,game,start+1);
+  finish(pilot,game,pilot.begins+1,null,{performances:[[],[]]});
+  assert.equal(pilot.balance().remaining,1);
+  assert.deepEqual(pilot.services().map(row=>row.served),[0]);
+  const future=await fixture(pilot.db,pilot.begins+200);
+  pilot.approve(future);
+  assert.ok((await offerView(pilot.db,future,pilot.begins+2)).fixtureSuspensions[0].pending);
+});
+
+test('a borrower lock awaiting a ruling preserves priority when the loan ends',async t=>{
+  const pilot=persistedLoan(t),end=pilot.ends;
+  pilot.restart(start);
+  const dismissal=await fixture(pilot.db,pilot.begins+1);
+  pilot.approve(dismissal);
+  finish(pilot,dismissal,pilot.begins+2,'abandoned',{timeline:[{type:'red-card',playerId:sale.player}]});
+  const borrower=await fixture(pilot.db,end),parent=await fixture(pilot.db,end+10);
+  for (const game of [borrower,parent]) {pilot.approve(game);await submitBoth(pilot,game,end-2);}
+  pilot.record(2,end+1);
+  finish(pilot,parent,end+11);
+  finish(pilot,borrower,end+12);
+  assert.equal(pilot.balance().remaining,2);
+  assert.deepEqual(pilot.services().map(row=>[row.eligible,row.served]),[[1,0],[0,0]]);
 });
 
 test('upgrading an existing ruling preserves locked sheets and enforces the balance on open sheets',async t=>{
