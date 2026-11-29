@@ -9,10 +9,11 @@ import { DEVNET_GENESIS, fundTreasury, treasuryAddresses } from '../src/devnet-s
 
 import { approveFixture, settleFixture } from '../src/fixture-appearance.js';
 
-const [command, fixtureId] = process.argv.slice(2);
+const [command, fixtureId, competition, ...extra] = process.argv.slice(2);
 if (!['setup','play','approve','settle','wallet'].includes(command)
-    || (['approve','settle'].includes(command) && !/^[0-9a-f-]{36}$/.test(fixtureId ?? ''))) {
-  throw new Error('Use wallet, setup, play, approve FIXTURE_ID or settle FIXTURE_ID.');
+    || (['approve','settle'].includes(command) && !/^[0-9a-f-]{36}$/.test(fixtureId ?? ''))
+    || extra.length || (competition!==undefined && (command!=='approve' || competition!=='--league'))) {
+  throw new Error('Use wallet, setup, play, approve FIXTURE_ID [--league] or settle FIXTURE_ID.');
 }
 const keyDir = process.env.BALLERZ_DEVNET_KEYS || join(process.env.LOCALAPPDATA || join(homedir(),'.local','share'),'Ballerz','matchday-devnet');
 mkdirSync(keyDir, {recursive:true, mode:0o700});
@@ -45,7 +46,7 @@ if (command === 'wallet') {
   } finally { store.close(); }
 
   function approve(id) {
-    approveFixture(store, accounts, id);
+    approveFixture(store, accounts, id, Date.now(), {league:competition==='--league'});
     console.log('Approved test BB for fixture', id);
   }
 

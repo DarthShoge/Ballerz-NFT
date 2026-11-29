@@ -270,7 +270,7 @@ function scoreboard() {
       : '<span>Kickoff '+timeLabel(schedule.kickoffAt)+'</span><span>Team-sheet deadline '+timeLabel(schedule.deadlineAt)+'</span>'
     : '';
   const fixtureLabel = schedule
-    ? 'Scheduled playtest · Year '+schedule.gameDate.year+' / Week '+schedule.gameDate.week+' / Day '+schedule.gameDate.day
+    ? (schedule.competition==='league'?'League':'Scheduled playtest')+' · Year '+schedule.gameDate.year+' / Week '+schedule.gameDate.week+' / Day '+schedule.gameDate.day
     : 'Friendly';
   const teams=model.clubs.map((club,i)=>{
     const info='<div><span class="team-sub">'+(i && model.computerAway?'Away · Computer':i?'Away':'Home')+'</span><div class="team-name">'+esc(club.name)+'</div></div>';

@@ -55,7 +55,7 @@ function view(id, state, side, time, after, playtest, includeTactics) {
       .filter(([,entry])=>entry.loan || entry.returnPending)
       .map(([player,entry])=>({player,name:clubs.flatMap(club=>club.squad).find(p=>p.id===player)?.name,
         club:entry.club,returnPending:!!entry.returnPending,withdrawn:state.withdrawnLoanReserves?.includes(player) ?? false}))}),
-    ...(playtest && side === 0 ? {playtestControls: true} : {}),
+    ...(playtest && side === 0 && schedule?.competition!=='league' ? {playtestControls: true} : {}),
     plans: state.plans.map((plan, i) => i === side || state.result ? plan : null),
     invite: side === 0 ? state.invite : null
   };
@@ -181,6 +181,7 @@ export async function fixtureApi(request, store, {worldStart = null, receivedAt 
       return json(result,result.error ? 400 : 200);
     }
     if (playtestAction) {
+      if (state.schedule?.competition==='league') return error('League fixtures run on the shared match clock.',403);
       if (!playtest || side !== 0) return error('Playtest controls are available to the home manager in playtest mode.', 403);
       if (action === 'kickoff-now') {
         if (!state.schedule || receivedAt >= state.schedule.kickoffAt || state.result || state.live || !state.plans.every(Boolean)) {

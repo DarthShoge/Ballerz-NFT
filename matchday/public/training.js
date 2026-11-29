@@ -11,7 +11,8 @@ function close() {
   el('report').hidden=el('close').hidden=true; el('open').disabled=false;
   el('players').replaceChildren();el('sessions').replaceChildren();el('notice').textContent='';
   el('skill').replaceChildren();
-  for (const field of ['allowance','control','dates','workload']) el(field).textContent='';
+  for (const field of ['allowance','control','dates','workload','minutes']) el(field).textContent='';
+  el('roles').replaceChildren();el('experience').hidden=true;
 }
 async function post(suffix,data) {
   const response=await fetch('/api/loans/training'+suffix,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
@@ -34,6 +35,18 @@ function render() {
   el('control').textContent='Training controlled by '+club(player.controller)+'.';
   el('dates').textContent=player.loan?'Loan to '+club(player.loan.borrower)+' · '+time(player.loan.startAt)+' to '+time(player.loan.endAt):'';
   el('workload').textContent=player.available+' of 2 player sessions available.';
+  el('experience').hidden=!player.experience;
+  el('roles').replaceChildren();
+  if (player.experience) {
+    const minutes=ms=>(ms/60000).toLocaleString(undefined,{maximumFractionDigits:1});
+    el('minutes').textContent=minutes(player.experience.creditedMs)+' of 90 league minutes credited this week.';
+    for (const row of player.experience.roles) {
+      const li=document.createElement('li');
+      const label=row.role.replaceAll('-',' ');
+      li.textContent=label+' · '+minutes(row.creditedMs)+' min · '+row.skills.map(s=>s==='offBall'?'Off the ball':skillName(s)).join(', ');
+      el('roles').append(li);
+    }
+  }
   el('book').disabled=el('skill').disabled=busy || !player.canBook || !player.available || !report.available;
   el('sessions').replaceChildren();
   for (const session of player.sessions) {

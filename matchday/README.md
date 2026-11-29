@@ -239,6 +239,22 @@ Each manual booking reserves a club slot and a player slot in the shared game we
 
 When the trusted development producer has a settled ability result for a completed reservation, pass its JSON file as the final argument to the private completion command. The record contains `session`, `mint`, `weight`, `beforeAbility` and `ability`. The service verifies the session, title, authority, actual session weight and prior ability. It commits the result and completion together. Replaying the same result is safe. The training weights alone do not specify how much ability a player gains. Numerical growth and decline calibration are tracked under S14. [Wage measurement rules](../docs/studio/founder-rules.md#wage-growth)
 
+### League experience in the training report
+
+Before lineup lock, the competition operator designates a scheduled pilot league match with `node scripts/devnet-appearances.mjs approve FIXTURE_ID --league`. The Match centre labels it **League** and the shared clock runs the match. Existing approvals, friendlies, qualifiers and games forfeited without play give no development minutes.
+
+In **Loans → Focused training**, the current owner and active borrowing manager can see the registered player's credited minutes for the kickoff week. The engine measures on-pitch time in the player's actual tactical role for each phase, including substitutions, position changes and minutes played before abandonment. The report divides at most 90 minutes per title and game week proportionally across those roles, including time played for different clubs. Millisecond precision is retained between fixtures. The weekly figures update as results arrive.
+
+| Position in the active shape | Development skills in this pilot |
+| --- | --- |
+| Goalkeeper, centre-back or defensive midfielder | Positioning and decisions |
+| Full-back | Positioning and off-the-ball movement |
+| Wing-back, wide midfielder, wide forward or striker | Off-the-ball movement and decisions |
+| Central midfielder | Vision and decisions |
+| Attacking midfielder | Off-the-ball movement and vision |
+
+These are inputs to the career calibration in S14-04. The training report shows credited time without changing the player's ability or published wage. [Development rules](../docs/studio/founder-rules.md#development-results)
+
 ### Buying a player on loan
 
 From **Match centre → Transfer listings → Review loan and suspension terms**, select a registered player to see the borrower, agreed dates, outstanding return and wage split. A registered buying wallet can acknowledge the terms with a Solflare message. The financial worker requires a separate signed purchase. The grant-backed listing and purchase include the digest of that buyer's acknowledgement. A new reservation compares the latest report, and recovery of an existing reservation uses the original signed journal. [Loan resale decision](../docs/adr/0003-schedule-league-fixtures.md)

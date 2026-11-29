@@ -11,6 +11,7 @@ import { managerLoanJourney } from './manager-loan-browser.mjs';
 import { playDueFixtures } from '../src/fixtures.js';
 import { openStore } from '../src/local-store.js';
 import { approveFixture } from '../src/fixture-appearance.js';
+import {leagueExperience} from '../src/league-experience.js';
 import { treasuryAddresses } from '../src/devnet-settlement.js';
 import { buyerMessage } from '../public/buyer-message.js';
 import { ed25519 } from '@noble/curves/ed25519';
@@ -153,7 +154,7 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     const accounts=await treasuryAddresses(trial.listing.sponsor,[managers.borrower.publicKey,managers.parent.publicKey]);
     const store=openStore(fixtureDb);
     try {
-      approveFixture(store,accounts,loanGame.id);
+      approveFixture(store,accounts,loanGame.id,Date.now(),{league:true});
       await api(path+'/ready',parent.key,borrowerView.defaults[1]);
       const row=store.read(loanGame.id);
       assert.ok(store.update(loanGame.id,row.version,{...JSON.parse(row.state),matchSeed:42}));
@@ -162,6 +163,35 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
       const result=JSON.parse(store.read(loanGame.id).state).result;
       const minutes=result.performances[0].find(p=>p.playerId==='northbank-7').minutes;
       assert.ok(minutes>0);
+      const ledger=new DatabaseSync(fixtureDb);
+      try {
+        const epoch=store.worldStart();
+        const week=epoch+Math.floor((kickoffAt-epoch)/GAME_WEEK_MS)*GAME_WEEK_MS;
+        const experience=leagueExperience(ledger).week(String(trial.listing.playerMint),week);
+        assert.equal(Math.round(experience.playedMs/60000),minutes);
+        assert.equal(experience.creditedMs,Math.min(experience.playedMs,5400000));
+        assert.ok(experience.roles.every(r=>r.skills.includes('decisions') || r.skills.includes('offBall')));
+        const page=await browser.newPage();
+        try {
+          const manager=managers.parent, wallet=String(manager.publicKey);
+          await page.exposeFunction('signExperienceReport',bytes=>{
+            const text=Buffer.from(bytes).toString();
+            assert.ok(text.startsWith('View my Ballerz training report\n'+origin+'\nWallet: '+wallet+'\n'));
+            assert.ok(text.endsWith('Read-only access to training and credited league minutes.'));
+            return [...ed25519.sign(Uint8Array.from(bytes),manager.secretKey.slice(0,32))];
+          });
+          await page.goto(origin+'/training.html');
+          await page.evaluate(wallet=>{
+            window.solflare={publicKey:wallet,connect:async()=>({publicKey:wallet}),
+              signMessage:async bytes=>Uint8Array.from(await window.signExperienceReport([...bytes]))};
+          },wallet);
+          await page.getByRole('button',{name:'Open training report with Solflare'}).click();
+          await page.locator('#roles li').first().waitFor();
+          assert.equal(await page.locator('#roles li').count(),experience.roles.length);
+          assert.ok((await page.locator('#minutes').textContent()).startsWith(
+            (experience.creditedMs/60000).toLocaleString('en-US',{maximumFractionDigits:1})+' of 90'));
+        } finally {await page.close();}
+      } finally {ledger.close();}
       const url=origin+'/api/loans/'+agreement.terms.id;
       assert.equal((await (await fetch(url)).json()).matchMinutes,minutes);
     } finally {store.close();}
