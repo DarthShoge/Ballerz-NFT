@@ -3,13 +3,14 @@
 <title>Club loan wages · Ballerz</title><link rel="stylesheet" href="/matchday.css"><link rel="stylesheet" href="/listings.css"></head>
 <body><header class="mast"><div class="wrap mast-inner"><a class="brand" href="/">Ballerz<span>.</span></a>
 <div class="mast-rule"></div><nav class="club-nav" aria-label="Club management"><a href="/">Match centre</a><a href="/my-loans.html">My loans</a></nav></div></header>
-<main class="desk"><h1>Club loan wages</h1><p>Review your club’s accrued share across confirmed loans. Opening a statement is free.</p>
+<main class="desk"><h1>Club loan wages</h1><p>Review accrued loan wages and annual wage estimates for players your club owns.</p>
 <form id="lookup"><label for="year">Wage year (leave blank for current)</label><input id="year" type="number" min="1" step="1">
 <button id="open">Open statement with Solflare</button></form>
 <p role="status" id="notice"></p><section id="report" hidden><h2 id="title"></h2><p id="cutoff"></p><p id="total"></p>
 <ul id="lines"></ul><p>Amounts reflect finalized transfers indexed so far.</p>
 <h3>Year-end settlement</h3><p id="settlement"></p>
 <p id="incoming"></p>
+<section id="yearly" hidden><h3>Annual player wages</h3><ul id="estimates"></ul></section>
 <section id="funding" hidden><h3>Purchase reserve funding</h3><ul id="sources"></ul></section>
 <button id="close">Close statement</button></section></main>
 <script src="/vendor/solana.js"></script><script type="module" src="/loan-wages.js"></script></body></html>

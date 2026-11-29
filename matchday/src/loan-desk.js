@@ -7,6 +7,7 @@ import { loanAgreements, LoanError } from './loan-agreements.js';
 import { loanInbox } from './loan-inbox.js';
 import { loanTraining } from './loan-training.js';
 import { clubLoanWages } from './club-loan-wages.js';
+import { wageObservations } from './wage-observations.js';
 
 export function openLoanDesk(file, expectedDb) {
   const endpoint = process.env.BALLERZ_DEVNET_RPC || 'https://api.devnet.solana.com';
@@ -26,7 +27,8 @@ export function openLoanDesk(file, expectedDb) {
     const rpc=new Connection(endpoint,'finalized');
     const agreements=loanAgreements(db,rpc,config),statements=clubLoanWages(db,config,Date.now,rpc);
     return {...agreements,inbox:loanInbox(db,Date.now,config),training:loanTraining(db,config),
-      statements,settleRecall:id=>agreements.settleRecall(id,statements.settlement),close:()=>db.close()};
+      statements,wageObservations:()=>wageObservations(db,config),
+      settleRecall:id=>agreements.settleRecall(id,statements.settlement),close:()=>db.close()};
   } catch (error) { db.close(); throw error; }
 }
 

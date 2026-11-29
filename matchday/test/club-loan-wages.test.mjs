@@ -7,6 +7,7 @@ import { sportingRegister } from '../src/sporting-register.js';
 import { loanAgreements } from '../src/loan-agreements.js';
 import { loanApi } from '../src/loan-desk.js';
 import { clubLoanWages } from '../src/club-loan-wages.js';
+import { wageObservations } from '../src/wage-observations.js';
 import { wageStatementMessage } from '../public/wage-statement-message.js';
 import { GAME_YEAR_MS as year } from '../src/world-clock.js';
 
@@ -39,6 +40,11 @@ test('club statements combine fractional obligations, split the wage years and r
   assert.equal(read().total,null);
   for (const mint of ['a','b']) desk.publishRate({mint,year:1,annualBB:1});
   const first=read();
+  assert.deepEqual(first.wageEstimates.map(row=>row.nextAnnualBB),[null,null]);
+  wageObservations(db,()=>config,()=>now).assess({mint:'a',ability:180,reference:'private-mint-assessment'});
+  const projected=read();
+  assert.equal(projected.wageEstimates.find(row=>row.player==='northbank-7').nextAnnualBB,4440);
+  assert.ok(!JSON.stringify(projected).includes('private-mint-assessment'));
   assert.deepEqual(first.total,{wholeBB:'1',remainder:'0'});
   assert.deepEqual(first.lines.map(l=>l.amount.wholeBB),['0','0']);
   assert.ok(!JSON.stringify(first).includes('private-'));
@@ -46,10 +52,12 @@ test('club statements combine fractional obligations, split the wage years and r
   sale('a','resale','northbank');
   assert.deepEqual(read().total,first.total);
   register.finalize('resale',{slot:2,position:0,effectiveAt:epoch+year/4},()=>now);
+  assert.deepEqual(read().wageEstimates.map(row=>row.player),['northbank-5']);
   assert.equal(BigInt(read().total.remainder),BigInt(first.denominator)*3n/4n);
   now=epoch+year;
   assert.deepEqual(read().total,{wholeBB:'0',remainder:'0'});
   assert.equal(read(1).asOf,now);
+  assert.equal(read(1).wageEstimates,undefined);
   now+=year/2;desk.publishRate({mint:'b',year:2,annualBB:10});
   assert.deepEqual(read(2).total,{wholeBB:'5',remainder:'0'});
   assert.equal(read(2).lines.length,1);
