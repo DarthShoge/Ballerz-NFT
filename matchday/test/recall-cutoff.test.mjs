@@ -65,26 +65,31 @@ test('cutoffs pin the finalized block once across requests, concurrent captures 
 });
 
 test('payment discovery requires complete finalized history and the recorded market and block',async()=>{
-  const terms={genesis:'pilot',mint:'BB',payroll:String(Keypair.generate().publicKey)};
+  const terms={genesis:'pilot',mint:String(Keypair.generate().publicKey),payroll:String(Keypair.generate().publicKey)};
   const checkpoint={genesis:'pilot',slot:25,blockhash:'block',blockTime:1};
-  let floor=5,genesis='pilot',hash='block',missing=true;
+  let floor=5,genesis='pilot',hash='block',missing=true,includeCreation=true;
   const init={slot:7,meta:{err:null},transaction:{signatures:['mint-init'],message:{instructions:[
-    {programId:TOKEN_PROGRAM_ID,parsed:{type:'initializeMint2',info:{mint:'BB'}}}]}}};
+    {programId:TOKEN_PROGRAM_ID,parsed:{type:'initializeMint2',info:{mint:terms.mint}}}]}}};
   const pages=[];
   const rpc={getGenesisHash:async()=>genesis,getFirstAvailableBlock:async()=>floor,
     getBlock:async()=>({blockhash:hash,blockTime:1}),getParsedTransaction:async sig=>sig==='mint-init'?init:missing?null:
       {slot:24,meta:{err:null},transaction:{signatures:[sig],message:{instructions:[],accountKeys:[]}}},
     getSignaturesForAddress:async(key,{before,minContextSlot},level)=>{
-      assert.equal(String(key),terms.payroll);assert.equal(minContextSlot,25);assert.equal(level,'finalized');
-      pages.push(before);return before?[]:[{slot:26,signature:'later'},{slot:24,signature:'other'}];
+      assert.equal(String(key),terms.mint);assert.equal(minContextSlot,25);assert.equal(level,'finalized');
+      pages.push(before);
+      if (before==='other' && includeCreation) return [{slot:7,signature:'mint-init'}];
+      return before?[]:[{slot:26,signature:'later'},{slot:24,signature:'other'}];
     }};
   const scan=anchor=>cutoffPayments(rpc,terms,checkpoint,anchor);
-  await assert.rejects(scan(),/Restore payroll history/);
   await assert.rejects(scan('bad'),/mint creation/);
   await assert.rejects(scan('mint-init'),/Missing finalized payroll history/);
   missing=false;pages.length=0;
   assert.deepEqual(await scan('mint-init'),[]);
-  assert.deepEqual(pages,[undefined,'other']);
+  assert.deepEqual(pages,[undefined,'other','mint-init']);
+  assert.deepEqual(await scan(),[]);
+  includeCreation=false;
+  await assert.rejects(scan('mint-init'),/Restore finalized address history/);
+  await assert.rejects(scan(),/Restore finalized address history/);
   floor=8;
   await assert.rejects(scan('mint-init'),/Restore payroll history/);
   hash='other';
