@@ -7,7 +7,7 @@ import { randomInt } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { Connection, Keypair, Transaction, sendAndConfirmTransaction } from '@solana/web3.js';
+import { Connection, Keypair, SystemProgram, Transaction, sendAndConfirmTransaction } from '@solana/web3.js';
 import { ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_PROGRAM_ID, createTransferCheckedInstruction, getAssociatedTokenAddressSync, getOrCreateAssociatedTokenAccount } from '@solana/spl-token';
 import { appearanceBatch, treasuryAddresses, fundTreasury } from '../src/devnet-settlement.js';
 import { approveFixture } from '../src/fixture-appearance.js';
@@ -47,6 +47,7 @@ async function playFixture(store, accounts) {
 test('matchday payouts against a fresh Solana validator', {timeout:780_000}, async t => {
   const world = mkdtempSync(join(tmpdir(), 'ballerz-payouts-'));
   const payer = Keypair.generate();
+  const faucet = Keypair.generate();
   const clubKeys = [Keypair.generate(), Keypair.generate()];
   const accounts = await treasuryAddresses(payer.publicKey, clubKeys.map(key => key.publicKey));
   writeFileSync(join(world,'payer.json'), JSON.stringify([...payer.secretKey]), {mode:0o600});
@@ -57,7 +58,7 @@ test('matchday payouts against a fresh Solana validator', {timeout:780_000}, asy
   const validator = spawn(process.env.SOLANA_TEST_VALIDATOR || 'solana-test-validator', [
     '--ledger',join(world,'ledger'),'--bind-address','127.0.0.1','--rpc-port',String(port),
     '--faucet-port',String(port+2),'--gossip-port',String(port+3),
-    '--dynamic-port-range',(port+4)+'-'+(port+40),'--mint',payer.publicKey.toBase58(),'--quiet',
+    '--dynamic-port-range',(port+4)+'-'+(port+40),'--mint',faucet.publicKey.toBase58(),'--quiet',
     '--bpf-program',TOKEN_PROGRAM_ID.toBase58(),join(programs,'spl_token.so'),
     '--bpf-program',ASSOCIATED_TOKEN_PROGRAM_ID.toBase58(),join(programs,'spl_associated_token_account.so'),
     '--bpf-program','MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr',join(programs,'spl_memo.so')
@@ -83,13 +84,19 @@ test('matchday payouts against a fresh Solana validator', {timeout:780_000}, asy
       throw new Error('Local validator failed to start: ' + readFileSync(join(world,'validator.out'),'utf8').slice(-1500));
     }
     try {
-      if (await rpc.getSlot('finalized') >= 2 && await rpc.getBalance(payer.publicKey,'finalized') > 1_000_000_000) break;
+      if (await rpc.getSlot('finalized') >= 2) break;
     } catch {}
     await delay(500);
   }
   for (const key of [TOKEN_PROGRAM_ID,ASSOCIATED_TOKEN_PROGRAM_ID]) {
     assert.ok((await rpc.getAccountInfo(key,'finalized'))?.executable, 'Missing executable program ' + key.toBase58());
   }
+  // Give the trial a finite fee payer so fee and rent deltas can be verified
+  // in exact lamports, independently of the validator's genesis allocation.
+  await sendAndConfirmTransaction(rpc,new Transaction().add(SystemProgram.transfer({
+    fromPubkey:faucet.publicKey,toPubkey:payer.publicKey,lamports:2_000_000_000
+  })),[faucet],{commitment:'finalized'});
+  assert.equal(await rpc.getBalance(payer.publicKey,'finalized'),2_000_000_000);
   await fundTreasury(rpc,payer,accounts);
   async function balances() {
     return Promise.all([accounts.vault,...accounts.clubs].map(async key =>
