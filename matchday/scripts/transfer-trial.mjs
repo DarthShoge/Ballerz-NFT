@@ -73,7 +73,8 @@ export async function signTrial(rpc, sponsor, seller, buyer, assets, {ledger,rev
   if (ledger) {
     await ledger.assertNetwork(rpc);
     const quote=ledger.quote(listing,buyer.publicKey);
-    if (!isDeepStrictEqual(quote,reviewedTerms)) throw new Error('Review the current grant settlement before signing.');
+    const {sponsorship,...terms}=reviewedTerms ?? {};
+    if (!isDeepStrictEqual(quote,terms)) throw new Error('Review the current grant settlement before signing.');
     listing.grant=quote.grant;
     if (quote.disclosures) listing.disclosures=quote.disclosures;
   }
@@ -91,7 +92,7 @@ export async function signTrial(rpc, sponsor, seller, buyer, assets, {ledger,rev
   // Commit the sole authorized revision before releasing spendable bytes.
   if (ledger?.requiresPayroll(listing)) trial.payrollApproval=true;
   await withPurchaseAllowance(rpc,trial,ledger?'grant':operation,authorize=>
-    ledger ? ledger.reserve(trial,bs58.encode(purchase.signature),authorize) : authorize(),ledger);
+    ledger ? ledger.reserve(trial,bs58.encode(purchase.signature),authorize) : authorize(),ledger,reviewedTerms?.sponsorship);
   if (trial.payrollApproval) trial.purchase=managerPurchase(trial.purchase);
   return trial;
 }

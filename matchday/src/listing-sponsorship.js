@@ -7,6 +7,15 @@ function lamports(value) {
   return value;
 }
 
+export function verifiedRent(value) {
+  if (!Number.isSafeInteger(value) || value<=0) throw Error('A positive rent quote is required for every sponsor account.');
+  return value;
+}
+
+export async function messageFee(rpc,tx) {
+  return lamports((await rpc.getFeeForMessage(tx.compileMessage(),'confirmed')).value);
+}
+
 export async function listingSponsorship(db,rpc,market,configuredCap,{configure=true}={}) {
   const payer=market.sponsor.toBase58();
   db.exec(`CREATE TABLE IF NOT EXISTS listing_budgets(
@@ -32,17 +41,14 @@ export async function listingSponsorship(db,rpc,market,configuredCap,{configure=
   const ledger=db.prepare(`SELECT cap,COALESCE((SELECT SUM(lamports) FROM listing_sponsor_charges WHERE sponsor=b.sponsor),0) AS committed
     FROM listing_budgets b WHERE sponsor=?`);
   const seller=Keypair.generate().publicKey,version=Keypair.generate().publicKey;
-  async function fee(tx) {
-    return lamports((await rpc.getFeeForMessage(tx.compileMessage(),'confirmed')).value);
-  }
+  const fee=tx=>messageFee(rpc,tx);
   async function rates() {
     const [block,publishRent,cancelRent,balance,payerFloor]=await Promise.all([
       rpc.getLatestBlockhash('confirmed'),rpc.getMinimumBalanceForRentExemption(MULTISIG_SIZE),
       rpc.getMinimumBalanceForRentExemption(ACCOUNT_SIZE),rpc.getBalance(market.sponsor,'confirmed'),
       rpc.getMinimumBalanceForRentExemption(0)]);
     // web3.js also returns zero when the rent RPC responds with an error.
-    if (![publishRent,cancelRent,payerFloor].every(n=>Number.isSafeInteger(n) && n>0))
-      throw Error('A positive rent quote is required for every sponsor account.');
+    [publishRent,cancelRent,payerFloor].forEach(verifiedRent);
     const sample={...market,...block,seller,version,price:1,wages:0,disclosures:''};
     const [listingFee,cancelFee]=await Promise.all([fee(publishListing(sample,lamports(publishRent))),fee(cancelListingVersion(sample))]);
     return {list:lamports(listingFee+publishRent),cancel:lamports(cancelFee+lamports(cancelRent)),
@@ -71,5 +77,5 @@ export async function listingSponsorship(db,rpc,market,configuredCap,{configure=
   function charge(sig,amount) {
     db.prepare('INSERT INTO listing_sponsor_charges VALUES(?,?,?)').run(sig,payer,amount);
   }
-  return {rates,available,capacity,fee,price,charge};
+  return {rates,available,capacity,price,charge};
 }

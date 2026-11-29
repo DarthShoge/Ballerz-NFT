@@ -53,7 +53,7 @@ export async function grantSaleJourney(rpc,payer,world,subtest) {
     writeFileSync(termsFile,JSON.stringify({...first,sponsor:payer.publicKey,seller:home.publicKey,buyer:affiliate.publicKey,price:150000,wages:30000}));
     const reviewedTerms=JSON.parse((await command('review',termsFile)).stdout);
     await assert.rejects(signTrial(rpc,payer,home,affiliate,first,{ledger,reviewedTerms:{...reviewedTerms,carried:0}}),/Review/);
-    const sale=await sign(home,affiliate,first,150000);
+    const sale=await signTrial(rpc,payer,home,affiliate,first,{ledger,reviewedTerms});
     const funding=()=>{
       const book=new DatabaseSync(process.env.BALLERZ_LISTING_DB,{readOnly:true});
       try {
@@ -64,6 +64,7 @@ export async function grantSaleJourney(rpc,payer,world,subtest) {
     };
     const [held]=funding();
     assert.equal(held.pending,1);
+    assert.equal(reviewedTerms.sponsorship.maximumLamports,held.publishCost+held.buyCost);
     const beforePurchase=await rpc.getBalance(payer.publicKey,'finalized');
     await assert.rejects(sign(home,away,first,150000),/pending/);
     await assert.rejects(settleTrial(rpc,sale),/ledger/);

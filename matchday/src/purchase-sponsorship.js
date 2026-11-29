@@ -3,13 +3,36 @@ import { chmodSync,closeSync,existsSync,mkdirSync,openSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_PROGRAM_ID } from '@solana/spl-token';
-import { PublicKey, Transaction } from '@solana/web3.js';
+import { ACCOUNT_SIZE, ASSOCIATED_TOKEN_PROGRAM_ID, MULTISIG_SIZE, TOKEN_PROGRAM_ID } from '@solana/spl-token';
+import { Keypair,PublicKey,SystemInstruction,Transaction } from '@solana/web3.js';
 import bs58 from 'bs58';
-import { listingSponsorship } from './listing-sponsorship.js';
+import { listingSponsorship,messageFee,verifiedRent } from './listing-sponsorship.js';
+import { publishListing,purchaseListing } from './player-transfer.js';
 
 const filename=()=>process.env.BALLERZ_LISTING_DB || fileURLToPath(new URL('../data/listings.sqlite',import.meta.url));
 const hasJournal=db=>db.prepare("SELECT 1 FROM sqlite_schema WHERE name='purchase_sponsorship' AND type='table'").get();
+
+async function purchaseCosts(rpc,publication,purchase,multisigRent,accountRent) {
+  const destinations=new Set(purchase.instructions.filter(ix=>ix.programId.equals(ASSOCIATED_TOKEN_PROGRAM_ID))
+    .map(ix=>ix.keys[1].pubkey.toBase58()));
+  const listingRentLamports=SystemInstruction.decodeCreateAccount(publication.instructions[0]).lamports;
+  if (!Number.isSafeInteger(listingRentLamports) || listingRentLamports<verifiedRent(multisigRent))
+    throw Error('The signed listing no longer covers account rent.');
+  const [publicationFeeLamports,purchaseFeeLamports]=await Promise.all([messageFee(rpc,publication),messageFee(rpc,purchase)]);
+  const tokenAccountRentLamports=destinations.size*verifiedRent(accountRent);
+  const maximumLamports=listingRentLamports+publicationFeeLamports+purchaseFeeLamports+tokenAccountRentLamports;
+  if (!Number.isSafeInteger(maximumLamports)) throw Error('Invalid purchase allowance.');
+  return {feePayer:String(purchase.feePayer),commissionBB:0,publicationFeeLamports,listingRentLamports,
+    purchaseFeeLamports,tokenAccounts:destinations.size,tokenAccountRentLamports,maximumLamports};
+}
+
+// Read-only estimate. The operator rechecks it before releasing an approval.
+export async function reviewPurchaseCosts(rpc,listing,buyer) {
+  const [block,rent,accountRent]=await Promise.all([rpc.getLatestBlockhash('confirmed'),
+    rpc.getMinimumBalanceForRentExemption(MULTISIG_SIZE),rpc.getMinimumBalanceForRentExemption(ACCOUNT_SIZE)]);
+  const draft={...listing,...block,version:Keypair.generate().publicKey};
+  return purchaseCosts(rpc,publishListing(draft,verifiedRent(rent)),purchaseListing(draft,buyer),rent,accountRent);
+}
 
 // Only the private operator can read signed bytes. No HTTP route exposes this journal.
 export function recoverSponsoredPurchase(mint,operation) {
@@ -24,7 +47,7 @@ export function recoverSponsoredPurchase(mint,operation) {
   } finally {db.close();}
 }
 
-export async function withPurchaseAllowance(rpc,trial,operation,accept,ledger) {
+export async function withPurchaseAllowance(rpc,trial,operation,accept,ledger,reviewedCosts) {
   const {listing}=trial;
   const purchase=Transaction.from(Buffer.from(trial.purchase,'base64'));
   const publication=Transaction.from(Buffer.from(trial.publication,'base64'));
@@ -58,12 +81,12 @@ export async function withPurchaseAllowance(rpc,trial,operation,accept,ledger) {
     // Recovery never reprices expired messages or needs a fresh SOL allocation.
     if (existing()) return accept(()=>{});
     const costs=await budget.rates();
-    const destinations=new Set(purchase.instructions.filter(ix=>ix.programId.equals(ASSOCIATED_TOKEN_PROGRAM_ID))
-      .map(ix=>ix.keys[1].pubkey.toBase58()));
-    const publicationCost=await budget.price(publication,'list',costs);
-    const purchaseCost=await budget.fee(purchase)+costs.cancelRent*destinations.size;
+    const quote=await purchaseCosts(rpc,publication,purchase,costs.publishRent,costs.cancelRent);
+    if (reviewedCosts!==undefined && !isDeepStrictEqual(quote,reviewedCosts))
+      throw Error('Sponsorship costs changed. Review the purchase again.');
+    const publicationCost=quote.publicationFeeLamports+quote.listingRentLamports;
+    const purchaseCost=quote.purchaseFeeLamports+quote.tokenAccountRentLamports;
     const listingMint=String(await PublicKey.createWithSeed(listing.sponsor,'ballerz-transfer-winger-v1',TOKEN_PROGRAM_ID));
-    if (!Number.isSafeInteger(purchaseCost) || !Number.isSafeInteger(purchaseCost+publicationCost)) throw Error('Invalid purchase allowance.');
     return accept(()=>{
       if (!shared) db.exec('BEGIN IMMEDIATE');
       try {
