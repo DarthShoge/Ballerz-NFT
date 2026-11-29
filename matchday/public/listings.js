@@ -22,14 +22,20 @@ function availability() {
   el('editor').hidden=!state?.owns;
   el('cancel').hidden=!state?.delegated;
   for (const id of ['connect','review','cancel','sign','refresh','price']) el(id).disabled=busy;
-  el('review').disabled=el('cancel').disabled=busy || pending;
+  el('review').disabled=busy || pending || !state?.sponsorship?.list;
+  el('cancel').disabled=busy || pending || !state?.sponsorship?.cancel;
 }
 async function refresh() {
   const current=seller;
   const result=await api(current?'?seller='+encodeURIComponent(current):'');
   if (seller!==current) return;
   state=result;
-  if (draft && (draft.quote.revision!==state.revision || draft.quote.expiry<state.height || !state.owns)) invalidate();
+  if (draft && (draft.quote.revision!==state.revision || draft.quote.expiry<state.height || !state.owns ||
+      !state.sponsorship[draft.quote.action])) invalidate();
+  el('sponsorship').textContent=state.sponsorship.unavailable ? 'Sponsorship costs could not be verified. Refresh to check again.' :
+    state.sponsorship.list ? '' :
+    'Sponsored listings are paused. Matchday remains available.'+
+    (state.delegated && state.sponsorship.cancel ? ' Cancellation is still sponsored.' : '');
   const offer=state.active;
   const bb=n=>n.toLocaleString('en-GB')+' test BB';
   el('market').textContent=offer?'Listed for '+bb(offer.price)+' through block '+offer.expiry:
@@ -77,7 +83,8 @@ function review(action) {
     const rows=[['Player',p.name],['Player mint',q.asset],['Seller',seller],['Test BB mint',state.bbMint],['Gross selling price',bb(q.price)],
       ['Commission',bb(p.commission)],['Grant recovery',bb(p.grantRecovery)],['Arrears',bb(p.arrears)],['Net to seller',bb(q.net)],
       ['Buyer wage reserve',bb(q.wages)],['Total buyer commitment',bb(q.total)],['Approval expires','After Solana block '+q.expiry+' (current block '+state.height+'). This pilot uses short-lived offers.'],
-      ['Retirement risk',p.risk],['Restrictions',p.restrictions],['Fee sponsor',p.feePayer],['Listing version',q.version]];
+      ['Retirement risk',p.risk],['Restrictions',p.restrictions],['Fee sponsor',state.sponsor+' · '+p.feePayer],
+      ['Sponsor allowance for this approval',q.sponsorLamports.toLocaleString('en-GB')+' lamports'],['Listing version',q.version]];
     const list=el('terms'); list.replaceChildren();
     for (const [label,value] of rows) { const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;list.append(dt,dd); }
     el('review-title').textContent=action==='cancel'?'Cancel this listing':(state.active?'Replace the current listing':'Publish this listing');

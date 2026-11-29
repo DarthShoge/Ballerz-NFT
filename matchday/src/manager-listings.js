@@ -1,11 +1,12 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { Keypair, PublicKey, Transaction } from '@solana/web3.js';
-import { MULTISIG_SIZE, TOKEN_PROGRAM_ID, getAccount, getAssociatedTokenAddressSync, getMint,
+import { TOKEN_PROGRAM_ID, getAccount, getAssociatedTokenAddressSync, getMint,
   TokenAccountNotFoundError } from '@solana/spl-token';
 import bs58 from 'bs58';
 import { cancelListingVersion, publishListing, transferTerms } from './player-transfer.js';
 import { DEVNET_GENESIS } from './devnet-settlement.js';
+import { listingSponsorship } from './listing-sponsorship.js';
 
 const policy = {
   name:'Trial winger', wages:30000, commission:0, grantRecovery:0, arrears:0,
@@ -27,7 +28,7 @@ function walletKey(value) {
   throw new ListingError('Connect a valid seller wallet.',400);
 }
 
-export async function openListingDesk(rpc, sponsor, filename, genesis = DEVNET_GENESIS, sponsoredRequests = 12) {
+export async function openListingDesk(rpc, sponsor, filename, genesis = DEVNET_GENESIS, sponsoredRequests = 12, budgetLamports) {
   if (!Number.isSafeInteger(sponsoredRequests) || sponsoredRequests<0) throw new Error('Invalid listing sponsor limit.');
   const payer = sponsor.publicKey;
   const mint = seed => PublicKey.createWithSeed(payer,seed,TOKEN_PROGRAM_ID);
@@ -40,6 +41,18 @@ export async function openListingDesk(rpc, sponsor, filename, genesis = DEVNET_G
       version TEXT NOT NULL, action TEXT NOT NULL, price INTEGER NOT NULL, height INTEGER NOT NULL,
       sig TEXT NOT NULL UNIQUE, wire TEXT NOT NULL, state TEXT NOT NULL, UNIQUE(mint,parent));`);
   const asset = playerMint.toBase58();
+  let budget;
+  try { budget=await listingSponsorship(db,rpc,{sponsor:payer,playerMint,bbMint,genesis},budgetLamports); }
+  catch (error) {db.close();throw error;}
+  const slots=()=>sponsoredRequests-db.prepare('SELECT count(*) AS n FROM manager_listings WHERE mint=?').get(asset).n;
+  function requireFunds(costs,action) {
+    if (!budget.available(costs,slots())[action])
+      throw new ListingError('The listing sponsor budget is exhausted. Sponsored '+(action==='list'?'listings':'cancellations')+' are paused.');
+  }
+  async function currentCosts() {
+    try { return await budget.rates(); }
+    catch { throw new ListingError('Sponsorship costs could not be verified. Refresh before requesting approval.',503); }
+  }
   const latest = () => db.prepare('SELECT * FROM manager_listings WHERE mint=? ORDER BY id DESC LIMIT 1').get(asset);
   const mac = quote => createHmac('sha256',sponsor.secretKey).update('Ballerz manager listing v1\n'+JSON.stringify(quote)).digest();
   async function title(seller) {
@@ -67,7 +80,7 @@ export async function openListingDesk(rpc, sponsor, filename, genesis = DEVNET_G
     }
   }
 
-  async function view(sellerAddress) {
+  async function view(sellerAddress,costs) {
     await reconcile(latest());
     const row = latest();
     const height = await rpc.getBlockHeight('confirmed');
@@ -86,20 +99,21 @@ export async function openListingDesk(rpc, sponsor, filename, genesis = DEVNET_G
     }
     const owns = sellerAddress ? !!await title(walletKey(sellerAddress)) : false;
     const active = delegated && height<=delegated.expiry ? delegated : null;
-    return {asset,bbMint:bbMint.toBase58(),sponsor:payer.toBase58(),policy,height,active,delegated,owns,
+    costs ??= await currentCosts().catch(()=>null);
+    const sponsorship=costs ? budget.available(costs,slots()) : {unavailable:true,list:false,cancel:false};
+    return {asset,bbMint:bbMint.toBase58(),sponsor:payer.toBase58(),sponsorship,policy,height,active,delegated,owns,
       revision:row?.id ?? 0, last:row ? {action:row.action,state:row.state,signature:row.sig,expiry:row.height} : null};
   }
 
   async function prepare({seller:address,action,price,revision}) {
     if (action !== 'list' && action !== 'cancel') throw new ListingError('Choose a listing action.',400);
     const seller = walletKey(address);
-    const state = await view(address);
+    const costs=await currentCosts();
+    const state = await view(address,costs);
     if (!state.owns || seller.equals(payer)) throw new ListingError('Only the current player owner can approve.',403);
     if (state.last?.state==='pending' || revision !== state.revision) throw new ListingError('The listing changed. Refresh and review it again.');
     if (action === 'cancel' && !state.delegated) throw new ListingError('There is no listing delegate to revoke.');
-    const limit = sponsoredRequests - (action==='list' ? 1 : 0);
-    if (db.prepare('SELECT count(*) AS n FROM manager_listings WHERE mint=?').get(asset).n >= limit)
-      throw new ListingError('The listing sponsor budget is exhausted.');
+    requireFunds(costs,action);
     const info = await getMint(rpc,playerMint,'finalized');
     if (info.supply !== 1n || info.decimals || info.mintAuthority || info.freezeAuthority) throw new ListingError('The player title is ineligible.');
     price = action==='cancel' ? state.delegated.price : price;
@@ -108,10 +122,12 @@ export async function openListingDesk(rpc, sponsor, filename, genesis = DEVNET_G
     const version = key?.publicKey ?? new PublicKey(state.delegated.version);
     const block = await rpc.getLatestBlockhash('confirmed');
     const listing = {sponsor:payer,seller,playerMint,bbMint,version,price,wages:policy.wages,disclosures,...block};
-    const tx = key ? publishListing(listing,await rpc.getMinimumBalanceForRentExemption(MULTISIG_SIZE)) : cancelListingVersion(listing);
+    const tx = key ? publishListing(listing,costs.publishRent) : cancelListingVersion(listing);
+    const sponsorLamports=await budget.price(tx,action,costs);
+    requireFunds({...costs,[action]:sponsorLamports},action);
     if (key) tx.partialSign(key);
     const quote = {asset,seller:address,action,revision,version:version.toBase58(),price,wages:policy.wages,
-      net:price,total:price+policy.wages,policy,expiry:block.lastValidBlockHeight,wire:base64(tx)};
+      net:price,total:price+policy.wages,policy,sponsorLamports,expiry:block.lastValidBlockHeight,wire:base64(tx)};
     return {quote,seal:mac(quote).toString('hex')};
   }
 
@@ -128,21 +144,36 @@ export async function openListingDesk(rpc, sponsor, filename, genesis = DEVNET_G
       if (!tx.verifySignatures()) throw Error();
     } catch { throw new ListingError('The owner must sign the exact reviewed transaction.',403); }
     const signature = bs58.encode(tx.signature);
-    const duplicate = db.prepare('SELECT id FROM manager_listings WHERE sig=?').get(signature);
-    if (!duplicate) {
-      const state = await view(quote.seller);
+    const recorded=()=>db.prepare('SELECT * FROM manager_listings WHERE sig=?').get(signature);
+    if (!recorded()) {
+      const costs=await currentCosts();
+      const state = await view(quote.seller,costs);
+      const concurrent=recorded();
+      if (concurrent) {
+        await reconcile(concurrent);
+        return {signature};
+      }
       if (!state.owns || state.revision!==quote.revision || state.last?.state==='pending' || state.height>quote.expiry)
         throw new ListingError('Ownership, expiry or listing version changed. Review again.');
       if (quote.action==='cancel' && state.delegated?.version!==quote.version) throw new ListingError('The listing has changed.');
       // Claim this parent version before any broadcast, including across server processes.
-      const write = db.prepare(`INSERT OR IGNORE INTO manager_listings(mint,parent,seller,version,action,price,height,sig,wire,state)
-        SELECT ?,?,?,?,?,?,?,?,?,'pending' WHERE (SELECT count(*) FROM manager_listings WHERE mint=?) < ?`).run(
-          asset,quote.revision,quote.seller,quote.version,quote.action,quote.price,quote.expiry,signature,
-          tx.serialize().toString('base64'),asset,sponsoredRequests-(quote.action==='list' ? 1 : 0));
-      if (!write.changes && !db.prepare('SELECT id FROM manager_listings WHERE sig=?').get(signature))
-        throw new ListingError('The listing revision or available sponsorship changed. Refresh and review again.');
+      const amount=await budget.price(tx,quote.action,costs);
+      if (!Number.isSafeInteger(quote.sponsorLamports) || amount>quote.sponsorLamports)
+        throw new ListingError('Sponsorship costs changed. Review the listing again.');
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        if (!recorded()) {
+          requireFunds({...costs,[quote.action]:amount},quote.action);
+          const write=db.prepare(`INSERT OR IGNORE INTO manager_listings(mint,parent,seller,version,action,price,height,sig,wire,state)
+            VALUES(?,?,?,?,?,?,?,?,?,'pending')`).run(asset,quote.revision,quote.seller,quote.version,quote.action,
+              quote.price,quote.expiry,signature,tx.serialize().toString('base64'));
+          if (!write.changes) throw new ListingError('The listing revision changed. Refresh and review again.');
+          budget.charge(signature,amount);
+        }
+        db.exec('COMMIT');
+      } catch (error) { db.exec('ROLLBACK'); throw error; }
     }
-    await reconcile(db.prepare('SELECT * FROM manager_listings WHERE sig=?').get(signature));
+    await reconcile(recorded());
     return {signature};
   }
   return {view,prepare,approve,close:()=>db.close()};

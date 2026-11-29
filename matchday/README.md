@@ -127,6 +127,10 @@ The operator keeps a private JSON configuration with `ledger` (SQLite path), `tr
 
 The browser checks the token instructions, player mint, delegate, fee payer and signed terms before opening the wallet. Offer expiry stops purchases. If a delegate remains on the title account, the seller can still revoke it. The desk defaults to 12 sponsored requests per trial mint across restarts in the same database, with one slot reserved for cancellation. Failed and expired submissions count because they can incur fees. Set `BALLERZ_LISTING_REQUEST_LIMIT` to change the pilot allowance; keep the same ledger when restarting.
 
+For seller listings and cancellations, set `BALLERZ_LISTING_BUDGET_LAMPORTS` to the total SOL allowance in whole lamports (1 SOL = 1,000,000,000 lamports). Zero pauses new approvals. With no explicit value, the first startup records the dedicated payer's finalized balance as its ceiling. Restarts and wallet top-ups preserve that ceiling. An explicit new limit includes all charges recorded since this ledger first enabled budgeting. Earlier signed submissions remain recoverable. Keep the same database and dedicated payer.
+
+The desk checks the current network fee, account rent and spendable SOL before approval. Each new signed submission reserves its maximum cost in the listing journal before broadcast. A retry uses the same reservation. Failed and expired approvals retain the conservative charge. Publishing or replacing a listing must leave room for a cancellation. The seller sees the fee payer and allowance before signing. A pause leaves ordinary matches available. Buyer purchase settlement has a separate operator flow.
+
 ```sh
 node --test
 node scripts/benchmark.mjs 120 20261201
