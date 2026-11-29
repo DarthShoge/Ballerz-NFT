@@ -2,6 +2,7 @@ import { fixtureClubs, validatePlan } from './football.js';
 import { computerPlan } from './computer-manager.js';
 import { clubWallets } from './club-wallets.js';
 import { fixtureLoans } from './fixture-loans.js';
+import { leagueExperience } from './league-experience.js';
 import { fixtureSuspensions } from './fixture-suspensions.js';
 import { TEAM_SHEET_LOCK_MS, worldDate } from './world-clock.js';
 
@@ -25,6 +26,7 @@ export function sportingRegister(db,clock=Date.now) {
   }
   const wallets=clubWallets(db);
   const loans=fixtureLoans(db);
+  const experience=leagueExperience(db);
   const discipline=atomic(()=>fixtureSuspensions(db));
   function assignmentsAt(deadline) {
     const rows=db.prepare(`SELECT player,buyer,reference FROM (
@@ -118,7 +120,10 @@ export function sportingRegister(db,clock=Date.now) {
         const first=state.appearanceApproval && db.prepare("SELECT 1 FROM fixtures WHERE id=? AND json_extract(state,'$.result') IS NULL").get(id);
         if (first) discipline.capture(now);
         if (!write()) return false;
-        if (first) discipline.finish(id,state,now);
+        if (first) {
+          discipline.finish(id,state,now);
+          experience.record(id,state);
+        }
         loans.recordMinutes(id,state);
         if (loans.release(id) || first) refreshOpen(now);
         return true;

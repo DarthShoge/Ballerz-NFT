@@ -121,8 +121,11 @@ export function roleChoices(slot, {wideCentreBack = false} = {}) {
 const neutral = {};
 const defaults = Object.fromEntries(Object.entries(roleCatalog).map(([family, phases]) =>
   [family, Object.fromEntries(Object.entries(phases).map(([phase, roles]) => [phase, Object.keys(roles)[0]]))]));
-export function roleEffects(player, inPossession) {
+export function matchRole(player, inPossession) {
   const key = inPossession ? 'inPossession' : 'outOfPossession';
   const slot = inPossession ? player.slot : player.defensiveSlot ?? player.slot;
-  return profiles[player.roles?.[key] ?? defaults[slotFamily(slot)]?.[key]] ?? neutral;
+  return player.roles?.[key] ?? defaults[slotFamily(slot)]?.[key];
+}
+export function roleEffects(player, inPossession) {
+  return profiles[matchRole(player,inPossession)] ?? neutral;
 }

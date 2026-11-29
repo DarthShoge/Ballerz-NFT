@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { GAME_WEEK_MS } from '../src/world-clock.js';
 import { loanAgreements } from '../src/loan-agreements.js';
 import { approveFixture } from '../src/fixture-appearance.js';
+import {leagueExperience,weeklyExperience} from '../src/league-experience.js';
 
 const start=Date.UTC(2027,0,1);
 const first=start+3600000;
@@ -59,7 +60,7 @@ function persistedLoan(t) {
     balance:()=>ledger.prepare('SELECT remaining,revision,results FROM transfer_discipline WHERE mint=?').get(sale.mint),
     services:()=>ledger.prepare('SELECT fixture,eligible,served FROM suspension_locks ORDER BY deadline,fixture').all(),
     setWorld:()=>db.worldStart(start),
-    approve:game=>approveFixture(db,accounts,game.id,start),
+    approve:(game,league=false)=>approveFixture(db,accounts,game.id,start,{league}),
     minutes:()=>ledger.prepare('SELECT minutes FROM sporting_loan_minutes WHERE agreement=?').all(terms.id).map(r=>r.minutes)};
 }
 const hasPlayer=(view,side)=>view.clubs[side].squad.some(p=>p.id===sale.player);
@@ -80,6 +81,70 @@ async function submitBoth(pilot,game,time) {
   for (const [side,key] of [game.home,game.away].entries())
     assert.equal((await call(pilot.db,'/'+game.id+'/ready',time,key,view.defaults[side])).status,200);
 }
+
+test('only designated league appearances credit the same title across a loan return, once per fixture',async t=>{
+  const p=persistedLoan(t);p.setWorld();p.restart(start);
+  const end=p.ends,week=start+4*GAME_WEEK_MS;
+  const before=await fixture(p.db,end-TEAM_SHEET_LOCK_MS-1000);
+  const after=await fixture(p.db,end+60000);
+  const friendly=await fixture(p.db,end+70000);
+  const forfeit=await fixture(p.db,end+80000);
+  for (const game of [before,after,forfeit]) p.approve(game,true);
+  p.approve(friendly);
+  const credit=()=>leagueExperience(p.ledger).week(sale.mint,week);
+  async function played(game,side,role,duration,at) {
+    await submitBoth(p,game,start+1);
+    const performances=[[],[]];
+    performances[side].push({playerId:sale.player,minutes:duration,roleTimeMs:{[role]:duration*60000}});
+    return finish(p,game,at,null,{performances});
+  }
+  const match=await played(before,0,'wideMidfield/winger',60,end-1);
+  for (const manager of [before.home,before.away]) {
+    const {data}=await call(p.db,'/'+before.id,end,manager);
+    const performance=data.result.performances[0].find(player=>player.playerId===sale.player);
+    assert.equal(performance.minutes,60);
+    assert.equal(Object.hasOwn(performance,'roleTimeMs'),false);
+  }
+  assert.equal(match.result.performances[0][0].roleTimeMs['wideMidfield/winger'],3600000);
+  const row=p.db.read(before.id);
+  assert.ok(p.db.update(before.id,row.version,match,end));
+  p.restart(end+1);
+  await played(after,1,'centralMidfield/central-midfielder',60,end+3600000);
+  await played(friendly,1,'centralMidfield/central-midfielder',90,end+3700000);
+  finish(p,forfeit,end+3800000,'double-forfeit');
+  assert.deepEqual(credit().roles.map(r=>r.creditedMs),[2700000,2700000]);
+  assert.deepEqual([credit().playedMs,credit().creditedMs],[7200000,5400000]);
+  assert.equal(leagueExperience(p.ledger).week(sale.mint,week+GAME_WEEK_MS).creditedMs,0);
+});
+
+test('role credit retains fractions and the weekly cap independently of observation order',()=>{
+  const row=(family,role,playedMs)=>({family,role,playedMs});
+  const quiet=row('goalkeeper','goalkeeper',1800000);
+  const busy={...quiet,saves:12,shots:4};
+  assert.deepEqual(weeklyExperience([quiet]),weeklyExperience([busy]));
+  assert.equal(weeklyExperience([quiet]).creditedMs,30*60000);
+  const rows=[quiet,row('wideForward','winger',3600001),row('striker','poacher',1900000)];
+  const report=weeklyExperience(rows);
+  assert.deepEqual(weeklyExperience([...rows].reverse()),report);
+  assert.equal(report.roles.reduce((sum,r)=>sum+r.creditedMs,0),5400000);
+});
+
+test('the private operator alone designates league fixtures before lock and accelerated controls stay closed',async t=>{
+  const p=persistedLoan(t);p.setWorld();
+  const fake=await call(p.db,'',start,null,{kickoffAt:first,competition:'league'});
+  const view=await call(p.db,'/'+fake.data.id,start,fake.data.key);
+  assert.equal(view.data.schedule.competition,undefined);
+  const game=await fixture(p.db,first);
+  const accounts={mint:Keypair.generate().publicKey,owners:[Keypair.generate().publicKey,Keypair.generate().publicKey]};
+  assert.throws(()=>approveFixture(p.db,accounts,game.id,first,{league:true}),/lineup lock/);
+  approveFixture(p.db,accounts,game.id,start,{league:true});
+  approveFixture(p.db,accounts,game.id,first,{league:true});
+  for (const action of ['kickoff-now','fast-forward']) {
+    const request=new Request('http://local/api/fixtures/'+game.id+'/'+action,{method:'POST',headers:{Authorization:'Bearer '+game.home}});
+    const response=await fixtureApi(request,p.db,{worldStart:start,receivedAt:start,playtest:true});
+    assert.equal(response.status,403);
+  }
+});
 
 test('suspension follows the mint across a loan return and resale; a missed deadline cannot serve twice',async t=>{
   const pilot=persistedLoan(t), end=pilot.ends;

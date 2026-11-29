@@ -4,7 +4,7 @@ import { breakawayFinish, expectedGoals, reportShotGeometry, resolveShotAttempt,
 import { judgeChallenge } from './match-discipline.js';
 import { matchStatistics } from './match-statistics.js';
 import { instructionValues } from './match-tactics.js';
-import {roleEffects} from './match-roles.js';
+import {matchRole,roleEffects,slotFamily} from './match-roles.js';
 import {restoreTeamShape} from './match-formations.js';
 import {chaseClearance, chooseCornerDelivery, contestCornerClearance, cornerDefender, runForCorner} from './match-set-pieces.js';
 import {approachRestart, planRestart, restartSpeed, timeRestartRuns} from './restart-shape.js';
@@ -55,7 +55,7 @@ function matchRuntime(state, rng) {
   });
 }
 
-export function startMatch(sides, rng, {onMovement} = {}) {
+export function startMatch(sides, rng, {onMovement,recordLeagueRoles=false} = {}) {
   const game = matchRuntime({
     teams: sides.map(prepareTeam), second: 0, period: 1, periodStart: 0, halfEnd: HALF,
     nominalEnd: HALF, stoppageDelay: 0,
@@ -66,6 +66,7 @@ export function startMatch(sides, rng, {onMovement} = {}) {
   // The calibration observer sees actual movement before an action transfers
   // possession. It is deliberately excluded from serialised match checkpoints.
   if (onMovement) Object.defineProperty(game, 'onMovement', {value: onMovement});
+  if (recordLeagueRoles) game.recordLeagueRoles=true;
   setPlayerPositions(game.teams);
   kickoff(game, game.firstKick);
   return game;
@@ -86,7 +87,20 @@ function action(game, type, player, fields = {}, side = game.side) {
 
 function advance(game, duration, live, holdShape = false, ball = game.carrier) {
   const seconds = Math.min(duration, game.halfEnd - game.second);
+  const before=game.second;
   game.second += seconds;
+  if (game.recordLeagueRoles && seconds>0) {
+    const elapsed=Math.round(game.second*1000)-Math.round(before*1000);
+    const possession=game.restart?.side ?? game.side;
+    for (const team of game.teams) for (const player of team.players) {
+      if (!isActive(player)) continue;
+      const attacking=team.side===possession;
+      const family=slotFamily(attacking ? player.slot : player.defensiveSlot ?? player.slot);
+      const key=family+'/'+matchRole(player,attacking);
+      player.roleTimeMs ??= {};
+      player.roleTimeMs[key]=(player.roleTimeMs[key] ?? 0)+elapsed;
+    }
+  }
   if (!live || seconds <= 0) return;
   game.possessionTime[game.side] += seconds;
   const active = game.teams.map(team => ({...team, players: team.players.filter(isActive)}));
@@ -768,7 +782,8 @@ export function matchResult(game) {
     return summary + (team.pressing === 'high' ? ' Your team won ' + stats.pressRegains[i] + ' balls high up the pitch.' : '');
   });
   const performances = game.teams.map(team => team.players.map(player => ({
-    ...playerPerformance(player, game.second), ...figures.get(player.id), position: player.position, slot: player.slot
+    ...playerPerformance(player, game.second), ...figures.get(player.id), position: player.position, slot: player.slot,
+    ...(game.recordLeagueRoles && {roleTimeMs:player.roleTimeMs ?? {}})
   })));
   return {
     engineVersion: ENGINE_VERSION, durationSeconds: round(game.second), ballInPlaySeconds: round(ballInPlay),

@@ -8,6 +8,7 @@ import { clubWallets } from './club-wallets.js';
 import { walletProof } from './loan-inbox.js';
 import { trainingAccess,trainingOrder } from '../public/training-message.js';
 import { developmentAbility } from './development-ability.js';
+import { leagueExperience } from './league-experience.js';
 
 const squad=new Map(clubs.flatMap(c=>c.squad.map(player=>[player.id,player])));
 const playerLimit=2, clubLimit=6;
@@ -15,6 +16,7 @@ const technicalSkills=position=>position==='GK'?['handling','reflexes','passing'
 
 export function loanTraining(db,loadConfig,clock=Date.now) {
   const development=developmentAbility(db);
+  const experience=leagueExperience(db);
   db.exec(`CREATE TABLE IF NOT EXISTS focused_sessions (
     id TEXT PRIMARY KEY, player TEXT NOT NULL, mint TEXT NOT NULL, week INTEGER NOT NULL,
     club TEXT NOT NULL, wallet TEXT NOT NULL, authority TEXT NOT NULL, skill TEXT NOT NULL,
@@ -82,6 +84,7 @@ export function loanTraining(db,loadConfig,clock=Date.now) {
       const controlling=title.wallet===wallet && title.club===club;
       players.push({mint,player,name:squad.get(player).name,skills:technicalSkills(squad.get(player).position),
         controller:title.club,canBook:controlling,authority:title.authority,
+        ...((parent || controlling) && {experience:experience.week(mint,world.week)}),
         loan:title.term && {borrower:title.terms.borrower,startAt:title.term.startAt,endAt:title.term.endAt},
         available:playerLimit-ownRows.filter(counts).length,
         sessions:ownRows.filter(row=>row.wallet===wallet || (row.status==='completed' && (parent || controlling)))

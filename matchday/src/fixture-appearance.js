@@ -1,17 +1,21 @@
 import { settleAppearance } from './devnet-settlement.js';
 
-export function approveFixture(store, accounts, id, now = Date.now()) {
+export function approveFixture(store, accounts, id, now = Date.now(), {league=false} = {}) {
   const row = store.read(id);
   if (!row) throw new Error('Unknown fixture.');
   const state = JSON.parse(row.state);
   const binding = {mint:accounts.mint.toBase58(), owners:accounts.owners.map(key => key.toBase58())};
   if (state.appearanceApproval) {
     if (JSON.stringify(state.appearanceApproval) !== JSON.stringify(binding)) throw new Error('Different prior approval.');
-    return;
+    if (!league || state.schedule?.competition==='league') return;
   }
   if (!state.schedule || state.computerAway || state.result || state.live || now >= state.schedule.deadlineAt)
     throw new Error('Approve a scheduled two-manager fixture before lineup lock.');
   state.appearanceApproval = binding;
+  if (league) {
+    if (state.schedule.competition) throw Error('The fixture already has a competition.');
+    state.schedule.competition='league';
+  }
   if (!store.registration.approve(id,row.version,state)) throw new Error('Fixture changed; retry approval.');
 }
 

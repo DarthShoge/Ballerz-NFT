@@ -92,6 +92,8 @@ export async function managerLoanJourney(browser,origin,agreement,managers,check
       await page.getByRole('button',{name:'Open training report with Solflare'}).click();
       await page.getByText('Training controlled by Eastport Rovers.').waitFor();
     }
+    await parent.getByText('0 of 90 league minutes credited this week.').waitFor();
+    assert.equal(await borrower.getByRole('heading',{name:'League experience'}).isVisible(),false);
     assert.equal(await borrower.getByRole('button',{name:'Reserve session'}).isDisabled(),true);
     await parent.getByLabel('Technical skill').selectOption('passing');
     await parent.getByRole('button',{name:'Reserve session'}).click();
