@@ -43,6 +43,10 @@ export function matchStatistics(game) {
 }
 
 export function recordedMatchReport(report) {
+  if (Array.isArray(report?.performances) && report.performances.every(Array.isArray) &&
+      report.performances.some(team=>team.some(player=>player && Object.hasOwn(player,'roleTimeMs')))) {
+    report={...report,performances:report.performances.map(team=>team.map(({roleTimeMs,...visible})=>visible))};
+  }
   if (report?.engineVersion !== 7 || !Array.isArray(report.performances) ||
       !Array.isArray(report.actions) || !Array.isArray(report.events)) return report;
   const playerIds = report.performances.flat().map(player => player.playerId);

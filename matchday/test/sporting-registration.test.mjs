@@ -99,6 +99,13 @@ test('only designated league appearances credit the same title across a loan ret
     return finish(p,game,at,null,{performances});
   }
   const match=await played(before,0,'wideMidfield/winger',60,end-1);
+  for (const manager of [before.home,before.away]) {
+    const {data}=await call(p.db,'/'+before.id,end,manager);
+    const performance=data.result.performances[0].find(player=>player.playerId===sale.player);
+    assert.equal(performance.minutes,60);
+    assert.equal(Object.hasOwn(performance,'roleTimeMs'),false);
+  }
+  assert.equal(match.result.performances[0][0].roleTimeMs['wideMidfield/winger'],3600000);
   const row=p.db.read(before.id);
   assert.ok(p.db.update(before.id,row.version,match,end));
   p.restart(end+1);
