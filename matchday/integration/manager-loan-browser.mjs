@@ -23,6 +23,7 @@ export async function managerLoanJourney(browser,origin,agreement,managers,check
         assert.ok(signed.startsWith('View my Ballerz loan agreements\n'+origin+'\nWallet: '+manager.publicKey+'\nRequest: '));
       } else if (signed.startsWith('View my Ballerz club loan wages\n')) {
         assert.ok(signed.startsWith('View my Ballerz club loan wages\n'+origin+'\nWallet: '+manager.publicKey+'\n'));
+        assert.ok(signed.includes('Include published annual wages and next-year estimates'));
       } else if (signed.startsWith('View my Ballerz training report\n')) {
         assert.ok(signed.startsWith('View my Ballerz training report\n'+origin+'\nWallet: '+manager.publicKey+'\n'));
       } else if (signed.startsWith('Ballerz focused training v1\n')) {

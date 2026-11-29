@@ -153,6 +153,16 @@ test('initial mint evidence sets the opening rate and a later advance lock survi
   assert.deepEqual(book.evidence({mint,year:2}),advance);
 });
 
+test('post-rollover assessments cannot reclassify an established player as a new registration',t=>{
+  const {book,week}=pilot(t,Date.UTC(2027,0,1));
+  week(53);
+  const request={mint:'b',year:2};
+  book.assess({mint:'b',ability:1000,reference:'late-record'});
+  assert.throws(()=>book.lock(request),/eligible wage evidence/);
+  assert.throws(()=>book.evidence(request),/No published/);
+  assert.throws(()=>book.lock({...request,cutoffAt:0}),/expected whole-BB/);
+});
+
 test('private operator CLI persists assessment and batch and recovers concurrent publication after restart',async t=>{
   const {config,dir}=pilot(t,Date.now()-1000);
   const settings=join(dir,'operator.json'),input=join(dir,'input.json');
