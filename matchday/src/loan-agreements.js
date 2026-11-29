@@ -135,6 +135,6 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
   }
   return {propose, approve, requestRecall:async(id,input)=>{await recalls.request(id,input);return view(get(id));},
     captureRecallCutoff:recalls.captureCutoff,settleRecall:recalls.settle,
-    get:id=>view(get(id)), buyers:buyerReviews(db,loadConfig,clock,bindSale),
+    get:id=>view(get(id)), buyers:buyerReviews(db,loadConfig,clock,bindSale,registration.refreshOpen),
     publishRate:input=>write(()=>wages.publish(loadConfig(),input))};
 }

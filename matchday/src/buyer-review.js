@@ -6,18 +6,12 @@ import { ed25519 } from '@noble/curves/ed25519';
 import { buyerMessage } from '../public/buyer-message.js';
 import { clubs } from './football.js';
 import { attachSaleLedger } from './incoming-transfers.js';
+import { officialResults } from './fixture-suspensions.js';
 
 function initialise(db) {
-  db.exec(`CREATE TABLE IF NOT EXISTS transfer_discipline(
-    mint TEXT PRIMARY KEY, remaining INTEGER NOT NULL CHECK(remaining>=0), checkedAt INTEGER NOT NULL,
-    results INTEGER NOT NULL, revision INTEGER NOT NULL DEFAULT 1) STRICT;
-    CREATE TABLE IF NOT EXISTS transfer_acknowledgements(
+  db.exec(`CREATE TABLE IF NOT EXISTS transfer_acknowledgements(
     digest TEXT NOT NULL, buyer TEXT NOT NULL, signature TEXT NOT NULL, PRIMARY KEY(digest,buyer)) STRICT;`);
 }
-// Both clubs participate in every approved competitive fixture in this pilot.
-// A new result invalidates the operator's count until discipline is reconciled.
-const results=db=>db.prepare(`SELECT count(*) AS n FROM fixtures
-  WHERE json_type(state,'$.appearanceApproval')='object' AND json_type(state,'$.result')='object'`).get().n;
 
 function disclosure(db,mint,now) {
   const sale=db.prepare(`SELECT p.genesis,p.bb AS bbMint,p.sponsor,p.mint,p.player,s.buyer AS parent,
@@ -34,7 +28,7 @@ function disclosure(db,mint,now) {
       ...(clause && {arrearsRecall:true,recallPending:loan.endAt>now &&
         !!db.prepare('SELECT 1 FROM loan_recall_requests WHERE agreement=?').get(id)})}));
   const suspension=db.prepare('SELECT remaining,checkedAt,revision FROM transfer_discipline WHERE mint=? AND results=?')
-    .get(mint,results(db)) ?? null;
+    .get(mint,officialResults(db)) ?? null;
   return {...sale,loans,suspension:suspension && {...suspension}};
 }
 
@@ -60,7 +54,7 @@ function transaction(db,mode,read) {
   try { const value=read(); db.exec('COMMIT'); return value; }
   catch (error) {db.exec('ROLLBACK'); throw error;}
 }
-export function buyerReviews(db,config,clock,bindSale) {
+export function buyerReviews(db,config,clock,bindSale,refreshOpen) {
   initialise(db);
   function report(mint) {
     const view=disclosure(db,mint,clock()), pilot=config();
@@ -81,10 +75,12 @@ export function buyerReviews(db,config,clock,bindSale) {
         const view=report(mint);
         bindSale({mint,bbMint:view.bbMint,sponsor:view.sponsor,genesis:view.genesis,
           ownerWallet:view.owner,ownershipReference:view.reference});
-        db.prepare(`INSERT INTO transfer_discipline(mint,remaining,checkedAt,results) VALUES(?,?,?,?)
+        const now=clock();
+        const changed=db.prepare(`INSERT INTO transfer_discipline(mint,remaining,checkedAt,results) VALUES(?,?,?,?)
           ON CONFLICT(mint) DO UPDATE SET remaining=excluded.remaining,checkedAt=excluded.checkedAt,
-          results=excluded.results,revision=transfer_discipline.revision+1
-          WHERE remaining<>excluded.remaining OR results<>excluded.results`).run(mint,remaining,clock(),results(db));
+          results=excluded.results,revision=transfer_discipline.revision+1,ruling=transfer_discipline.ruling+1
+          WHERE remaining<>excluded.remaining OR results<>excluded.results`).run(mint,remaining,now,officialResults(db));
+        if (changed.changes) refreshOpen(now);
         return report(mint).suspension;
       });
     },

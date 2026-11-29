@@ -22,7 +22,7 @@ function render() {
     (loan.returnPending?' · Matchday return pending':'')):['No confirmed loan commitments.']).map(line=>{
       const li=document.createElement('li'); li.textContent=line; return li;
     }));
-  el('discipline').textContent=suspension?suspension.remaining+' matches · Verified '+time(suspension.checkedAt):
+  el('discipline').textContent=suspension?suspension.remaining+(suspension.remaining===1?' match':' matches')+' · Verified '+time(suspension.checkedAt):
     'Unverified. The operator must check the count before you can acknowledge these terms.';
 }
 async function refresh() {
