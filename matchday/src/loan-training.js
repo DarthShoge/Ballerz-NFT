@@ -7,12 +7,14 @@ import { LoanError } from './loan-agreements.js';
 import { clubWallets } from './club-wallets.js';
 import { walletProof } from './loan-inbox.js';
 import { trainingAccess,trainingOrder } from '../public/training-message.js';
+import { developmentAbility } from './development-ability.js';
 
 const squad=new Map(clubs.flatMap(c=>c.squad.map(player=>[player.id,player])));
 const playerLimit=2, clubLimit=6;
 const technicalSkills=position=>position==='GK'?['handling','reflexes','passing']:['crossing','firstTouch','passing','finishing','dribbling','tackling'];
 
 export function loanTraining(db,loadConfig,clock=Date.now) {
+  const development=developmentAbility(db);
   db.exec(`CREATE TABLE IF NOT EXISTS focused_sessions (
     id TEXT PRIMARY KEY, player TEXT NOT NULL, mint TEXT NOT NULL, week INTEGER NOT NULL,
     club TEXT NOT NULL, wallet TEXT NOT NULL, authority TEXT NOT NULL, skill TEXT NOT NULL,
@@ -123,15 +125,23 @@ export function loanTraining(db,loadConfig,clock=Date.now) {
       return {status:'reserved'};
     });
   }
-  function finish(id,outcome) {
+  function finish(id,outcome,result) {
     if (!['completed','skipped'].includes(outcome)) throw new LoanError('Choose completed or skipped.');
+    if (result!==undefined && outcome!=='completed') throw new LoanError('Only completed training can settle an ability result.');
     return transaction('IMMEDIATE',()=>{
       const row=byId.get(id);
       if (!row) throw new LoanError('Unknown training reservation.',404);
-      if (row.status!=='reserved') return {status:row.status,weight:row.weight};
+      if (row.status!=='reserved') {
+        if (result!==undefined) development.settle(row,result,clock());
+        return {status:row.status,weight:row.weight};
+      }
       const world=snapshot(), status=valid(row,world)?outcome:'released';
       const completed=db.prepare("SELECT count(*) AS n FROM focused_sessions WHERE player=? AND week=? AND status='completed'").get(row.player,row.week).n;
       const weight=status==='completed'?(completed===0?100:50):null;
+      if (result!==undefined) {
+        if (status!=='completed') throw new LoanError('Training authority changed before development was settled.');
+        development.settle(row,result,world.now);
+      }
       db.prepare('UPDATE focused_sessions SET weight=?,status=? WHERE id=?').run(weight,status,id);
       return {status,weight};
     });

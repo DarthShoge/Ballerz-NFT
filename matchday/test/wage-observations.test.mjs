@@ -163,6 +163,47 @@ test('post-rollover assessments cannot reclassify an established player as a new
   assert.throws(()=>book.lock({...request,cutoffAt:0}),/expected whole-BB/);
 });
 
+test('automatic samples recover in order from verified history and preserve the time the worker recorded them',t=>{
+  const epoch=Date.UTC(2027,0,1),{book,week,file,db,config}=pilot(t,epoch);
+  book.capture({week:1,readings:[{mint:'a',ability:300},{mint:'b',ability:200}]});
+  week(4.5);
+  book.capture({week:4,readings:[{mint:'a',ability:325},{mint:'b',ability:175}]});
+  week(18);
+  const inspect=()=>db.prepare('SELECT w.week,w.ability,s.reference FROM wage_weekly_ability w LEFT JOIN wage_sample_sources s USING(mint,week) WHERE w.mint=? ORDER BY w.week').all('a');
+  db.exec("CREATE TRIGGER fail_source BEFORE INSERT ON wage_sample_sources BEGIN SELECT RAISE(ABORT,'source interrupted'); END");
+  assert.throws(()=>book.captureDue(),/source interrupted/);
+  assert.equal(inspect().length,2);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM wage_capture_progress').get().n,0);
+  db.exec('DROP TRIGGER fail_source');
+  assert.equal(book.captureDue().written,12); // two existing imports per player in weeks 1–8
+  assert.throws(()=>book.lock({mint:'a',year:2}),/due weekly/);
+  const peer=new DatabaseSync(file);
+  try {
+    const reopened=wageObservations(peer,()=>config,()=>epoch+17*GAME_WEEK_MS);
+    assert.equal(reopened.captureDue().written,16);
+    assert.equal(book.captureDue().written,4);
+    assert.equal(reopened.captureDue().written,0);
+  } finally {peer.close();}
+  assert.deepEqual(inspect().slice(0,5).map(r=>[r.ability,r.reference]),[[300,null],[300,'1'],[300,'1'],[325,null],[325,'4']]);
+  assert.equal(inspect().length,18);
+  assert.equal(book.clubEstimates('northbank',epoch+16*GAME_WEEK_MS)[0].nextAnnualBB,6250);
+  week(19);
+  assert.throws(()=>book.capture({week:19,readings:[{mint:'a',ability:999},{mint:'b',ability:0}]}),/automatic weekly/);
+  config.sponsor='wrong';
+  assert.throws(()=>book.captureDue(),/bindings/);
+  assert.equal(inspect().length,18);
+});
+
+test('sampling begins when a verified ability exists for each title, independent of missing peers',t=>{
+  const {book,week,db}=pilot(t,Date.UTC(2027,0,1));
+  week(2.5);book.assess({mint:'a',ability:0,reference:'first'});
+  week(5);
+  assert.deepEqual(book.captureDue(),{week:5,players:2,written:4,missing:1});
+  week(5.5);book.assess({mint:'b',ability:1000,reference:'later'});
+  assert.deepEqual(book.captureDue(),{week:5,players:2,written:1,missing:0});
+  assert.deepEqual(db.prepare("SELECT week FROM wage_weekly_ability WHERE mint='b'").all().map(r=>r.week),[5]);
+});
+
 test('private operator CLI persists assessment and batch and recovers concurrent publication after restart',async t=>{
   const {config,dir}=pilot(t,Date.now()-1000);
   const settings=join(dir,'operator.json'),input=join(dir,'input.json');
@@ -186,4 +227,17 @@ test('private operator CLI persists assessment and batch and recovers concurrent
   assert.deepEqual(JSON.parse(left.stdout),JSON.parse(right.stdout));
   assert.deepEqual(run('evidence',input),JSON.parse(left.stdout));
   assert.equal(run('estimate','a').nextLockedAnnualBB,5000);
+});
+
+test('two private capture workers commit exactly one sample and source per registered title',async t=>{
+  const {book,db,config,dir}=pilot(t,Date.now()-1000);
+  for (const mint of ['a','b']) book.assess({mint,ability:250,reference:'mint-'+mint});
+  const settings=join(dir,'operator.json');
+  writeFileSync(settings,JSON.stringify(config));
+  const script=fileURLToPath(new URL('../scripts/observe-wages.mjs',import.meta.url));
+  const due=()=>promisify(execFile)(process.execPath,[script,'due',settings],{encoding:'utf8'});
+  const passes=await Promise.all([due(),due()]);
+  assert.deepEqual(passes.map(p=>JSON.parse(p.stdout).written).sort(),[0,2]);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM wage_weekly_ability').get().n,2);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM wage_sample_sources').get().n,2);
 });

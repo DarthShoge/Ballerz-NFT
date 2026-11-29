@@ -12,6 +12,7 @@ import { loanAgreements } from '../src/loan-agreements.js';
 import { loanTraining } from '../src/loan-training.js';
 import { loanApi } from '../src/loan-desk.js';
 import { GAME_WEEK_MS } from '../src/world-clock.js';
+import { wageObservations } from '../src/wage-observations.js';
 import { trainingAccess,trainingOrder } from '../public/training-message.js';
 
 function world(t,players=['northbank-7']) {
@@ -80,6 +81,37 @@ test('a confirmed loan hands training to the borrower and returns it to the fina
   assert.deepEqual(read(borrower).players,[]);
   const returned=order(buyer);submit(buyer,returned);
   assert.equal(desk.finish(returned.id,'completed').weight,50);
+});
+
+test('weekly sampling follows settled training across a transfer without counting bookings or changing prior weeks',t=>{
+  const w=world(t),{desk,parent,order,submit}=w;
+  let now=w.epoch+1;
+  const week=n=>{now=w.epoch+(n-1)*GAME_WEEK_MS;w.tick(now-w.epoch);};
+  const book=wageObservations(w.db,()=>w.config,()=>now);
+  const session=order(parent),mint=session.mint;
+  assert.equal(book.captureDue().missing,1);
+  book.assess({mint,ability:250,reference:'opening-ability'});
+  assert.equal(book.captureDue().written,1);
+  submit(parent,session);
+  const result={session:session.id,mint,beforeAbility:250,ability:255};
+  week(1.5);
+  assert.throws(()=>desk.finish(session.id,'skipped',result),/Only completed/);
+  assert.throws(()=>desk.finish(session.id,'completed',{...result,mint:'other'}),/exact session/);
+  assert.throws(()=>desk.finish(session.id,'completed',{...result,beforeAbility:240}),/prior settled/);
+  assert.deepEqual(desk.finish(session.id,'completed',result),{status:'completed',weight:100});
+  assert.deepEqual(w.other.finish(session.id,'completed',result),{status:'completed',weight:100});
+  assert.throws(()=>desk.finish(session.id,'completed',{...result,ability:260}),/already settled/);
+  const missed=order(parent);submit(parent,missed);desk.finish(missed.id,'skipped');
+  assert.throws(()=>desk.finish(missed.id,'completed',{...result,session:missed.id}),/newly completed/);
+  w.sale('northbank-7',w.buyer);
+  week(3);
+  assert.equal(book.captureDue().written,2);
+  assert.equal(book.captureDue().written,0);
+  const {readings}=book.lock({mint,year:2}).evidence;
+  assert.deepEqual(readings.map(r=>[r.week,r.ability,r.reference]),[
+    [1,250,'opening-ability'],[2,255,session.id],[3,255,session.id]]);
+  assert.equal(readings[1].sampledAt,w.epoch+GAME_WEEK_MS);
+  assert.equal(readings[1].recordedAt,now);
 });
 
 test('club capacity, cancellation, eligibility and authenticated reads hold across independent database connections',async t=>{

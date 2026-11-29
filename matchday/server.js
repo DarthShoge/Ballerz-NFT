@@ -34,6 +34,18 @@ function getListingDesk() {
   return listingDesk;
 }
 const worldStart = db.worldStart(configuredStart);
+if (loanDesk && worldStart!==null) {
+  const wages=loanDesk.wageObservations();
+  function captureWeeklyAbility() {
+    if (Date.now()<worldStart) return;
+    try {
+      const {missing}=wages.captureDue();
+      if (missing) console.warn('Weekly ability capture is waiting for verified ability for %d registered players.',missing);
+    } catch (error) { console.error('Weekly ability capture failed:',error.message); }
+  }
+  captureWeeklyAbility();
+  setInterval(captureWeeklyAbility,60000).unref();
+}
 const playtest = process.env.BALLERZ_PLAYTEST_CONTROLS === '1';
 const publicDir = new URL('./public/', import.meta.url);
 const types = { '.html':'text/html', '.js':'application/javascript', '.css':'text/css', '.svg':'image/svg+xml', '.woff2':'font/woff2', '.png':'image/png', '.webp':'image/webp' };
