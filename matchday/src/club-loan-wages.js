@@ -1,4 +1,5 @@
 import { GAME_YEAR_MS } from './world-clock.js';
+import { wageObservations } from './wage-observations.js';
 import { accrueLoanWages,wagePeriods } from './loan-wages.js';
 import { LoanError } from './loan-agreements.js';
 import { clubWallets } from './club-wallets.js';
@@ -14,6 +15,7 @@ const denominator=BigInt(GAME_YEAR_MS)*10000n;
 const amount=units=>({wholeBB:String(units/denominator),remainder:String(units%denominator)});
 
 export function clubLoanWages(db,loadConfig,clock=Date.now,rpc) {
+  const observations=wageObservations(db,loadConfig,clock);
   const wallets=clubWallets(db),proof=walletProof(wageStatementMessage,clock);
   const loans=db.prepare(`SELECT a.terms,a.endAt,a.wageEnd,r.annualBB FROM (${wagePeriods}) a JOIN sporting_players p USING(mint)
     LEFT JOIN player_wage_rates r ON r.mint=a.mint AND r.year=?
@@ -79,6 +81,9 @@ export function clubLoanWages(db,loadConfig,clock=Date.now,rpc) {
       const club=manager(loadConfig(),input.wallet);
       if (!club) throw new LoanError('Use the current manager wallet for this club.',403);
       const result=statement(club,year);
+      if (year===result.currentYear) {
+        result.wageEstimates=observations.clubEstimates(club,result.asOf).map(row=>({...row,name:names.get(row.player)??row.player}));
+      }
       result.incomingTransfers=incomingStatus(db,club,clock(),Boolean(loadConfig().wageSettlement));
       result.reserves=reserveSourceStatement(db,club,result.start,result.end).map(row=>({...row,name:names.get(row.player)??row.player}));
       result.settlement=settlement.closed(club,year);

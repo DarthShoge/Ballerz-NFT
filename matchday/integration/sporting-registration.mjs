@@ -101,6 +101,10 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     const publishRate=()=>promisify(execFile)(process.execPath,
       [fileURLToPath(new URL('../scripts/publish-wage-rate.mjs',import.meta.url)),configFile,rateFile],{env});
     assert.deepEqual((await publishRate()).stdout,(await publishRate()).stdout);
+    const weeklyFile=join(world,'wage-readings.json');
+    writeFileSync(weeklyFile,JSON.stringify({week:51,readings:[{mint:String(trial.listing.playerMint),ability:500}]}));
+    await promisify(execFile)(process.execPath,[fileURLToPath(new URL('../scripts/observe-wages.mjs',import.meta.url)),
+      'capture',configFile,weeklyFile],{env});
     assert.equal(JSON.parse((await issue()).stdout).terms.id,agreement.terms.id);
     const kickoffAt=startAt+3600000;
     const loanGame=await api('',null,{kickoffAt});

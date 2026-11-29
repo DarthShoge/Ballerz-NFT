@@ -7,7 +7,8 @@ const money=row=>BigInt(row.wholeBB).toLocaleString()+' test BB'+(row.remainder=
 let version=0,unwatch;
 function close() {
   version++;unwatch?.();unwatch=undefined;
-  for (const id of ['title','cutoff','total','lines','notice','settlement','sources','incoming']) el(id).replaceChildren();
+  for (const id of ['title','cutoff','total','lines','notice','settlement','sources','incoming','estimates']) el(id).replaceChildren();
+  el('yearly').hidden=true;
   el('funding').hidden=true;
   el('report').hidden=true;el('open').disabled=false;
 }
@@ -29,6 +30,14 @@ el('lookup').onsubmit=async event=>{
     if (attempt!==version) return;
     const club=({northbank:'Northbank Athletic',eastport:'Eastport Rovers'})[result.club] ?? result.club;
     el('title').textContent=club+' · Wage year '+result.year;
+    const rate=value=>value===null?'awaiting evidence':value.toLocaleString()+' test BB';
+    for (const row of result.wageEstimates ?? []) {
+      const li=document.createElement('li');
+      li.textContent=row.name+' · Year '+result.year+' locked rate: '+rate(row.lockedAnnualBB)+
+        ' · Year '+(result.year+1)+' estimate: '+rate(row.nextAnnualBB);
+      el('estimates').append(li);
+    }
+    el('yearly').hidden=!result.wageEstimates?.length;
     const incoming=result.incomingTransfers;
     if (incoming.status==='banned')
       el('incoming').textContent='Incoming transfers blocked · '+BigInt(incoming.overdueBB).toLocaleString()+' test BB in overdue wages across all years.';

@@ -169,7 +169,15 @@ Both managers can refresh the agreement to see verified minutes from the match e
 
 ### Accrued wages on loan
 
-With the shared world clock initialized, the operator can publish a player's approved annual test rate using `node scripts/publish-wage-rate.mjs operator.json rate.json`. Supply the registered `mint`, the one-based wage `year` and `annualBB` as a whole number. Publishing the same rate again returns the original record. A different rate for that mint and year is rejected. Each year starts on the shared calendar and lasts 52 in-game weeks. Rate calculation from ability history is tracked under S10-01.
+With the shared world clock initialized, the operator can publish a player's approved annual test rate using `node scripts/publish-wage-rate.mjs operator.json rate.json`. Supply the registered `mint`, the one-based wage `year` and `annualBB` as a whole number. Publishing the same rate again returns the original record. A different rate for that mint and year is rejected. Each year starts on the shared calendar and lasts 52 in-game weeks. The current rate stays locked when new observations arrive.
+
+For the [weekly wage playtest](../docs/studio/backlog.md#s10-01), run these private operator commands from `matchday` with the same operator configuration and sporting register.
+
+- `node scripts/observe-wages.mjs assess operator.json assessment.json` records a verified mint assessment once. Supply `mint`, whole-number `ability` from 0 to 1,000 and the evidence `reference`.
+- `node scripts/observe-wages.mjs capture operator.json week.json` records the complete registered roster, including loaned, benched and injured players. Supply the absolute game week (one-based from world start) and one underlying ability per title, for example `{"week":1,"readings":[{"mint":"PLAYER_MINT","ability":250}]}` for a one-player pilot. The operator supplies verified development data. The service checks the week against the shared clock.
+- `node scripts/observe-wages.mjs estimate operator.json PLAYER_MINT` shows the locked rate and next-year estimate with its inputs. The playtest curve interpolates 3,000, 5,000, 10,000, 20,000 and 40,000 annual test BB at abilities 0, 250, 500, 750 and 1,000. It uses the median of the last eight weekly readings, the available readings for newcomers, or the verified mint assessment before the first observation.
+
+In **My loans → Club loan wages**, open the current year's statement with the registered parent club's manager wallet. **Annual player wages** shows the locked annual rate and next-year estimate. The operator can inspect the underlying evidence privately. Binding renewal approval is tracked under [S12-01](../docs/studio/backlog.md#s12-01).
 
 The agreement shows the published rates and the accrual over the confirmed loan term in test BB. For example, at 52,000 BB per year, a four-week loan accrues 4,000 BB. With a 75% borrower share and a sale halfway through, the borrower accrues 3,000 BB, the old parent 500 BB and the new parent 500 BB. If the borrower buys the player, its two obligations appear under one club. A delayed index uses the finalized sale's effective time. A fixture that runs past the agreed return cannot extend wage accrual.
 
