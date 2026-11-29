@@ -37,7 +37,7 @@ export async function verifyLoanResale(rpc,world,firstSale,receipt,parent,borrow
       return reviews.acknowledge({mint:report.mint,wallet,
         signature:Buffer.from(ed25519.sign(Buffer.from(buyerMessage(report,wallet)),manager.secretKey.slice(0,32))).toString('base64')});
     };
-    desk.publishRate({mint:String(listing.playerMint),year:1,annualBB:52000});
+    db.prepare('INSERT INTO player_wage_rates VALUES(?,?,?,?)').run(String(listing.playerMint),1,firstTime,52000);
     const startAt=now+1, endAt=startAt+4*GAME_WEEK_MS;
     const {terms}=await desk.propose({player:'northbank-7',borrower:'northbank',borrowerWageBps:7500,startAt,endAt});
     for (const signer of [parent,borrower]) {

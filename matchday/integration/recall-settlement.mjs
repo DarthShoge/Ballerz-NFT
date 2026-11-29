@@ -44,8 +44,9 @@ export async function recallSettlement(rpc,world,settings,epoch,title,parent,bor
     const {terms}=await first.desk.propose({player:'northbank-5',borrower:'eastport',startAt:epoch,endAt:epoch+2*GAME_YEAR_MS,
       borrowerWageBps:10000,arrearsRecall:true});
     for (const key of [parent,borrower]) await first.desk.approve(terms.id,String(key.publicKey),sign(key,loanMessage(terms)));
-    first.desk.publishRate({mint:String(title),year:1,annualBB:100});
-    first.desk.publishRate({mint:String(title),year:2,annualBB:520});
+    const legacy=first.db.prepare('INSERT INTO player_wage_rates VALUES(?,?,?,?)');
+    legacy.run(String(title),1,epoch,100);
+    legacy.run(String(title),2,epoch+GAME_YEAR_MS,520);
     now=Date.now();
     assert.equal((await first.wages.reconcile('eastport')).years[0].arrears,'100');
     const offer=first.desk.get(terms.id).recall;

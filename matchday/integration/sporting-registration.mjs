@@ -97,7 +97,11 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
       [fileURLToPath(new URL('../scripts/propose-loan.mjs',import.meta.url)),configFile,proposalFile],{env});
     const agreement=JSON.parse((await issue()).stdout);
     const rateFile=join(world,'winger-rate.json');
-    writeFileSync(rateFile,JSON.stringify({mint:trial.listing.playerMint,year:1,annualBB:52000}));
+    const assessmentFile=join(world,'wage-assessment.json');
+    writeFileSync(assessmentFile,JSON.stringify({mint:trial.listing.playerMint,ability:250,reference:'validator-mint-assessment'}));
+    await promisify(execFile)(process.execPath,[fileURLToPath(new URL('../scripts/observe-wages.mjs',import.meta.url)),
+      'assess',configFile,assessmentFile],{env});
+    writeFileSync(rateFile,JSON.stringify({mint:trial.listing.playerMint,year:1,annualBB:5000}));
     const publishRate=()=>promisify(execFile)(process.execPath,
       [fileURLToPath(new URL('../scripts/publish-wage-rate.mjs',import.meta.url)),configFile,rateFile],{env});
     assert.deepEqual((await publishRate()).stdout,(await publishRate()).stdout);
@@ -105,6 +109,11 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     writeFileSync(weeklyFile,JSON.stringify({week:51,readings:[{mint:String(trial.listing.playerMint),ability:500}]}));
     await promisify(execFile)(process.execPath,[fileURLToPath(new URL('../scripts/observe-wages.mjs',import.meta.url)),
       'capture',configFile,weeklyFile],{env});
+    writeFileSync(rateFile,JSON.stringify({mint:trial.listing.playerMint,year:2}));
+    const published=JSON.parse((await publishRate()).stdout);
+    assert.equal(published.annualBB,10000);
+    assert.deepEqual(published.evidence.readings.map(r=>r.week),[51]);
+    assert.deepEqual(JSON.parse((await publishRate()).stdout),published);
     assert.equal(JSON.parse((await issue()).stdout).terms.id,agreement.terms.id);
     const kickoffAt=startAt+3600000;
     const loanGame=await api('',null,{kickoffAt});

@@ -43,8 +43,8 @@ export async function wagePayrollJourney(rpc,payer,world) {
     store.registration.observe({mint:'winger',player:'northbank-7',genesis:config.genesis,bb:String(mint),
       sponsor:config.sponsor,reference:'original',seller:'northbank',buyer:'eastport',terms:{}});
     store.registration.finalize('original',{slot:1,position:0,effectiveAt:epoch-1},()=>epoch);
-    const desk = loanAgreements(db,rpc,()=>config);
-    desk.publishRate({mint:'winger',year:1,annualBB:100});
+    loanAgreements(db,rpc,()=>config);
+    db.prepare('INSERT INTO player_wage_rates VALUES(?,?,?,?)').run('winger',1,epoch,100); // legacy payroll fixture
     const open = () => clubLoanWages(db,()=>config,Date.now,rpc).settlement;
     const statement = () => {
       const statements=clubLoanWages(db,()=>config,Date.now,rpc), origin='http://localhost:4173';

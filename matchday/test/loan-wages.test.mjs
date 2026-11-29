@@ -72,7 +72,7 @@ test('durable published rates and finalized title history reconstruct the same c
   const registration=store.registration;
   registration.observe(sale);
   const input={mint:'winger',year:1,annualBB:52000};
-  let wages=loanWages(db);
+  let wages=loanWages(db,()=>epoch);
   assert.throws(()=>wages.publish(config,input),/registered player/);
   registration.finalize('original',{slot:1,position:1,effectiveAt:epoch-1},()=>epoch);
   assert.throws(()=>wages.publish(config,input),/shared world clock/);
@@ -83,7 +83,9 @@ test('durable published rates and finalized title history reconstruct the same c
     assert.throws(()=>wages.publish({...config,...patch},input),/registered player/);
   for (const patch of [{year:0},{annualBB:-1},{annualBB:0.5}])
     assert.throws(()=>wages.publish(config,{...input,...patch}),/year|whole-BB/);
-  assert.deepEqual({...wages.publish(config,input)},rates[0]);
+  assert.throws(()=>wages.publish(config,input),/evidence/);
+  db.prepare('INSERT INTO player_wage_rates VALUES(?,?,?,?)').run('winger',1,epoch,52000);
+  assert.deepEqual({...wages.publish(config,input)},{...rates[0],evidence:null});
   assert.throws(()=>wages.publish(config,{...input,annualBB:10000}),/locked/);
   assert.equal(wages.report(terms,false,terms.endAt).through,null);
   assert.deepEqual(wages.report(terms,true,epoch-1).clubs,[]);
@@ -98,6 +100,6 @@ test('durable published rates and finalized title history reconstruct the same c
   assert.equal(expected.through,terms.endAt);
   db.close(); db=new DatabaseSync(file);
   wages=loanWages(db);
-  assert.deepEqual({...wages.publish(config,input)},rates[0]);
+  assert.deepEqual({...wages.publish(config,input)},{...rates[0],evidence:null});
   assert.deepEqual(read(),expected);
 });

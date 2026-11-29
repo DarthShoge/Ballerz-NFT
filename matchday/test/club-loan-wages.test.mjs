@@ -19,7 +19,8 @@ test('club statements combine fractional obligations, split the wage years and r
   const manager=Keypair.generate(),wallet=String(manager.publicKey),origin='http://localhost:4173';
   const config={genesis:'pilot',bbMint:'BB',sponsor:'operator',players:{a:'northbank-7',b:'northbank-5'},
     wallets:{[wallet]:'eastport'},loanManagers:{eastport:wallet}};
-  const register=sportingRegister(db),desk=loanAgreements(db,null,()=>config,()=>now);
+  const register=sportingRegister(db);
+  loanAgreements(db,null,()=>config,()=>now);
   const statements=clubLoanWages(db,()=>config,()=>now);
   const sale=(mint,reference,buyer)=>register.observe({mint,reference,player:config.players[mint],genesis:'pilot',bb:'BB',
     sponsor:'operator',seller:'other',buyer,terms:{}});
@@ -38,7 +39,8 @@ test('club statements combine fractional obligations, split the wage years and r
   };
   const read=y=>statements.read({...proof(y),year:y},origin);
   assert.equal(read().total,null);
-  for (const mint of ['a','b']) desk.publishRate({mint,year:1,annualBB:1});
+  const legacy=db.prepare('INSERT INTO player_wage_rates VALUES(?,?,?,?)');
+  for (const mint of ['a','b']) legacy.run(mint,1,epoch,1);
   const first=read();
   assert.deepEqual(first.wageEstimates.map(row=>row.nextAnnualBB),[null,null]);
   wageObservations(db,()=>config,()=>now).assess({mint:'a',ability:180,reference:'private-mint-assessment'});
@@ -58,7 +60,7 @@ test('club statements combine fractional obligations, split the wage years and r
   assert.deepEqual(read().total,{wholeBB:'0',remainder:'0'});
   assert.equal(read(1).asOf,now);
   assert.equal(read(1).wageEstimates,undefined);
-  now+=year/2;desk.publishRate({mint:'b',year:2,annualBB:10});
+  now+=year/2;legacy.run('b',2,epoch+year,10);
   assert.deepEqual(read(2).total,{wholeBB:'5',remainder:'0'});
   assert.equal(read(2).lines.length,1);
   assert.throws(()=>statements.read({...proof(1),year:2},origin),/selected wage year/);
