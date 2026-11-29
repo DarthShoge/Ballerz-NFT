@@ -47,6 +47,10 @@ function view(id, state, side, time, after, playtest, includeTactics) {
     ready: state.plans.map(Boolean), result: recordedMatchReport(state.result), teamSheetLocked,
     ...(state.appearanceReceipt ? {appearanceReceipt:state.appearanceReceipt} : {}),
     schedule: schedule ?? null, live: liveFixtureView(state.live, after),
+    ...(state.registrations && {fixtureSuspensions:Object.entries(state.registrations)
+      .filter(([,entry])=>entry.suspended)
+      .map(([player,entry])=>({player,name:clubs.flatMap(club=>club.squad).find(p=>p.id===player)?.name,
+        pending:entry.disciplinePending}))}),
     ...(state.registrations && {fixtureLoans:Object.entries(state.registrations)
       .filter(([,entry])=>entry.loan || entry.returnPending)
       .map(([player,entry])=>({player,name:clubs.flatMap(club=>club.squad).find(p=>p.id===player)?.name,

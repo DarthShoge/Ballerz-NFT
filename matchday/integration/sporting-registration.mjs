@@ -154,9 +154,9 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     const acknowledge=buyerPage.getByRole('button',{name:'Acknowledge terms with Solflare'});
     assert.equal(await acknowledge.isDisabled(),true);
     await promisify(execFile)(process.execPath,[fileURLToPath(new URL('../scripts/record-suspension.mjs',import.meta.url)),
-      configFile,String(trial.listing.playerMint),'0'],{env});
+      configFile,String(trial.listing.playerMint),'1'],{env});
     await buyerPage.getByRole('button',{name:'Refresh review'}).click();
-    await buyerPage.getByText(/0 matches · Verified/).waitFor();
+    await buyerPage.getByText(/1 match.*Verified/).waitFor();
     let [{report}]=await (await fetch(origin+'/api/buyer-reviews')).json();
     const wallet=String(managers.borrower.publicKey);
     await buyerPage.exposeFunction('reviewSignature',bytes=>{
@@ -170,6 +170,40 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     await acknowledge.click();
     await buyerPage.getByText('Sporting terms acknowledged for '+wallet+'.').waitFor();
     assert.ok(!JSON.stringify(report).includes(agreement.terms.id));
+
+    const staleSignature=Buffer.from(ed25519.sign(Buffer.from(buyerMessage(report,wallet)),
+      managers.borrower.secretKey.slice(0,32))).toString('base64');
+    const servingKickoff=kickoffAt+GAME_WEEK_MS;
+    const serving=await api('',null,{kickoffAt:servingKickoff});
+    const servingPath='/'+serving.id;
+    const opponent=await api(servingPath+'/join',(await api(servingPath,serving.key)).invite,{});
+    const matchStore=openStore(fixtureDb);
+    try {
+      approveFixture(matchStore,accounts,serving.id);
+      const suspendedPage=await browser.newPage();
+      await suspendedPage.addInitScript(({id,key})=>sessionStorage.setItem('ballerz.fixture.'+id,key),serving);
+      await suspendedPage.goto(origin+'/?fixture='+serving.id);
+      await suspendedPage.getByText(/Suspended for this fixture/).waitFor();
+      await suspendedPage.close();
+      const view=await api(servingPath,serving.key);
+      assert.ok(view.clubs.every(club=>club.squad.every(p=>p.id!=='northbank-7')));
+      await api(servingPath+'/ready',serving.key,view.defaults[0]);
+      await api(servingPath+'/ready',opponent.key,view.defaults[1]);
+      const row=matchStore.read(serving.id);
+      assert.ok(matchStore.update(serving.id,row.version,{...JSON.parse(row.state),matchSeed:42}));
+      await playDueFixtures(matchStore,servingKickoff);
+      await playDueFixtures(matchStore,servingKickoff+900000);
+      const final=JSON.parse(matchStore.read(serving.id).state).result;
+      assert.ok(final.engineVersion && !final.kind);
+      assert.ok(final.performances.flat().every(p=>p.playerId!=='northbank-7'));
+    } finally {matchStore.close();}
+    const staleReview=await fetch(origin+'/api/buyer-reviews/acknowledge',{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({wallet,mint:trial.listing.playerMint,signature:staleSignature})});
+    assert.equal(staleReview.status,409);
+    [{report}]=await (await fetch(origin+'/api/buyer-reviews')).json();
+    assert.equal(report.suspension.remaining,0);
+    await buyerPage.getByRole('button',{name:'Refresh review'}).click();
+    await buyerPage.getByText(/0 matches · Verified/).waitFor();
     // Run the real API and validator with a game clock at the four-week boundary.
     // Seed a closed wage balance in this disposable fixture, as payroll settlement
     // and partial/full repayment are exercised separately in wage-payroll.mjs.

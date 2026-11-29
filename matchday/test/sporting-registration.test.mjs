@@ -51,12 +51,212 @@ function persistedLoan(t) {
     terms.id,sale.mint,begins,ends,JSON.stringify(terms),start);
   t.after(()=>{db.close();ledger.close();rmSync(directory,{recursive:true,force:true});});
   const accounts={mint:Keypair.generate().publicKey,owners:[Keypair.generate().publicKey,Keypair.generate().publicKey]};
-  return {begins,ends,get db(){return db;},restart(at){now=at;db.close();db=openStore(filename,()=>now);},
+  return {begins,ends,ledger,get db(){return db;},restart(at){now=at;db.close();db=openStore(filename,()=>now);},
+    record(remaining,at=start) {
+      const config={genesis:sale.genesis,bbMint:sale.bb,sponsor:sale.sponsor,players:{[sale.mint]:sale.player}};
+      return loanAgreements(ledger,null,()=>config,()=>at).buyers.record({mint:sale.mint,remaining});
+    },
+    balance:()=>ledger.prepare('SELECT remaining,revision,results FROM transfer_discipline WHERE mint=?').get(sale.mint),
+    services:()=>ledger.prepare('SELECT fixture,eligible,served FROM suspension_locks ORDER BY deadline,fixture').all(),
+    setWorld:()=>db.worldStart(start),
     approve:game=>approveFixture(db,accounts,game.id,start),
     minutes:()=>ledger.prepare('SELECT minutes FROM sporting_loan_minutes WHERE agreement=?').all(terms.id).map(r=>r.minutes)};
 }
 const hasPlayer=(view,side)=>view.clubs[side].squad.some(p=>p.id===sale.player);
 const offerView=async(db,game,now)=>(await call(db,'/'+game.id,now,game.home)).data;
+
+// Drive final writes through the same versioned store as the match worker. The
+// browser/validator journey also completes a real engine match.
+function finish(pilot,game,time,kind,extra={}) {
+  const row=pilot.db.read(game.id), state=JSON.parse(row.state);
+  state.result={score:[1,0],engineVersion:'test',performances:state.plans.map(plan=>(plan?.xi ?? []).map(playerId=>({playerId}))),
+    timeline:[],...extra,...(kind && {kind})};
+  assert.ok(pilot.db.update(game.id,row.version,state,time));
+  assert.equal(pilot.db.update(game.id,row.version,state,time),false);
+  return state;
+}
+async function submitBoth(pilot,game,time) {
+  const view=await offerView(pilot.db,game,time);
+  for (const [side,key] of [game.home,game.away].entries())
+    assert.equal((await call(pilot.db,'/'+game.id+'/ready',time,key,view.defaults[side])).status,200);
+}
+
+test('suspension follows the mint across a loan return and resale; a missed deadline cannot serve twice',async t=>{
+  const pilot=persistedLoan(t), end=pilot.ends;
+  pilot.restart(start);
+  const borrower=await fixture(pilot.db,end), parent=await fixture(pilot.db,end+5);
+  const future=await fixture(pilot.db,end+100), friendly=await fixture(pilot.db,end+50);
+  for (const g of [borrower,parent,future]) pilot.approve(g);
+  await submitBoth(pilot,borrower,start+1);
+  const stale=pilot.db.read(borrower.id);
+  pilot.record(2,start+2);
+  assert.equal(pilot.db.update(borrower.id,stale.version,JSON.parse(stale.state)),false);
+  const excluded=await offerView(pilot.db,borrower,start+3);
+  assert.equal(excluded.ready[0],false);
+  assert.equal(excluded.fixtureSuspensions[0].player,sale.player);
+  assert.ok(!hasPlayer(excluded,0) && !hasPlayer(excluded,1));
+  assert.equal((await call(pilot.db,'/'+borrower.id+'/ready',start+3,borrower.home,JSON.parse(stale.state).plans[0])).status,400);
+  assert.ok(hasPlayer(await offerView(pilot.db,friendly,start+3),1));
+  for (const g of [borrower,parent,future]) await submitBoth(pilot,g,start+4);
+  pilot.restart(end+10);
+  finish(pilot,parent,end+11);
+  assert.equal(pilot.balance().remaining,2);
+  const state=finish(pilot,borrower,end+12);
+  assert.equal(pilot.balance().remaining,1);
+  const replay=pilot.db.read(borrower.id);
+  assert.ok(pilot.db.update(borrower.id,replay.version,{...state,appearanceReceipt:{payments:[]}},end+13));
+  assert.equal(pilot.balance().remaining,1);
+  pilot.db.registration.observe({...sale,reference:'resale',seller:'eastport',buyer:'northbank'});
+  requestSale(pilot.db,'resale',2,end+14,end+15);
+  await submitBoth(pilot,future,end+20);
+  finish(pilot,future,end+101);
+  assert.equal(pilot.balance().remaining,0);
+  assert.deepEqual(pilot.services().map(r=>[r.eligible,r.served]),[[1,1],[0,0],[1,1]]);
+  const next=await fixture(pilot.db,end+500);
+  pilot.approve(next);
+  assert.ok(hasPlayer(await offerView(pilot.db,next,end+102),0));
+});
+
+test('an incomplete performance report leaves the suspension outstanding for reconciliation',async t=>{
+  const pilot=persistedLoan(t);
+  pilot.restart(start);
+  pilot.record(1);
+  const game=await fixture(pilot.db,pilot.begins);
+  pilot.approve(game);
+  await submitBoth(pilot,game,start+1);
+  finish(pilot,game,pilot.begins+1,null,{performances:[[],[]]});
+  assert.equal(pilot.balance().remaining,1);
+  assert.deepEqual(pilot.services().map(row=>row.served),[0]);
+  const future=await fixture(pilot.db,pilot.begins+200);
+  pilot.approve(future);
+  assert.ok((await offerView(pilot.db,future,pilot.begins+2)).fixtureSuspensions[0].pending);
+  const other='northbank-3';
+  pilot.db.registration.observe({...sale,mint:'defender',player:other,reference:'defender-sale'});
+  await submitBoth(pilot,future,pilot.begins+3);
+  finish(pilot,future,pilot.begins+201,null,{performances:[[],[]],timeline:[{type:'red-card',playerId:other}]});
+  assert.equal(pilot.ledger.prepare('SELECT results FROM transfer_discipline WHERE mint=?').get('defender').results,-1);
+});
+
+test('a borrower lock awaiting a ruling preserves priority when the loan ends',async t=>{
+  const pilot=persistedLoan(t),end=pilot.ends;
+  pilot.restart(start);
+  const dismissal=await fixture(pilot.db,pilot.begins+1);
+  pilot.approve(dismissal);
+  finish(pilot,dismissal,pilot.begins+2,'abandoned',{timeline:[{type:'red-card',playerId:sale.player}]});
+  const borrower=await fixture(pilot.db,end),parent=await fixture(pilot.db,end+10);
+  for (const game of [borrower,parent]) {pilot.approve(game);await submitBoth(pilot,game,end-2);}
+  pilot.record(2,end+1);
+  finish(pilot,parent,end+11);
+  finish(pilot,borrower,end+12);
+  assert.equal(pilot.balance().remaining,2);
+  assert.deepEqual(pilot.services().map(row=>[row.eligible,row.served]),[[1,0],[0,0]]);
+});
+
+test('upgrading an existing ruling preserves locked sheets and enforces the balance on open sheets',async t=>{
+  const pilot=persistedLoan(t);
+  pilot.restart(start);
+  const locked=await fixture(pilot.db,pilot.begins+10), open=await fixture(pilot.db,pilot.begins+100);
+  for (const g of [locked,open]) {pilot.approve(g);await submitBoth(pilot,g,start+1);}
+  const original=pilot.db.read(locked.id);
+  // Recreate the schema and a verified balance written by the previous release.
+  pilot.ledger.exec('ALTER TABLE transfer_discipline DROP COLUMN ruling');
+  pilot.ledger.prepare('INSERT INTO transfer_discipline VALUES(?,?,?,0,7)').run(sale.mint,1,start);
+  pilot.restart(pilot.begins+11);
+  assert.deepEqual(pilot.db.read(locked.id),original);
+  const view=await offerView(pilot.db,open,pilot.begins+11);
+  assert.ok(!view.ready[0] && !hasPlayer(view,0));
+  finish(pilot,locked,pilot.begins+12);
+  assert.equal(pilot.balance().remaining,1);
+  await submitBoth(pilot,open,pilot.begins+13);
+  finish(pilot,open,pilot.begins+101);
+  assert.equal(pilot.balance().remaining,0);
+  assert.equal(pilot.balance().revision,8);
+});
+
+test('a manager cannot serve a suspension by bringing forward a playtest kickoff or scheduling AI opposition',async t=>{
+  const pilot=persistedLoan(t);
+  pilot.restart(start);
+  pilot.record(1);
+  const game=await fixture(pilot.db,pilot.begins+100);
+  pilot.approve(game);
+  await submitBoth(pilot,game,pilot.begins+1);
+  const response=await fixtureApi(new Request('http://local/api/fixtures/'+game.id+'/kickoff-now',{
+    method:'POST',headers:{Authorization:'Bearer '+game.home}
+  }),pilot.db,{worldStart:start,receivedAt:pilot.begins+2,playtest:true});
+  assert.equal(response.status,200);
+  await playDueFixtures(pilot.db,pilot.begins+900000);
+  assert.ok(JSON.parse(pilot.db.read(game.id).state).result.engineVersion);
+  assert.equal(pilot.balance().remaining,1);
+  const {data:ai}=await call(pilot.db,'',start,null,{opponent:'computer',kickoffAt:pilot.ends});
+  assert.throws(()=>pilot.approve(ai),/two-manager/);
+  assert.deepEqual(pilot.services(),[]);
+});
+
+test('a recall preserves suspension service at the borrower deadline through a worker restart',async t=>{
+  const pilot=persistedLoan(t);
+  pilot.restart(start);
+  const at=pilot.begins+GAME_WEEK_MS;
+  const locked=await fixture(pilot.db,at), missed=await fixture(pilot.db,at+1), later=await fixture(pilot.db,at+10);
+  pilot.record(2);
+  for (const game of [locked,missed,later]) {pilot.approve(game);await submitBoth(pilot,game,start+2);}
+  pilot.db.registration.recall('private-review-link',at);
+  pilot.restart(at+2);
+  finish(pilot,locked,at+3);
+  finish(pilot,missed,at+4);
+  assert.equal(pilot.balance().remaining,1);
+  finish(pilot,later,at+11);
+  assert.equal(pilot.balance().remaining,0);
+  assert.deepEqual(pilot.services().map(r=>r.served),[1,0,1]);
+});
+
+test('delay retains a suspension lock; postponement releases it without serving or reviving a missed deadline',async t=>{
+  const pilot=persistedLoan(t), end=pilot.ends;
+  pilot.restart(start);
+  pilot.setWorld();
+  pilot.record(1);
+  const original=await fixture(pilot.db,end), missed=await fixture(pilot.db,end+10), next=await fixture(pilot.db,end+11);
+  for (const g of [original,missed,next]) {pilot.approve(g);await submitBoth(pilot,g,start+1);}
+  const later=end+3*TEAM_SHEET_LOCK_MS;
+  assert.equal(pilot.db.registration.reschedule(original.id,'delay',later,end+2).deadlineAt,end);
+  assert.ok((await offerView(pilot.db,original,end+3)).ready.every(Boolean));
+  assert.throws(()=>pilot.db.registration.reschedule(original.id,'postpone',later,end+4),/later kickoff/);
+  const replacement=pilot.db.registration.reschedule(original.id,'postpone',later+100,end+10);
+  assert.equal(replacement.deadlineAt,later+100-TEAM_SHEET_LOCK_MS);
+  assert.deepEqual((await offerView(pilot.db,original,end+10)).ready,[false,false]);
+  finish(pilot,missed,end+12);
+  assert.equal(pilot.balance().remaining,1);
+  finish(pilot,next,end+13);
+  assert.equal(pilot.balance().remaining,0);
+  assert.deepEqual(pilot.services().map(r=>r.served),[0,0,1]);
+});
+
+test('forfeits, abandonment, friendlies and an old disciplinary ruling cannot serve a new suspension',async t=>{
+  const pilot=persistedLoan(t);
+  pilot.restart(start);
+  pilot.record(2);
+  let when=pilot.begins+100;
+  for (const kind of ['forfeit','double-forfeit','abandoned','double-abandonment','friendly','superseded']) {
+    const game=await fixture(pilot.db,when);
+    if (kind!=='friendly') pilot.approve(game);
+    if (['friendly','superseded'].includes(kind)) await submitBoth(pilot,game,start+2);
+    if (kind==='superseded') pilot.record(3,when+1);
+    finish(pilot,game,when+2,['friendly','superseded'].includes(kind)?null:kind);
+    assert.equal(pilot.balance().remaining,kind==='superseded'?3:2);
+    when+=100;
+  }
+  const game=await fixture(pilot.db,when);
+  pilot.approve(game);
+  pilot.record(0,when-2);
+  finish(pilot,game,when+1,'abandoned',{timeline:[{type:'red-card',playerId:sale.player}]});
+  assert.equal(pilot.balance().results,-1);
+  const next=await fixture(pilot.db,when+100);
+  pilot.approve(next);
+  const view=await offerView(pilot.db,next,when+2);
+  assert.ok(view.fixtureSuspensions[0].pending);
+  assert.equal(hasPlayer(view,0),false);
+  pilot.record(1,when+3);
+  assert.equal((await offerView(pilot.db,next,when+4)).fixtureSuspensions[0].pending,false);
+});
 
 test('confirmed loans project at strict sheet cutoffs, including after upgrade and resale',async t=>{
   const pilot=persistedLoan(t);

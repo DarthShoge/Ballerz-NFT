@@ -12,7 +12,7 @@ export function approveFixture(store, accounts, id, now = Date.now()) {
   if (!state.schedule || state.computerAway || state.result || state.live || now >= state.schedule.deadlineAt)
     throw new Error('Approve a scheduled two-manager fixture before lineup lock.');
   state.appearanceApproval = binding;
-  if (!store.update(id, row.version, state)) throw new Error('Fixture changed; retry approval.');
+  if (!store.registration.approve(id,row.version,state)) throw new Error('Fixture changed; retry approval.');
 }
 
 export async function settleFixture(store, connection, payer, accounts, id) {
