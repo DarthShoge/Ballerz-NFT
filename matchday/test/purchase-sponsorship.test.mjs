@@ -9,7 +9,7 @@ import { MULTISIG_SIZE, TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import bs58 from 'bs58';
 import { openGrantLedger } from '../src/grant-ledger.js';
 import { openListingDesk } from '../src/manager-listings.js';
-import { reviewPurchaseCosts,withPurchaseAllowance,recoverSponsoredPurchase } from '../src/purchase-sponsorship.js';
+import { reviewPurchaseCosts,reviewGrantPurchase,withPurchaseAllowance,recoverSponsoredPurchase } from '../src/purchase-sponsorship.js';
 import { parseTrial,signTrial } from '../scripts/transfer-trial.mjs';
 
 for (const shared of [true,false]) test('sponsor caps, cancellation funds and recovery with '+(shared?'one database':'separate ledgers'),async t=>{
@@ -40,12 +40,13 @@ for (const shared of [true,false]) test('sponsor caps, cancellation funds and re
   t.after(()=>{ledger.close();db.close();desk.close();rmSync(dir,{recursive:true,force:true});});
   const market={sponsor:sponsor.publicKey,seller:seller.publicKey,bbMint,price:200,wages:10};
   for (const mint of [playerMint,otherMint]) await ledger.register({...market,playerMint:mint},50);
-  const sign=(mint,operator=ledger)=>signTrial(rpc,sponsor,seller,buyer,{bbMint,playerMint:mint},{ledger:operator,
-    reviewedTerms:ledger.quote({...market,playerMint:mint},buyer.publicKey)});
+  const sign=async(mint,operator=ledger)=>signTrial(rpc,sponsor,seller,buyer,{bbMint,playerMint:mint},{ledger:operator,
+    reviewedTerms:await reviewGrantPurchase(rpc,ledger,{...market,playerMint:mint},buyer.publicKey)});
   const winger=await PublicKey.createWithSeed(sponsor.publicKey,'ballerz-transfer-winger-v1',TOKEN_PROGRAM_ID);
   db.prepare("INSERT INTO manager_listings VALUES(1,?,0,?,?,'list',1,20,'earlier','wire','finalized')").run(String(winger),String(seller.publicKey),String(key()));
   const charges=()=>db.prepare('SELECT sig,lamports FROM listing_sponsor_charges ORDER BY sig').all();
   const approved=ledger.quote({...market,playerMint},buyer.publicKey);
+  await assert.rejects(signTrial(rpc,sponsor,seller,buyer,{bbMint,playerMint},{ledger,reviewedTerms:approved}),/Review the purchase sponsorship/);
   const sponsorship=await reviewPurchaseCosts(rpc,{...market,playerMint,grant:approved.grant},buyer.publicKey);
   assert.deepEqual(sponsorship,{feePayer:String(sponsor.publicKey),commissionBB:0,publicationFeeLamports:15000,
     listingRentLamports:3000,purchaseFeeLamports:15000,tokenAccounts:7,tokenAccountRentLamports:7000,maximumLamports:spend});

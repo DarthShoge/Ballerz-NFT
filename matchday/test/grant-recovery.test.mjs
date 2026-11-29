@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Keypair, PublicKey } from '@solana/web3.js';
 import { AccountLayout, TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import { settleTrial, signTrial } from '../scripts/transfer-trial.mjs';
+import { reviewGrantPurchase } from '../src/purchase-sponsorship.js';
 import { grantSettlement, purchaseListing } from '../src/player-transfer.js';
 import { openGrantLedger } from '../src/grant-ledger.js';
 
@@ -57,7 +58,7 @@ test('an uncertain purchase keeps its reservation until finalized expiry and sel
       return {data,owner:TOKEN_PROGRAM_ID};
     }
   };
-  const reviewedTerms=ledger.quote(terms,away.publicKey);
+  const reviewedTerms=await reviewGrantPurchase(rpc,ledger,terms,away.publicKey);
   const sale=await signTrial(rpc,payer,home,away,{bbMint,playerMint},{ledger,reviewedTerms});
   await assert.rejects(settleTrial(rpc,sale,ledger),/expired/);
   assert.ok(ledger.pending(playerMint));
@@ -68,7 +69,7 @@ test('an uncertain purchase keeps its reservation until finalized expiry and sel
   amount=1n;
   await assert.rejects(settleTrial(rpc,sale,ledger),/expired/);
   assert.equal(ledger.pending(playerMint),undefined);
-  assert.deepEqual(ledger.quote(terms,away.publicKey),reviewedTerms);
+  assert.deepEqual(await reviewGrantPurchase(rpc,ledger,terms,away.publicKey),reviewedTerms);
 });
 
 test('operator grants bind title, owner, currency, buyer group and treasury before approval',async t=>{

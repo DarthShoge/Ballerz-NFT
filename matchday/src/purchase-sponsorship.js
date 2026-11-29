@@ -34,6 +34,12 @@ export async function reviewPurchaseCosts(rpc,listing,buyer) {
   return purchaseCosts(rpc,publishListing(draft,verifiedRent(rent)),purchaseListing(draft,buyer),rent,accountRent);
 }
 
+export async function reviewGrantPurchase(rpc,ledger,terms,buyer) {
+  const quote=ledger.quote(terms,buyer);
+  const sponsorship=await reviewPurchaseCosts(rpc,{...terms,grant:quote.grant,disclosures:quote.disclosures},buyer);
+  return {...quote,sponsorship};
+}
+
 // Only the private operator can read signed bytes. No HTTP route exposes this journal.
 export function recoverSponsoredPurchase(mint,operation) {
   if (!existsSync(filename())) return null;

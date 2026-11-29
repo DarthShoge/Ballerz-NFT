@@ -75,6 +75,7 @@ export async function signTrial(rpc, sponsor, seller, buyer, assets, {ledger,rev
     const quote=ledger.quote(listing,buyer.publicKey);
     const {sponsorship,...terms}=reviewedTerms ?? {};
     if (!isDeepStrictEqual(quote,terms)) throw new Error('Review the current grant settlement before signing.');
+    if (!sponsorship) throw new Error('Review the purchase sponsorship costs before signing.');
     listing.grant=quote.grant;
     if (quote.disclosures) listing.disclosures=quote.disclosures;
   }

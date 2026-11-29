@@ -5,6 +5,7 @@ import { Keypair, Transaction, SystemProgram, sendAndConfirmTransaction } from '
 import { getAssociatedTokenAddressSync } from '@solana/spl-token';
 import { fixedMint,signTrial,settleTrial } from '../scripts/transfer-trial.mjs';
 import { openGrantLedger } from '../src/grant-ledger.js';
+import { reviewGrantPurchase } from '../src/purchase-sponsorship.js';
 import { indexTransfers } from '../src/registration-index.js';
 import { openStore } from '../src/local-store.js';
 import { clubLoanWages } from '../src/club-loan-wages.js';
@@ -56,7 +57,7 @@ export async function wagePayrollJourney(rpc,payer,world) {
     await grants.register(listing,0);
     assert.throws(()=>quote(),/completed wage years/);
     await payroll.reconcile('eastport');
-    const reviewed=quote();
+    const reviewed=await reviewGrantPurchase(rpc,grants,listing,manager.publicKey);
     const approved=await buy(reviewed);
     assert.equal(Transaction.from(Buffer.from(approved.purchase,'base64')).signature,null);
     const privateReference=grants.pending(title).signature;
@@ -116,7 +117,7 @@ export async function wagePayrollJourney(rpc,payer,world) {
     try {receipt=await settleTrial(rpc,approved,grants);}
     catch(error) {
       if (!/expired/i.test(error.message) || grants.pending(title)) throw error;
-      completed=await buy(quote());
+      completed=await buy(await reviewGrantPurchase(rpc,grants,listing,manager.publicKey));
       receipt=await settleTrial(rpc,completed,grants);
     }
     assert.equal(receipt.buyerTitle.after,'1');

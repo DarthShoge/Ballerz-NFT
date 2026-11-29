@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
+import { reviewGrantPurchase } from '../src/purchase-sponsorship.js';
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -28,8 +29,8 @@ export async function grantSaleJourney(rpc,payer,world,subtest) {
     fileURLToPath(new URL('../scripts/grant-sale.mjs',import.meta.url)),action,configPath,input
   ],{env:{...process.env,BALLERZ_DEVNET_RPC:rpc.rpcEndpoint}});
   let ledger=openGrantLedger(filename,config);
-  const sign=(seller,buyer,assets,price,wages=30000)=>{
-    const reviewedTerms=ledger.quote({...assets,sponsor:payer.publicKey,seller:seller.publicKey,price,wages},buyer.publicKey);
+  const sign=async(seller,buyer,assets,price,wages=30000)=>{
+    const reviewedTerms=await reviewGrantPurchase(rpc,ledger,{...assets,sponsor:payer.publicKey,seller:seller.publicKey,price,wages},buyer.publicKey);
     return signTrial(rpc,payer,seller,buyer,assets,{ledger,reviewedTerms});
   };
   try {

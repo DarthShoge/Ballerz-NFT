@@ -6,7 +6,7 @@ import { Connection, PublicKey } from '@solana/web3.js';
 import { getMint, getAccount, getAssociatedTokenAddressSync } from '@solana/spl-token';
 import { DEVNET_GENESIS } from '../src/devnet-settlement.js';
 import { openGrantLedger } from '../src/grant-ledger.js';
-import { recoverSponsoredPurchase,reviewPurchaseCosts } from '../src/purchase-sponsorship.js';
+import { recoverSponsoredPurchase,reviewGrantPurchase } from '../src/purchase-sponsorship.js';
 import { parseTrial, settleTrial } from './transfer-trial.mjs';
 
 const [action, configPath, input] = process.argv.slice(2);
@@ -42,9 +42,7 @@ try {
       console.log('Recorded the original funded purchase claim.');
     } else {
       const buyer=new PublicKey(terms.buyer);
-      const quote=ledger.quote(terms,buyer);
-      const sponsorship=await reviewPurchaseCosts(rpc,{...terms,grant:quote.grant,disclosures:quote.disclosures},buyer);
-      console.log(JSON.stringify({...quote,sponsorship},null,2));
+      console.log(JSON.stringify(await reviewGrantPurchase(rpc,ledger,terms,buyer),null,2));
     }
   } else {
     const mint=action==='recover' && new PublicKey(input);
