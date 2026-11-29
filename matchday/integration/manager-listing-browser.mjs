@@ -69,8 +69,9 @@ export async function managerListingJourney(rpc,sponsor,seller,other,world) {
     const cancellation=cancelListingVersion({...await rpc.getLatestBlockhash('confirmed'),sponsor:sponsor.publicKey,
       seller:seller.publicKey,playerMint:new PublicKey(initial.data.asset),bbMint:new PublicKey(initial.data.bbMint),
       version:new PublicKey(packet.quote.version),price:draft.price,wages:packet.quote.wages,disclosures:''});
-    const cancelAllowance=(await rpc.getFeeForMessage(cancellation.compileMessage())).value+
-      await rpc.getMinimumBalanceForRentExemption(ACCOUNT_SIZE);
+    const {value:cancelFee}=await rpc.getFeeForMessage(cancellation.compileMessage(),'confirmed');
+    assert.ok(Number.isSafeInteger(cancelFee) && cancelFee>0);
+    const cancelAllowance=cancelFee+await rpc.getMinimumBalanceForRentExemption(ACCOUNT_SIZE);
     const cap=packet.quote.sponsorLamports+cancelAllowance;
     desk.close();desk=await open(cap);
     const wire=Transaction.from(Buffer.from(packet.quote.wire,'base64'));wire.partialSign(seller);
