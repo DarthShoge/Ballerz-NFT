@@ -132,7 +132,10 @@ export function loanTraining(db,loadConfig,clock=Date.now) {
       const row=byId.get(id);
       if (!row) throw new LoanError('Unknown training reservation.',404);
       if (row.status!=='reserved') {
-        if (result!==undefined) development.settle(row,result,clock());
+        if (result!==undefined) {
+          if (row.status!=='completed') throw new LoanError('Only a newly completed session can settle a development result.');
+          development.settle(row,result,row.weight,clock());
+        }
         return {status:row.status,weight:row.weight};
       }
       const world=snapshot(), status=valid(row,world)?outcome:'released';
@@ -140,7 +143,7 @@ export function loanTraining(db,loadConfig,clock=Date.now) {
       const weight=status==='completed'?(completed===0?100:50):null;
       if (result!==undefined) {
         if (status!=='completed') throw new LoanError('Training authority changed before development was settled.');
-        development.settle(row,result,world.now);
+        development.settle(row,result,weight,world.now);
       }
       db.prepare('UPDATE focused_sessions SET weight=?,status=? WHERE id=?').run(weight,status,id);
       return {status,weight};

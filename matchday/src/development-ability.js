@@ -37,10 +37,12 @@ export function developmentAbility(db) {
   const receipt=db.prepare('INSERT INTO wage_sample_sources VALUES(?,?,?,?,?,?)');
   const advance=db.prepare(`INSERT INTO wage_capture_progress VALUES(?,?)
     ON CONFLICT(mint) DO UPDATE SET week=excluded.week`);
-  function settle(row,result,now) {
+  function settle(row,result,weight,now) {
     if (!result || result.session!==row.id || result.mint!==row.mint ||
-        Object.keys(result).length!==4 || ![result.beforeAbility,result.ability].every(n=>Number.isInteger(n) && n>=0 && n<=1000))
-      throw Error('The settled development result must identify the exact session, mint and before/after abilities.');
+        Object.keys(result).length!==5 || ![result.beforeAbility,result.ability].every(n=>Number.isInteger(n) && n>=0 && n<=1000))
+      throw Error('The settled development result must identify the exact session, mint, weight and before/after abilities.');
+    if (![50,100].includes(weight) || result.weight!==weight)
+      throw Error('The development result must match the completed session weight.');
     const saved=prior.get(row.id);
     if (saved) {
       if (saved.mint!==row.mint || saved.beforeAbility!==result.beforeAbility || saved.ability!==result.ability)

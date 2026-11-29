@@ -93,10 +93,11 @@ test('weekly sampling follows settled training across a transfer without countin
   book.assess({mint,ability:250,reference:'opening-ability'});
   assert.equal(book.captureDue().written,1);
   submit(parent,session);
-  const result={session:session.id,mint,beforeAbility:250,ability:255};
+  const result={session:session.id,mint,weight:100,beforeAbility:250,ability:255};
   week(1.5);
   assert.throws(()=>desk.finish(session.id,'skipped',result),/Only completed/);
   assert.throws(()=>desk.finish(session.id,'completed',{...result,mint:'other'}),/exact session/);
+  assert.throws(()=>desk.finish(session.id,'completed',{...result,weight:50}),/session weight/);
   assert.throws(()=>desk.finish(session.id,'completed',{...result,beforeAbility:240}),/prior settled/);
   assert.deepEqual(desk.finish(session.id,'completed',result),{status:'completed',weight:100});
   assert.deepEqual(w.other.finish(session.id,'completed',result),{status:'completed',weight:100});

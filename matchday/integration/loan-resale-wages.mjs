@@ -68,7 +68,7 @@ export async function verifyLoanResale(rpc,world,firstSale,receipt,parent,borrow
       authority:before.players[0].authority,genesis:config.genesis,sponsor:config.sponsor,skill:'passing'};
     assert.equal(training.submit(order,sign(trainingOrder(origin,order)),origin).status,'reserved');
     await index(resale);
-    const result={session:order.id,mint:order.mint,beforeAbility:250,ability:252};
+    const result={session:order.id,mint:order.mint,weight:100,beforeAbility:250,ability:252};
     assert.deepEqual(training.finish(order.id,'completed',result),{status:'completed',weight:100});
     assert.deepEqual(training.finish(order.id,'completed',result),{status:'completed',weight:100});
     acknowledge(parent);
