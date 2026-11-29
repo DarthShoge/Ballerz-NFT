@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { fork, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtempSync, openSync, closeSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
@@ -46,6 +47,12 @@ async function playFixture(store, accounts) {
 
 test('matchday payouts against a fresh Solana validator', {timeout:780_000}, async t => {
   const world = mkdtempSync(join(tmpdir(), 'ballerz-payouts-'));
+  const priorBudget=process.env.BALLERZ_LISTING_DB;
+  process.env.BALLERZ_LISTING_DB=join(world,'purchase-budget.sqlite');
+  t.after(()=>{
+    if (priorBudget===undefined) delete process.env.BALLERZ_LISTING_DB;
+    else process.env.BALLERZ_LISTING_DB=priorBudget;
+  });
   const payer = Keypair.generate();
   const faucet = Keypair.generate();
   const clubKeys = [Keypair.generate(), Keypair.generate()];
@@ -225,6 +232,7 @@ test('matchday payouts against a fresh Solana validator', {timeout:780_000}, asy
     const staleStatus=await rpc.confirmTransaction({signature:stale,blockhash:cancelled.listing.blockhash,
       lastValidBlockHeight:cancelled.listing.lastValidBlockHeight},'finalized');
     assert.ok(staleStatus.value.err);
+    await assert.rejects(settleTrial(rpc,cancelled),/Finalized message/);
     const config={genesis:await rpc.getGenesisHash(),sponsor:payer.publicKey.toBase58(),bbMint:assets.bbMint.toBase58(),
       players:{[assets.playerMint]:'northbank-7'},wallets:{[seller.publicKey]:'northbank',[buyer.publicKey]:'eastport'}};
     await indexTransfers(rpc,store.registration,config,[cancelled]);
@@ -246,5 +254,12 @@ test('matchday payouts against a fresh Solana validator', {timeout:780_000}, asy
     const loser = getAssociatedTokenAddressSync(assets.bbMint,offers[1-won].buyer);
     assert.equal((await rpc.getTokenAccountBalance(loser,'finalized')).value.amount,'130000');
     assert.deepEqual(await settleTrial(rpc,offers[won]),receipt);
+    const book=new DatabaseSync(process.env.BALLERZ_LISTING_DB,{readOnly:true});
+    try {
+      const {publication}=book.prepare('SELECT publication FROM purchase_sponsorship WHERE purchase=?').get(receipt.signature);
+      assert.equal(book.prepare('SELECT count(*) AS n FROM purchase_sponsorship WHERE publication=?').get(publication).n,2);
+      assert.equal(book.prepare(`SELECT count(*) AS n FROM listing_sponsor_charges WHERE sig=?
+        OR sig IN (SELECT purchase FROM purchase_sponsorship WHERE publication=?)`).get(publication,publication).n,3);
+    } finally {book.close();}
   });
 });

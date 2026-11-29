@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Connection, Keypair, Transaction } from '@solana/web3.js';
 import bs58 from 'bs58';
 import { DEVNET_GENESIS } from '../src/devnet-settlement.js';
+import { recoverSponsoredPurchase } from '../src/purchase-sponsorship.js';
 import { parseTrial, setupTransferTrial, settleTrial, signTrial } from './transfer-trial.mjs';
 
 const [action] = process.argv.slice(2);
@@ -20,11 +21,20 @@ if (!existsSync(journal) && action === 'play') {
   }
   const sponsor=key('payer'), seller=key('northbank'), buyer=key('eastport');
   const assets = await setupTransferTrial(rpc,sponsor,seller.publicKey,[buyer.publicKey]);
-  const prepared = await signTrial(rpc,sponsor,seller,buyer,assets);
+  const operation='first-transfer-v1';
+  const recover=()=>recoverSponsoredPurchase(assets.playerMint,operation);
+  let prepared=recover();
+  if (!prepared) {
+    try {prepared=JSON.stringify(await signTrial(rpc,sponsor,seller,buyer,assets,{operation}));}
+    catch (error) {prepared=recover();if (!prepared) throw error;}
+  }
+  const original=parseTrial(prepared);
+  if (!original.listing.seller.equals(seller.publicKey) || !original.buyer.equals(buyer.publicKey))
+    throw Error('The reserved first transfer belongs to different clubs.');
   // Store the exact two signed messages before publication. Concurrent calls
   // adopt the winning journal and cannot replace the offer being settled.
   const temp = journal + '.' + randomUUID();
-  writeFileSync(temp,JSON.stringify(prepared),{mode:0o600,flag:'wx'});
+  writeFileSync(temp,prepared,{mode:0o600,flag:'wx'});
   try { linkSync(temp,journal); } catch (e) { if (e.code !== 'EEXIST') throw e; } finally { unlinkSync(temp); }
 }
 if (!existsSync(journal)) throw new Error('No prepared transfer for these test clubs.');
