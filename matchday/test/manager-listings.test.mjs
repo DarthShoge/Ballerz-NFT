@@ -14,7 +14,7 @@ test('seller approval is bound to terms, title, network, revision and the last v
   const mint=await PublicKey.createWithSeed(sponsor.publicKey,'ballerz-transfer-winger-v1',TOKEN_PROGRAM_ID);
   const ata=getAssociatedTokenAddressSync(mint,seller.publicKey);
   let height=90, owned=true, status=null, delegate;
-  let balance=1000000, unitFee=5000;
+  let balance=1000000, unitFee=5000, rent=1234, missingSize;
   const wires=new Set();
   const blockhash=Keypair.generate().publicKey.toBase58();
   function data(layout,fields) {
@@ -25,7 +25,7 @@ test('seller approval is bound to terms, title, network, revision and the last v
     getGenesisHash:async()=>'local',getBlockHeight:async()=>height,
     getBalance:async()=>balance,getFeeForMessage:async msg=>({value:unitFee===null ? null : unitFee*msg.header.numRequiredSignatures}),
     getLatestBlockhash:async()=>({blockhash,lastValidBlockHeight:height+10}),
-    getMinimumBalanceForRentExemption:async()=>1234,
+    getMinimumBalanceForRentExemption:async size=>size===missingSize?0:rent,
     getSignatureStatuses:async()=>({value:[status]}),
     sendRawTransaction:async wire=>wires.add(wire.toString('base64')),
     getAccountInfo:async key=>key.equals(mint)?data(MintLayout,{supply:1n,isInitialized:true}):
@@ -48,6 +48,15 @@ test('seller approval is bound to terms, title, network, revision and the last v
   await assert.rejects(reviewedListing(web3,{...a.quote,wire:b.quote.wire},market,terms),/reviewed/);
   assert.equal(a.quote.net,100000);assert.equal(a.quote.total,130000);
   assert.equal(a.quote.sponsorLamports,16234);
+  for (missingSize of [355,165,0]) {
+    assert.ok((await desk.view()).sponsorship.unavailable);
+    await assert.rejects(desk.approve(a),/could not be verified/);
+  }
+  missingSize=undefined;
+  rent++;
+  await assert.rejects(desk.approve(a),/rent/);
+  assert.equal((await desk.view()).sponsorship.committed,0);
+  rent--;
   unitFee=null;
   assert.ok((await desk.view()).sponsorship.unavailable);
   await assert.rejects(desk.approve(a),/could not be verified/);

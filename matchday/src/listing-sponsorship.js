@@ -33,6 +33,9 @@ export async function listingSponsorship(db,rpc,market,configuredCap) {
       rpc.getLatestBlockhash('confirmed'),rpc.getMinimumBalanceForRentExemption(MULTISIG_SIZE),
       rpc.getMinimumBalanceForRentExemption(ACCOUNT_SIZE),rpc.getBalance(market.sponsor,'confirmed'),
       rpc.getMinimumBalanceForRentExemption(0)]);
+    // web3.js also returns zero when the rent RPC responds with an error.
+    if (![publishRent,cancelRent,payerFloor].every(n=>Number.isSafeInteger(n) && n>0))
+      throw Error('A positive rent quote is required for every sponsor account.');
     const sample={...market,...block,seller,version,price:1,wages:0,disclosures:''};
     const [listingFee,cancelFee]=await Promise.all([fee(publishListing(sample,lamports(publishRent))),fee(cancelListingVersion(sample))]);
     return {list:lamports(listingFee+publishRent),cancel:lamports(cancelFee+lamports(cancelRent)),
@@ -47,6 +50,7 @@ export async function listingSponsorship(db,rpc,market,configuredCap) {
   }
   async function price(tx,action,costs) {
     const rent=action==='list'?SystemInstruction.decodeCreateAccount(tx.instructions[0]).lamports:costs.cancelRent;
+    if (action==='list' && rent<costs.publishRent) throw Error('The reviewed listing no longer covers account rent.');
     return lamports(await fee(tx)+lamports(rent));
   }
   function charge(sig,amount) {
