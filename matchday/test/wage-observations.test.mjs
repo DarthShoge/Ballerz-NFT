@@ -75,6 +75,21 @@ test('whole-roster observations are immutable across resale and reproduce an est
   assert.throws(()=>book.estimate('a'),/bindings/);
 });
 
+test('only evidence recorded by the wage statement cutoff contributes to its estimate',t=>{
+  const epoch=Date.UTC(2027,0,1);
+  const {book,week}=pilot(t,epoch);
+  week(2);
+  const cutoff=epoch+GAME_WEEK_MS;
+  book.assess({mint:'a',ability:180,reference:'verified'});
+  const quote=at=>book.clubEstimates('northbank',at)[0].nextAnnualBB;
+  assert.equal(quote(cutoff-1),null);
+  assert.equal(quote(cutoff),4440);
+  week(2.5);
+  book.capture({week:2,readings:[{mint:'a',ability:500},{mint:'b',ability:250}]});
+  assert.equal(quote(cutoff+1000),4440);
+  assert.equal(quote(cutoff+GAME_WEEK_MS/2),10000);
+});
+
 test('private operator CLI persists assessment and batch and reads the locked wage separately',t=>{
   const {config,dir}=pilot(t,Date.now()-1000);
   const settings=join(dir,'operator.json'),input=join(dir,'input.json');

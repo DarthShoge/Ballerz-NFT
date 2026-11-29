@@ -77,10 +77,10 @@ export function wageObservations(db,loadConfig,clock=Date.now) {
       return {week,players:mints.length};
     });
   }
-  function snapshot(mint,{week,year}) {
-    const readings=db.prepare('SELECT week,ability FROM wage_weekly_ability WHERE mint=? AND week<=? ORDER BY week DESC LIMIT 8')
-      .all(mint,week).reverse();
-    const assessment=readings.length ? null : db.prepare('SELECT reference,ability FROM wage_mint_assessments WHERE mint=?').get(mint);
+  function snapshot(mint,{week,year,now}) {
+    const readings=db.prepare('SELECT week,ability FROM wage_weekly_ability WHERE mint=? AND week<=? AND recordedAt<=? ORDER BY week DESC LIMIT 8')
+      .all(mint,week,now).reverse();
+    const assessment=readings.length ? null : db.prepare('SELECT reference,ability FROM wage_mint_assessments WHERE mint=? AND recordedAt<=?').get(mint,now);
     const current=db.prepare('SELECT annualBB FROM player_wage_rates WHERE mint=? AND year=?').get(mint,year);
     const estimate=readings.length || assessment ? {year:year+1,rule,readings,mintAssessment:assessment,
       ...annualWage(readings.length?readings.map(r=>r.ability):[assessment.ability])} : null;
