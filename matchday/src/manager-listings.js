@@ -144,10 +144,15 @@ export async function openListingDesk(rpc, sponsor, filename, genesis = DEVNET_G
       if (!tx.verifySignatures()) throw Error();
     } catch { throw new ListingError('The owner must sign the exact reviewed transaction.',403); }
     const signature = bs58.encode(tx.signature);
-    const duplicate = db.prepare('SELECT id FROM manager_listings WHERE sig=?').get(signature);
-    if (!duplicate) {
+    const recorded=()=>db.prepare('SELECT * FROM manager_listings WHERE sig=?').get(signature);
+    if (!recorded()) {
       const costs=await currentCosts();
       const state = await view(quote.seller,costs);
+      const concurrent=recorded();
+      if (concurrent) {
+        await reconcile(concurrent);
+        return {signature};
+      }
       if (!state.owns || state.revision!==quote.revision || state.last?.state==='pending' || state.height>quote.expiry)
         throw new ListingError('Ownership, expiry or listing version changed. Review again.');
       if (quote.action==='cancel' && state.delegated?.version!==quote.version) throw new ListingError('The listing has changed.');
@@ -157,7 +162,7 @@ export async function openListingDesk(rpc, sponsor, filename, genesis = DEVNET_G
         throw new ListingError('Sponsorship costs changed. Review the listing again.');
       db.exec('BEGIN IMMEDIATE');
       try {
-        if (!db.prepare('SELECT 1 FROM manager_listings WHERE sig=?').get(signature)) {
+        if (!recorded()) {
           requireFunds({...costs,[quote.action]:amount},quote.action);
           const write=db.prepare(`INSERT OR IGNORE INTO manager_listings(mint,parent,seller,version,action,price,height,sig,wire,state)
             VALUES(?,?,?,?,?,?,?,?,?,'pending')`).run(asset,quote.revision,quote.seller,quote.version,quote.action,
@@ -168,7 +173,7 @@ export async function openListingDesk(rpc, sponsor, filename, genesis = DEVNET_G
         db.exec('COMMIT');
       } catch (error) { db.exec('ROLLBACK'); throw error; }
     }
-    await reconcile(db.prepare('SELECT * FROM manager_listings WHERE sig=?').get(signature));
+    await reconcile(recorded());
     return {signature};
   }
   return {view,prepare,approve,close:()=>db.close()};

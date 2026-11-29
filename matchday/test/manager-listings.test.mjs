@@ -76,7 +76,9 @@ test('seller approval is bound to terms, title, network, revision and the last v
   assert.equal((await desk.view()).active,null);
   assert.equal(wires.size,1);
   terms.revision=(await desk.view()).revision;
-  const publish=await signed();await desk.approve(publish);
+  const publish=await signed();
+  const replay=await Promise.all([desk.approve(publish),desk.approve(publish)]);
+  assert.deepEqual(replay[0],replay[1]);
   delegate=new PublicKey(publish.quote.version);
   status={confirmationStatus:'finalized',err:null};
   height=publish.quote.expiry+1;
