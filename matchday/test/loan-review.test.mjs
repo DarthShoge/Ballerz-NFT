@@ -177,6 +177,52 @@ test('a loan quote requires matching finalized title and cannot change sporting 
   await assert.rejects(review(),/changed during review/);
 });
 
+test('a cutoff decision rechecks parent authority, preserves signed terms and cannot replay a cancelled request',async t=>{
+  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+  const {rpc,register,sale,pilot,parent,borrower}=pilotTitle(db);
+  let now=startAt-1;
+  register.finalize(sale.reference,{slot:25,position:0,effectiveAt:now},()=>now);
+  db.exec('CREATE TABLE wage_closings(club,year,arrears); CREATE TABLE world_clock(id,start_at)');
+  db.prepare('INSERT INTO world_clock VALUES(1,?)').run(now);
+  const desk=loanAgreements(db,rpc,()=>pilot,()=>now);
+  const sign=(key,msg)=>Buffer.from(ed25519.sign(Buffer.from(msg),key.secretKey.slice(0,32))).toString('base64');
+  const {terms}=await desk.propose({...request,endAt:startAt+6*GAME_WEEK_MS,arrearsRecall:true});
+  for (const key of [parent,borrower]) await desk.approve(terms.id,String(key.publicKey),sign(key,loanMessage(terms)));
+  const wallet=String(parent.publicKey);
+  now=startAt+4*GAME_WEEK_MS;
+  db.exec("INSERT INTO wage_closings VALUES('northbank',1,'60')");
+  async function submit() {
+    const {expiresAt,parent:authority}=desk.get(terms.id).recall;
+    const input={wallet,expiresAt,signature:sign(parent,recallMessage(terms,authority,expiresAt))};
+    await desk.requestRecall(terms.id,input);
+    return input;
+  }
+  const original=await submit();
+  let debt='60',onRead=()=>{};
+  const payroll={reconcileCutoff:async()=>{onRead();return ()=>({years:[{arrears:debt}]});}};
+  const settle=()=>desk.settleRecall(terms.id,payroll);
+  await assert.rejects(settle(),/Record the settlement cutoff/);
+  rpc.getSlot=async()=>27;
+  rpc.getBlock=async()=>({blockhash:wallet,blockTime:Math.floor(startAt/1000)});
+  await desk.captureRecallCutoff();
+  onRead=()=>{delete pilot.loanManagers.eastport;};
+  assert.equal((await settle()).status,'parent authority changed');
+  assert.equal(desk.get(terms.id).status,'active');
+  pilot.loanManagers.eastport=wallet;onRead=()=>{};now++;
+  await assert.rejects(desk.requestRecall(terms.id,original),/already been settled/);
+  const renewed=await submit();
+  await desk.captureRecallCutoff();
+  debt='0';db.exec("UPDATE wage_closings SET arrears='0'");
+  assert.equal((await settle()).status,'cancelled after repayment');
+  assert.deepEqual(desk.get(terms.id).terms,terms);
+  db.exec("UPDATE wage_closings SET arrears='1'");
+  await assert.rejects(desk.requestRecall(terms.id,renewed),/already been settled/);
+  now++;await submit();await desk.captureRecallCutoff();
+  onRead=()=>{now=terms.endAt;};
+  assert.equal((await settle()).status,'closed at loan end');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM loan_recall_decisions').get().n,2);
+});
+
 test('two designated managers approve one immutable revision and activate once across connections',async()=>{
   const directory=mkdtempSync(join(tmpdir(),'ballerz-loan-'));
   const file=join(directory,'sporting.sqlite');

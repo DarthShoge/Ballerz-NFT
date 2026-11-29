@@ -4,20 +4,20 @@ import { decodeTerms } from './registration-index.js';
 import { grantSettlement, verifyTransfer } from './player-transfer.js';
 import { refundTotals } from './reserve-refunds.js';
 
-export function clubReserves(db,terms,year,asOf,statement) {
+export function clubReserves(db,terms,year,asOf,statement,slot=Number.MAX_SAFE_INTEGER) {
   const start = terms.epoch+(year-1)*GAME_YEAR_MS, end=start+GAME_YEAR_MS;
   const rows=db.prepare(`SELECT s.reference,s.terms,s.effectiveAt,p.mint,
       (SELECT n.effectiveAt FROM sporting_sales n WHERE n.player=s.player AND n.status='finalized'
-       AND (n.slot,n.position)>(s.slot,s.position) ORDER BY n.slot,n.position LIMIT 1) AS soldAt
+       AND n.slot<=? AND (n.slot,n.position)>(s.slot,s.position) ORDER BY n.slot,n.position LIMIT 1) AS soldAt
     FROM sporting_sales s JOIN sporting_players p USING(player)
-    WHERE s.status='finalized' AND s.buyer=? AND s.effectiveAt>=? AND s.effectiveAt<? AND
+    WHERE s.status='finalized' AND s.slot<=? AND s.buyer=? AND s.effectiveAt>=? AND s.effectiveAt<? AND
       p.genesis=? AND p.bb=? AND p.sponsor=? AND json_extract(s.terms,'$.listing.wages')>0
-    ORDER BY s.slot,s.position`).all(terms.club,start,end,terms.genesis,terms.mint,terms.sponsor);
+    ORDER BY s.slot,s.position`).all(slot,slot,terms.club,start,end,terms.genesis,terms.mint,terms.sponsor);
   return rows.map(row=>{
     const sale=JSON.parse(row.terms);
-    const share=statement(terms.club,year,asOf,{mint:row.mint,startAt:row.effectiveAt,endAt:row.soldAt??end}).total;
+    const share=statement(terms.club,year,asOf,{mint:row.mint,startAt:row.effectiveAt,endAt:row.soldAt??end},slot).total;
     if (!share) throw Error('Publish the wage rate for the reserved player.');
-    const returned=refundTotals(db,row.reference);
+    const returned=refundTotals(db,row.reference,slot);
     const deposited=BigInt(sale.listing.wages)-returned.escrow-returned.treasury, owed=BigInt(share.wholeBB);
     return {reference:row.reference,year,sale,treasuryReturned:returned.treasury,limit:deposited<owed?deposited:owed};
   });

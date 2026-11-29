@@ -25,7 +25,8 @@ function disclosure(db,mint,now) {
     WHERE p.mint=? AND s.status='finalized' ORDER BY s.slot DESC,s.position DESC LIMIT 1`).get(mint);
   if (!sale) return null;
   const loans=db.prepare(`SELECT a.id,a.startAt,a.endAt,json_extract(a.terms,'$.arrearsRecall') AS clause,json_extract(a.terms,'$.borrower') AS borrower,
-    json_extract(a.terms,'$.borrowerWageBps') AS borrowerWageBps,json_extract(a.terms,'$.parentWageBps') AS parentWageBps
+    CASE WHEN a.endAt<json_extract(a.terms,'$.endAt') THEN 0 ELSE json_extract(a.terms,'$.borrowerWageBps') END AS borrowerWageBps,
+    CASE WHEN a.endAt<json_extract(a.terms,'$.endAt') THEN 10000 ELSE json_extract(a.terms,'$.parentWageBps') END AS parentWageBps
     FROM loan_agreements a WHERE a.mint=? AND a.confirmedAt IS NOT NULL AND
     (a.endAt>? OR EXISTS(SELECT 1 FROM sporting_loan_holds h WHERE h.agreement=a.id)
     OR EXISTS(SELECT 1 FROM sporting_loans l WHERE l.agreement=a.id AND l.returned=0))

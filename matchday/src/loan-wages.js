@@ -2,6 +2,14 @@ import { GAME_YEAR_MS } from './world-clock.js';
 
 const denominator = BigInt(GAME_YEAR_MS) * 10000n;
 
+// Only one agreement charges a player's wage at any instant. If a replacement
+// loan ends sooner, its parent still covers the rest of the original wage term.
+export const wagePeriods=`SELECT periods.*,min(coveredUntil,coalesce(nextStart,coveredUntil)) AS wageEnd
+  FROM (SELECT a.*,lead(startAt) OVER (PARTITION BY mint ORDER BY startAt) AS nextStart,
+    max(coalesce(json_extract(terms,'$.endAt'),endAt)) OVER (PARTITION BY mint ORDER BY startAt
+      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS coveredUntil
+    FROM loan_agreements a WHERE confirmedAt IS NOT NULL) periods`;
+
 // Attribute the signed term only. The original owner's verified sale anchors the
 // ownership history. A late-indexed resale takes effect at its finalized block time.
 export function accrueLoanWages(terms, through, rates, sales) {
@@ -24,9 +32,10 @@ export function accrueLoanWages(terms, through, rates, sales) {
         saleIndex++;
         continue;
       }
-      const next = Math.min(until, sale?.effectiveAt ?? until);
-      credit(terms.borrower, rate.annualBB, next - cursor, terms.borrowerWageBps);
-      credit(owner, rate.annualBB, next - cursor, terms.parentWageBps);
+      const returned=terms.recalledAt!==undefined && cursor>=terms.recalledAt;
+      const next = Math.min(until, sale?.effectiveAt ?? until,returned?until:(terms.recalledAt??until));
+      credit(terms.borrower, rate.annualBB, next - cursor, returned?0:terms.borrowerWageBps);
+      credit(owner, rate.annualBB, next - cursor, returned?10000:terms.parentWageBps);
       cursor = next;
     }
   }

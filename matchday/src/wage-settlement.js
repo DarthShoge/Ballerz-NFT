@@ -1,3 +1,4 @@
+import { cutoffPayments } from './cutoff-payments.js';
 import { PublicKey, Transaction } from '@solana/web3.js';
 import { GAME_YEAR_MS } from './world-clock.js';
 import { clubs } from './football.js';
@@ -76,6 +77,67 @@ export function wageSettlement(db, rpc, config, statement, clock = Date.now) {
     } catch (error) {db.exec('ROLLBACK');throw error;}
     return {terms,wholeBB,lastValidBlockHeight:block.lastValidBlockHeight,unsignedTransaction};
   }
+  function balance(terms,slot,asOf,closedYears,persist) {
+    const club=terms.club;
+    const cutoff = terms.epoch + closedYears*GAME_YEAR_MS;
+    if (closedYears && (db.prepare("SELECT 1 FROM sporting_sales WHERE status='pending' LIMIT 1").get() ||
+        db.prepare(`SELECT 1 FROM fixtures WHERE json_extract(state,'$.appearanceApproval') IS NOT NULL AND
+          json_extract(state,'$.schedule.kickoffAt') >= ? AND json_extract(state,'$.schedule.kickoffAt') < ? AND
+          json_extract(state,'$.appearanceReceipt') IS NULL LIMIT 1`).get(terms.epoch,cutoff)))
+      throw Error('Reconcile pending sporting transfers and match rewards before closing wages.');
+    let available = db.prepare(`SELECT amount FROM wage_receipts WHERE club=? AND slot<=? UNION ALL
+      SELECT amount FROM wage_collections WHERE club=? AND slot<=? AND sale=''`).all(club,slot,club,slot)
+      .reduce((sum,row) => sum + BigInt(row.amount),0n);
+    let carry = 0n;
+    const years = [];
+    const save = db.prepare('INSERT OR REPLACE INTO wage_closings VALUES(?,?,?,?,?,?,?,?)');
+    for (let year=1; year<=closedYears; year++) {
+      const report = statement(club,year,asOf,undefined,slot);
+      if (!report.total) throw Error('Publish missing wage rates before closing year '+year+'.');
+      const denominator = BigInt(report.denominator);
+      carry += BigInt(report.total.remainder);
+      const due = BigInt(report.total.wholeBB) + carry/denominator;
+      carry %= denominator;
+      let reserved=0n;
+      const payments=db.prepare("SELECT sale,amount FROM wage_collections WHERE club=? AND year=? AND sale<>'' AND slot<=?").all(club,year,slot);
+      if (payments.length) {
+        for (const reserve of clubReserves(db,terms,year,asOf,statement,slot)) {
+          const remitted=payments.filter(p=>p.sale===reserve.reference).reduce((sum,p)=>sum+BigInt(p.amount),0n)-reserve.treasuryReturned;
+          reserved+=remitted<reserve.limit?remitted:reserve.limit;
+        }
+      }
+      const uncovered=due-reserved;
+      const ordinary=available<uncovered?available:uncovered;
+      const paid=reserved+ordinary;
+      available-=ordinary;
+      const arrears = due-paid;
+      if (persist) save.run(club,year,String(due),String(paid),String(arrears),String(carry),slot,asOf);
+      if (persist) db.prepare('INSERT OR REPLACE INTO wage_reserve_applied VALUES(?,?,?)').run(club,year,String(reserved));
+      years.push({year,due:String(due),paid:String(paid),arrears:String(arrears)});
+    }
+    if (persist) db.prepare('INSERT OR REPLACE INTO wage_credit VALUES(?,?,?)').run(club,String(available),slot);
+    return {club,slot,asOf,years,unappliedBB:String(available)};
+  }
+  async function reconcileCutoff(club,checkpoint) {
+    const {terms,binding}=market(club);
+    const {slot,blockTime,capturedAt}=checkpoint;
+    const signatures=await cutoffPayments(rpc,terms,checkpoint,config().wageSettlement.mintCreationSignature);
+    for (const signature of signatures) {
+      if (!db.prepare('SELECT 1 FROM wage_receipts WHERE signature=? AND club=?').get(signature,club))
+        await reconcile(club,signature);
+    }
+    await reconcile(club);
+    const asOf=Math.min(capturedAt,blockTime*1000);
+    if (asOf<terms.epoch+GAME_YEAR_MS) throw Error('The cutoff predates the first completed wage year.');
+    // Read again inside the caller's decision transaction. Ledger recovery
+    // and title verification can complete on other connections in between.
+    return ()=>{
+      pinMarket(club,binding);
+      if (db.prepare('SELECT 1 FROM wage_collection_pending WHERE club=?').get(club))
+        throw Error('Recover the outstanding automatic collection before recall settlement.');
+      return balance(terms,slot,asOf,Math.floor((asOf-terms.epoch)/GAME_YEAR_MS),false);
+    };
+  }
   async function reconcile(club,signature,{verified,after}={}) {
     const {terms,binding} = market(club);
     await checkNetwork(terms);
@@ -118,44 +180,7 @@ export function wageSettlement(db, rpc, config, statement, clock = Date.now) {
           throw Error('Wage payment conflicts with an existing receipt.');
         if (manualMessage) db.prepare('DELETE FROM wage_manual_intents WHERE club=? AND message=?').run(club,manualMessage);
       }
-      const cutoff = terms.epoch + closedYears*GAME_YEAR_MS;
-      if (closedYears && (db.prepare("SELECT 1 FROM sporting_sales WHERE status='pending' LIMIT 1").get() ||
-          db.prepare(`SELECT 1 FROM fixtures WHERE json_extract(state,'$.appearanceApproval') IS NOT NULL AND
-            json_extract(state,'$.schedule.kickoffAt') >= ? AND json_extract(state,'$.schedule.kickoffAt') < ? AND
-            json_extract(state,'$.appearanceReceipt') IS NULL LIMIT 1`).get(terms.epoch,cutoff)))
-        throw Error('Reconcile pending sporting transfers and match rewards before closing wages.');
-      let available = db.prepare(`SELECT amount FROM wage_receipts WHERE club=? UNION ALL
-        SELECT amount FROM wage_collections WHERE club=? AND sale=''`).all(club,club)
-        .reduce((sum,row) => sum + BigInt(row.amount),0n);
-      let carry = 0n;
-      const years = [];
-      const save = db.prepare('INSERT OR REPLACE INTO wage_closings VALUES(?,?,?,?,?,?,?,?)');
-      for (let year=1; year<=closedYears; year++) {
-        const report = statement(club,year,asOf);
-        if (!report.total) throw Error('Publish missing wage rates before closing year '+year+'.');
-        const denominator = BigInt(report.denominator);
-        carry += BigInt(report.total.remainder);
-        const due = BigInt(report.total.wholeBB) + carry/denominator;
-        carry %= denominator;
-        let reserved=0n;
-        const payments=db.prepare("SELECT sale,amount FROM wage_collections WHERE club=? AND year=? AND sale<>''").all(club,year);
-        if (payments.length) {
-          for (const reserve of clubReserves(db,terms,year,asOf,statement)) {
-            const remitted=payments.filter(p=>p.sale===reserve.reference).reduce((sum,p)=>sum+BigInt(p.amount),0n)-reserve.treasuryReturned;
-            reserved+=remitted<reserve.limit?remitted:reserve.limit;
-          }
-        }
-        const uncovered=due-reserved;
-        const ordinary=available<uncovered?available:uncovered;
-        const paid=reserved+ordinary;
-        available-=ordinary;
-        const arrears = due-paid;
-        save.run(club,year,String(due),String(paid),String(arrears),String(carry),slot,asOf);
-        db.prepare('INSERT OR REPLACE INTO wage_reserve_applied VALUES(?,?,?)').run(club,year,String(reserved));
-        years.push({year,due:String(due),paid:String(paid),arrears:String(arrears)});
-      }
-      db.prepare('INSERT OR REPLACE INTO wage_credit VALUES(?,?,?)').run(club,String(available),slot);
-      const result={club,slot,asOf,years,unappliedBB:String(available)};
+      const result=balance(terms,slot,asOf,closedYears,true);
       after?.(result,terms);
       db.exec('COMMIT');
       return result;
@@ -167,6 +192,6 @@ export function wageSettlement(db, rpc, config, statement, clock = Date.now) {
     market(club);
     return {...row,reservePaid:db.prepare('SELECT amount FROM wage_reserve_applied WHERE club=? AND year=?').get(club,year)?.amount??'0'};
   }
-  return {prepare,reconcile:(club,signature)=>reconcile(club,signature),closed,
+  return {prepare,reconcileCutoff,reconcile:(club,signature)=>reconcile(club,signature),closed,
     collect:wageCollector(db,rpc,market,statement,reconcile,config)};
 }

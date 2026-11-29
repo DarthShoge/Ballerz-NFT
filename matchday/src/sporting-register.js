@@ -59,6 +59,12 @@ export function sportingRegister(db,clock=Date.now) {
   atomic(()=>confirmed(clock()));
   return {
     confirmed,
+    recall(id,now) {
+      if (db.prepare('UPDATE sporting_loans SET endAt=? WHERE agreement=? AND returned=0 AND endAt>?')
+        .run(now,id,now).changes!==1) throw Error('Reconcile the active sporting loan before confirming the recall.');
+      advance(now);
+      refreshOpen(now);
+    },
     advance(now) { if (loans.hasDue(now)) atomic(()=>advance(now)); },
     create(fn,state,now) { return atomic(()=>{advance(now);project(state);return fn();}); },
     finish(id,state,now,write) {

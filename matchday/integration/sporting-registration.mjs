@@ -200,8 +200,13 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
       await recallPage.getByRole('button',{name:'Connect Solflare'}).click();
       await recallPage.getByRole('button',{name:'Request recall'}).click();
       await recallPage.getByText(/Recall requested. The loan continues/).waitFor();
+      const checkpoint=await desk.captureRecallCutoff();
+      assert.equal(checkpoint.captured,1);
+      assert.equal(checkpoint.blockhash,(await rpc.getBlock(checkpoint.slot,{
+        commitment:'finalized',transactionDetails:'none',rewards:false,maxSupportedTransactionVersion:0})).blockhash);
+      assert.deepEqual(await desk.captureRecallCutoff(),{captured:0});
       await recallPage.reload();
-      await recallPage.getByText(/Recall requested. The loan continues/).waitFor();
+      await recallPage.getByText('Recall requested. Checking wage payments through finalized Solana slot '+checkpoint.slot+'. The loan continues.').waitFor();
       assert.equal(desk.get(agreement.terms.id).status,'active');
       assert.equal(desk.buyers.list()[0].report.loans[0].recallPending,true);
     } finally {await recallPage.close();db.close();}

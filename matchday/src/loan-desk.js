@@ -24,8 +24,9 @@ export function openLoanDesk(file, expectedDb) {
   const db = new DatabaseSync(filename);
   try {
     const rpc=new Connection(endpoint,'finalized');
-    return {...loanAgreements(db,rpc,config),inbox:loanInbox(db,Date.now,config),training:loanTraining(db,config),
-      statements:clubLoanWages(db,config,Date.now,rpc),close:()=>db.close()};
+    const agreements=loanAgreements(db,rpc,config),statements=clubLoanWages(db,config,Date.now,rpc);
+    return {...agreements,inbox:loanInbox(db,Date.now,config),training:loanTraining(db,config),
+      statements,settleRecall:id=>agreements.settleRecall(id,statements.settlement),close:()=>db.close()};
   } catch (error) { db.close(); throw error; }
 }
 

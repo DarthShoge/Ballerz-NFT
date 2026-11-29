@@ -39,7 +39,11 @@ function render() {
   if (recall) {
     el('recall-state').textContent=recall.status==='waiting for minimum term'
       ? 'Earliest request · '+new Date(recall.earliest).toLocaleString()
+      : recall.status==='pending settlement' && recall.checkpoint
+        ? 'Recall requested. Checking wage payments through finalized Solana slot '+recall.checkpoint.slot+'. The loan continues.'
       : recall.status==='pending settlement' ? 'Recall requested. The loan continues while wage payments are reconciled.'
+      : recall.status==='recall confirmed' ? 'Recall confirmed on '+new Date(recall.decidedAt).toLocaleString()+'. The parent now pays the full wage.'
+      : recall.status==='cancelled after repayment' ? 'Recall cancelled. The borrower settled its wages by the cutoff and the loan continues.'
       : recall.status==='request available' ? 'The current parent can request a recall if the borrower owes wages.' : recall.status;
     el('request-recall').hidden=recall.status!=='request available' || address!==recall.parent?.wallet;
     el('request-recall').disabled=busy;

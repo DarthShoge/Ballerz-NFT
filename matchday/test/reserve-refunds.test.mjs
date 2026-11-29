@@ -25,7 +25,7 @@ test('returns follow signed sources, protect earned wages and reconcile later tr
   db.exec(`CREATE TABLE sporting_players(player,mint,genesis,bb,sponsor);
     CREATE TABLE sporting_sales(player,reference,terms,buyer,status,effectiveAt,slot,position);
     CREATE TABLE wage_collections(sale,amount);
-    CREATE TABLE wage_refunds(sale,kind,pocket,amount);
+    CREATE TABLE wage_refunds(sale,kind,pocket,amount,slot INTEGER DEFAULT 1);
     CREATE TABLE player_wage_rates(mint,year,annualBB,startAt);
     CREATE TABLE loan_agreements(mint,startAt,endAt,confirmedAt,terms);
     INSERT INTO sporting_players VALUES('winger','W','test','BB','custody');`);
@@ -54,12 +54,12 @@ test('returns follow signed sources, protect earned wages and reconcile later tr
   assert.deepEqual([claim().amount,claim().recipient],['36','restricted']);
   db.exec("INSERT INTO wage_collections VALUES('purchase','50')");
   assert.equal(claim('treasury').amount,'30');
-  db.exec("INSERT INTO wage_refunds VALUES('purchase','bursary','treasury','30')");
+  db.exec("INSERT INTO wage_refunds(sale,kind,pocket,amount) VALUES('purchase','bursary','treasury','30')");
   assert.equal(claim('treasury'),null);
   assert.deepEqual([claim().amount,claim().offset],['6','30']);
-  db.exec("INSERT INTO wage_refunds VALUES('purchase','bursary','escrow','6')");
+  db.exec("INSERT INTO wage_refunds(sale,kind,pocket,amount) VALUES('purchase','bursary','escrow','6')");
   assert.deepEqual([claim().amount,claim().recipient],['24','original']);
-  db.exec("INSERT INTO wage_refunds VALUES('purchase','club','escrow','24')");
+  db.exec("INSERT INTO wage_refunds(sale,kind,pocket,amount) VALUES('purchase','club','escrow','24')");
   assert.equal(claim(),null);
   closing.asOf=GAME_YEAR_MS;closing.years=[{year:1,arrears:'0'}];
   assert.equal(claim(),null);

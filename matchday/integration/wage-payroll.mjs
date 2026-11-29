@@ -12,6 +12,7 @@ import { loanAgreements } from '../src/loan-agreements.js';
 import { GAME_YEAR_MS } from '../src/world-clock.js';
 import { ed25519 } from '@noble/curves/ed25519';
 import { wageStatementMessage } from '../public/wage-statement-message.js';
+import { recallSettlement } from './recall-settlement.mjs';
 
 export async function wagePayrollJourney(rpc,payer,world) {
   const source = Keypair.generate(), treasury = Keypair.generate().publicKey;
@@ -35,6 +36,7 @@ export async function wagePayrollJourney(rpc,payer,world) {
   const listing={bbMint:mint,playerMint:title,sponsor:payer.publicKey,seller:seller.publicKey,price:1,wages:0};
   const quote=(buyer=manager)=>grants.quote(listing,buyer.publicKey);
   const buy=reviewedTerms=>signTrial(rpc,payer,seller,manager,{bbMint:mint,playerMint:title},{ledger:grants,reviewedTerms});
+  let recalls;
   try {
     store.worldStart(epoch);
     store.registration.observe({mint:'winger',player:'northbank-7',genesis:config.genesis,bb:String(mint),
@@ -84,7 +86,9 @@ export async function wagePayrollJourney(rpc,payer,world) {
     grants.checkBuyer(listing,seller.publicKey);
     assert.throws(()=>quote(Keypair.generate()),/Bind the buyer wallet/);
     await assert.rejects(settleTrial(privateRpc,approved,grants),/overdue wages/);
+    recalls=await recallSettlement(rpc,world,config,epoch,title,seller,manager);
     const first = await pay(40);
+    await recalls.partialCutoff();
     await assert.rejects(payroll.reconcile('northbank',first),/authority/);
     assert.equal((await payroll.reconcile('eastport',first)).years[0].arrears,'60');
     assert.deepEqual(statement().incomingTransfers,{status:'banned',overdueBB:'60'});
@@ -94,6 +98,7 @@ export async function wagePayrollJourney(rpc,payer,world) {
     db.close(); db = new DatabaseSync(file); payroll = open();
     assert.equal((await payroll.reconcile('eastport',first)).years[0].paid,'40');
     const second = await pay(65);
+    await recalls.settle(second);
     const results = await Promise.all([payroll.reconcile('eastport',second),payroll.reconcile('eastport',second)]);
     for (const row of results) {
       assert.deepEqual(row.years,[{year:1,due:'100',paid:'100',arrears:'0'}]);
@@ -118,5 +123,5 @@ export async function wagePayrollJourney(rpc,payer,world) {
     assert.equal(receipt.buyerBB.after,'1');
     await indexTransfers(rpc,store.registration,config,[completed]);
     assert.equal(store.registration.status().find(row=>row.reference===receipt.signature)?.buyer,'eastport');
-  } finally {grants.close();db.close();store.close();}
+  } finally {recalls?.close();grants.close();db.close();store.close();}
 }
