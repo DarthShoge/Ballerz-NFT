@@ -14,6 +14,10 @@ import { approveFixture } from '../src/fixture-appearance.js';
 import { treasuryAddresses } from '../src/devnet-settlement.js';
 import { buyerMessage } from '../public/buyer-message.js';
 import { ed25519 } from '@noble/curves/ed25519';
+import { DatabaseSync } from 'node:sqlite';
+import { loanAgreements } from '../src/loan-agreements.js';
+import { loanApi } from '../src/loan-desk.js';
+import { recallMessage } from '../public/loan-message.js';
 
 export async function registrationJourney(rpc,world,trial,journal,settle,managers) {
   const fixtureDb=join(world,'sporting.sqlite'), configFile=join(world,'sporting.json');
@@ -23,7 +27,7 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
   const write=()=>writeFileSync(configFile,JSON.stringify(config));
   write();
   const env={...process.env,BALLERZ_DEVNET_RPC:rpc.rpcEndpoint,FIXTURE_DB:fixtureDb,
-    BALLERZ_LOAN_OPERATOR:configFile,PORT:'0',HOST:'127.0.0.1',WORLD_START_UTC:new Date(Date.now()-86400000).toISOString()};
+    BALLERZ_LOAN_OPERATOR:configFile,PORT:'0',HOST:'127.0.0.1',WORLD_START_UTC:new Date(Date.now()-50*GAME_WEEK_MS).toISOString()};
   const index=async()=>JSON.parse((await promisify(execFile)(process.execPath,
     [fileURLToPath(new URL('../scripts/register-transfers.mjs',import.meta.url)),configFile],{env})).stdout);
   const server=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{env,stdio:['ignore','pipe','pipe']});
@@ -76,7 +80,7 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     const proposalFile=join(world,'proposed-loan.json');
     const startAt=Date.now()+3600000;
     writeFileSync(proposalFile,JSON.stringify({player:'northbank-7',borrower:'northbank',
-      startAt,endAt:startAt+4*GAME_WEEK_MS}));
+      startAt,endAt:startAt+6*GAME_WEEK_MS,arrearsRecall:true}));
     const {stdout}=await promisify(execFile)(process.execPath,
       [fileURLToPath(new URL('../scripts/review-loan.mjs',import.meta.url)),configFile,proposalFile],{env});
     const proposal=JSON.parse(stdout);
@@ -146,13 +150,14 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     await buyerPage.getByRole('link',{name:'Transfer listings'}).click();
     await buyerPage.getByRole('link',{name:'Review loan and suspension terms'}).click();
     await buyerPage.getByText(/Inherited parent wage share 0%/).waitFor();
+    await buyerPage.getByText(/Arrears recall clause/).waitFor();
     const acknowledge=buyerPage.getByRole('button',{name:'Acknowledge terms with Solflare'});
     assert.equal(await acknowledge.isDisabled(),true);
     await promisify(execFile)(process.execPath,[fileURLToPath(new URL('../scripts/record-suspension.mjs',import.meta.url)),
       configFile,String(trial.listing.playerMint),'0'],{env});
     await buyerPage.getByRole('button',{name:'Refresh review'}).click();
     await buyerPage.getByText(/0 matches · Verified/).waitFor();
-    const [{report}]=await (await fetch(origin+'/api/buyer-reviews')).json();
+    let [{report}]=await (await fetch(origin+'/api/buyer-reviews')).json();
     const wallet=String(managers.borrower.publicKey);
     await buyerPage.exposeFunction('reviewSignature',bytes=>{
       assert.equal(Buffer.from(bytes).toString(),buyerMessage(report,wallet));
@@ -165,6 +170,50 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     await acknowledge.click();
     await buyerPage.getByText('Sporting terms acknowledged for '+wallet+'.').waitFor();
     assert.ok(!JSON.stringify(report).includes(agreement.terms.id));
+    // Run the real API and validator with a game clock at the four-week boundary.
+    // Seed a closed wage balance in this disposable fixture, as payroll settlement
+    // and partial/full repayment are exercised separately in wage-payroll.mjs.
+    const db=new DatabaseSync(fixtureDb), recallPage=await browser.newPage();
+    try {
+      const now=startAt+4*GAME_WEEK_MS;
+      const settings={...JSON.parse(JSON.stringify(config)),genesis:await rpc.getGenesisHash()};
+      const desk=loanAgreements(db,rpc,()=>settings,()=>now);
+      db.prepare('INSERT INTO wage_closings VALUES(?,?,?,?,?,?,?,?)').run('northbank',1,'100','40','60','0',receipt.slot,now);
+      const endpoint='/api/loans/'+agreement.terms.id;
+      await recallPage.route('**'+endpoint+'**',async route=>{
+        const input=route.request();
+        const response=await loanApi(new Request(input.url(),{method:input.method(),headers:input.headers(),
+          body:input.postData()??undefined}),desk);
+        await route.fulfill({status:response.status,contentType:'application/json',body:await response.text()});
+      });
+      const parentKey=String(managers.parent.publicKey);
+      const offer=desk.get(agreement.terms.id).recall;
+      await recallPage.exposeFunction('signRecall',bytes=>{
+        assert.equal(Buffer.from(bytes).toString(),recallMessage(agreement.terms,offer.parent,offer.expiresAt));
+        return [...ed25519.sign(Uint8Array.from(bytes),managers.parent.secretKey.slice(0,32))];
+      });
+      await recallPage.addInitScript(address=>{
+        window.solflare={publicKey:address,connect:async()=>({publicKey:address}),
+          signMessage:async bytes=>Uint8Array.from(await window.signRecall([...bytes]))};
+      },parentKey);
+      await recallPage.goto(origin+agreement.reviewPath);
+      await recallPage.getByRole('button',{name:'Connect Solflare'}).click();
+      await recallPage.getByRole('button',{name:'Request recall'}).click();
+      await recallPage.getByText(/Recall requested. The loan continues/).waitFor();
+      await recallPage.reload();
+      await recallPage.getByText(/Recall requested. The loan continues/).waitFor();
+      assert.equal(desk.get(agreement.terms.id).status,'active');
+      assert.equal(desk.buyers.list()[0].report.loans[0].recallPending,true);
+    } finally {await recallPage.close();db.close();}
+    // The pending request changes the inherited terms and requires a fresh acknowledgement.
+    const beforeRecall=buyerMessage(report,wallet);
+    [{report}]=await (await fetch(origin+'/api/buyer-reviews')).json();
+    assert.notEqual(buyerMessage(report,wallet),beforeRecall);
+    await buyerPage.getByRole('button',{name:'Refresh review'}).click();
+    await buyerPage.getByText(/Recall requested/).waitFor();
+    const refreshed=buyerPage.waitForResponse(r=>r.url().endsWith('/acknowledge'));
+    await acknowledge.click();
+    assert.equal((await refreshed).status(),200);
     await buyerPage.close();
     return receipt;
   } finally {

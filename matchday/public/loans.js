@@ -1,5 +1,5 @@
 import { connectLoanWallet } from './loan-wallet.js';
-import { loanMessage } from './loan-message.js';
+import { loanMessage, recallMessage } from './loan-message.js';
 
 const el = id => document.getElementById(id);
 const id = location.hash.slice(1);
@@ -34,6 +34,16 @@ function render() {
   el('accrual').textContent=accrual;
   list('shares',(clubs ?? []).map(row=>row.club+' · '+BigInt(row.wholeBB).toLocaleString()+' test BB'));
   const address=signer?.address;
+  const recall=agreement.recall;
+  el('recall').hidden=!recall;
+  if (recall) {
+    el('recall-state').textContent=recall.status==='waiting for minimum term'
+      ? 'Earliest request · '+new Date(recall.earliest).toLocaleString()
+      : recall.status==='pending settlement' ? 'Recall requested. The loan continues while wage payments are reconciled.'
+      : recall.status==='request available' ? 'The current parent can request a recall if the borrower owes wages.' : recall.status;
+    el('request-recall').hidden=recall.status!=='request available' || address!==recall.parent?.wallet;
+    el('request-recall').disabled=busy;
+  }
   el('account').textContent=address?'Connected wallet · '+address:'';
   const canApprove=(address===terms.ownerWallet && !parentApproved) || (address===terms.borrowerWallet && !borrowerApproved);
   el('sign').disabled=busy || status!=='awaiting approvals' || !canApprove;
@@ -67,6 +77,17 @@ el('sign').onclick=()=>run(async()=>{
     body:JSON.stringify({wallet:signer.address,signature:btoa(String.fromCharCode(...signature))})});
 });
 el('refresh').onclick=()=>run(refresh);
+el('request-recall').onclick=()=>run(async()=>{
+  const reviewed=agreement.recall?.parent;
+  await refresh();
+  const {terms,recall}=agreement;
+  if (!reviewed || recall?.status!=='request available' || signer?.address!==recall.parent.wallet ||
+      reviewed.reference!==recall.parent.reference) throw Error('Review the current parent and agreement before signing.');
+  const {expiresAt,parent}=recall;
+  const signature=await signer.sign(new TextEncoder().encode(recallMessage(terms,parent,expiresAt)));
+  agreement=await api('/recall',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({wallet:signer.address,expiresAt,signature:btoa(String.fromCharCode(...signature))})});
+});
 window.addEventListener('hashchange',()=>location.reload());
 if (id) run(refresh);
 else location.replace('/my-loans.html');

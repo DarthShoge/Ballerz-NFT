@@ -16,6 +16,15 @@ export function loanMessage(terms) {
     'Parent wage share: ' + (terms.parentWageBps / 100).toFixed(2) + '%',
     'Borrower wage share: ' + (terms.borrowerWageBps / 100).toFixed(2) + '%',
     'Training club during the loan: ' + terms.trainingClubDuringLoan,
+    ...(terms.arrearsRecall===true ? ['Arrears recall clause: after four in-game weeks the current parent may request a recall for overdue borrower wages. Full repayment by the settlement cutoff cancels the request.'] : []),
     'Both managers must approve before the start. The parent retains the player title.'
   ].join('\n');
+}
+
+export function recallMessage(terms,parent,expiresAt) {
+  return ['Ballerz loan recall request v1', 'Request an early return at a reconciled settlement cutoff.',
+    'Agreement: '+terms.id, 'Solana genesis: '+terms.genesis, 'Pilot operator: '+terms.sponsor,
+    'BB mint: '+terms.bbMint, 'Player mint: '+terms.mint, 'Borrowing club: '+terms.borrower,
+    'Current parent: '+parent.club+' / '+parent.wallet, 'Finalized purchase: '+parent.reference,
+    'Request expires (UTC): '+new Date(expiresAt).toISOString()].join('\n');
 }

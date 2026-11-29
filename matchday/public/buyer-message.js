@@ -2,6 +2,7 @@ export function buyerMessage(report,wallet) {
   const loans=report.loans.map(loan=>
     loan.borrower+' | '+new Date(loan.startAt).toISOString()+' to '+new Date(loan.endAt).toISOString()+
     ' | borrower '+(loan.borrowerWageBps/100).toFixed(2)+'% | parent '+(loan.parentWageBps/100).toFixed(2)+'%'+
+    (loan.arrearsRecall?' | arrears recall clause':'')+(loan.recallPending?' | recall requested':'')+
     (loan.returnPending?' | return pending':''));
   return ['Ballerz buyer sporting review v1','Review only. No purchase, payment or title transfer.',
     'Reviewing wallet: '+wallet,'Network: '+report.genesis,'Player: '+report.player+' / '+report.mint,

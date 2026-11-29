@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ed25519 } from '@noble/curves/ed25519';
-import { loanMessage } from '../public/loan-message.js';
+import { loanMessage,recallMessage } from '../public/loan-message.js';
 import { loanAgreements } from '../src/loan-agreements.js';
 import { Keypair, PublicKey } from '@solana/web3.js';
 import { AccountLayout, MintLayout, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from '@solana/spl-token';
@@ -92,6 +92,61 @@ test('a free incoming loan waits for full repayment and rechecks the borrower at
   assert.equal((await approve(borrower)).confirmedAt,now);
   balance.run('25');
   assert.equal((await approve(borrower)).confirmedAt,now);
+});
+
+test('only the current parent can request the signed arrears clause after four weeks',async t=>{
+  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+  const {rpc,register,sale,pilot,parent,borrower,holding}=pilotTitle(db);
+  let now=startAt-1;
+  register.finalize(sale.reference,{slot:25,position:0,effectiveAt:now},()=>now);
+  db.exec('CREATE TABLE wage_closings(club,year,arrears); CREATE TABLE world_clock(id,start_at)');
+  db.prepare('INSERT INTO world_clock VALUES(1,?)').run(now);
+  const desk=loanAgreements(db,rpc,()=>pilot,()=>now);
+  const offer={...request,endAt:startAt+6*GAME_WEEK_MS};
+  await assert.rejects(desk.propose({...offer,arrearsRecall:'true'}),/true or false/);
+  const ordinary=(await desk.propose(offer)).terms;
+  assert.equal(desk.get(ordinary.id).recall,undefined);
+  const sign=(key,text)=>Buffer.from(ed25519.sign(Buffer.from(text),key.secretKey.slice(0,32))).toString('base64');
+  const terms=(await desk.propose({...offer,arrearsRecall:true})).terms;
+  await assert.rejects(desk.approve(terms.id,String(borrower.publicKey),sign(borrower,loanMessage({...terms,arrearsRecall:false}))),/signature/);
+  for (const key of [parent,borrower]) await desk.approve(terms.id,String(key.publicKey),sign(key,loanMessage(terms)));
+  const wallet=String(parent.publicKey);
+  const authority={club:'eastport',wallet,reference:sale.reference};
+  const submit=(key=parent,expiresAt=now+120000,message=recallMessage(terms,authority,expiresAt))=>
+    desk.requestRecall(terms.id,{wallet:String(key.publicKey),expiresAt,signature:sign(key,message)});
+  now=startAt+4*GAME_WEEK_MS-1;
+  await assert.rejects(submit(),/window/);
+  now++;
+  await assert.rejects(submit(borrower),/current parent/);
+  await assert.rejects(submit(parent,now),/Refresh/);
+  await assert.rejects(submit(parent,now+120000,loanMessage(terms)),/Sign the current recall/);
+  await assert.rejects(submit(),/requires recorded overdue/);
+  const stale=recallMessage(terms,authority,now+120000);
+  register.observe({...sale,reference:'replacement-title'});
+  register.finalize('replacement-title',{slot:27,position:0,effectiveAt:now},()=>now);
+  await assert.rejects(submit(parent,now+120000,stale),/Sign the current recall/);
+  authority.reference='replacement-title';
+  db.prepare('INSERT INTO wage_closings VALUES(?,?,?)').run('northbank',1,'1');
+  holding.balance=0n;
+  await assert.rejects(submit(),/registered owner/);
+  holding.balance=1n;
+  const prior=rpc.getMultipleAccountsInfoAndContext;
+  rpc.getMultipleAccountsInfoAndContext=async(...args)=>{
+    const result=await prior(...args);
+    db.exec("UPDATE wage_closings SET arrears='0'");
+    return result;
+  };
+  await assert.rejects(submit(),/requires recorded overdue/);
+  rpc.getMultipleAccountsInfoAndContext=prior;
+  db.exec("UPDATE wage_closings SET arrears='1'");
+  const [one,two]=await Promise.all([submit(),submit()]);
+  assert.deepEqual(one,two);
+  assert.equal(one.recall.status,'pending settlement');
+  assert.equal(one.status,'active');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM loan_recall_requests').get().n,1);
+  now=terms.endAt;
+  assert.equal(desk.get(terms.id).recall.status,'closed at loan end');
+  await assert.rejects(submit(),/window/);
 });
 
 test('a loan quote requires matching finalized title and cannot change sporting rights',async t=>{
