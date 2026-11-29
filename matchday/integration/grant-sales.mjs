@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -53,6 +54,17 @@ export async function grantSaleJourney(rpc,payer,world,subtest) {
     const reviewedTerms=JSON.parse((await command('review',termsFile)).stdout);
     await assert.rejects(signTrial(rpc,payer,home,affiliate,first,{ledger,reviewedTerms:{...reviewedTerms,carried:0}}),/Review/);
     const sale=await sign(home,affiliate,first,150000);
+    const funding=()=>{
+      const book=new DatabaseSync(process.env.BALLERZ_LISTING_DB,{readOnly:true});
+      try {
+        return book.prepare(`SELECT p.pending, pub.lamports AS publishCost, buy.lamports AS buyCost FROM purchase_sponsorship p
+          JOIN listing_sponsor_charges pub ON pub.sig=p.publication JOIN listing_sponsor_charges buy ON buy.sig=p.purchase
+          WHERE mint=?`).all(String(first.playerMint));
+      } finally {book.close();}
+    };
+    const [held]=funding();
+    assert.equal(held.pending,1);
+    const beforePurchase=await rpc.getBalance(payer.publicKey,'finalized');
     await assert.rejects(sign(home,away,first,150000),/pending/);
     await assert.rejects(settleTrial(rpc,sale),/ledger/);
     // Simulate a crash between finality and the database commit. Only the
@@ -71,6 +83,9 @@ export async function grantSaleJourney(rpc,payer,world,subtest) {
     assert.equal(receipt.buyerTitle.after,'1');
     assert.equal(ledger.pending(first.playerMint),undefined);
     assert.deepEqual(await settleTrial(rpc,sale,ledger),receipt);
+    const afterPurchase=await rpc.getBalance(payer.publicKey,'finalized');
+    assert.ok(beforePurchase-afterPurchase>0 && beforePurchase-afterPurchase<=held.publishCost+held.buyCost);
+    assert.deepEqual(funding().map(row=>({...row})),[{...held,pending:0}]);
 
     const {resale,second}=await verifyLoanResale(rpc,world,sale,receipt,affiliate,home,away,async()=>{
       const resale=await sign(affiliate,away,first,75000);

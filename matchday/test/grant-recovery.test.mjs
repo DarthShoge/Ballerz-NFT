@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync,rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Keypair, PublicKey } from '@solana/web3.js';
 import { AccountLayout, TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import { settleTrial, signTrial } from '../scripts/transfer-trial.mjs';
@@ -21,6 +24,13 @@ test('purchase grant splits conserve both the price and the original claim in wh
 });
 
 test('an uncertain purchase keeps its reservation until finalized expiry and seller title agree',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'grant-expiry-'));
+  const previous=process.env.BALLERZ_LISTING_DB;
+  process.env.BALLERZ_LISTING_DB=join(dir,'budget.sqlite');
+  t.after(()=>{
+    if (previous===undefined) delete process.env.BALLERZ_LISTING_DB;else process.env.BALLERZ_LISTING_DB=previous;
+    rmSync(dir,{recursive:true,force:true});
+  });
   const [payer,home,away]=Array.from({length:3},()=>Keypair.generate());
   const [bbMint,playerMint,treasury,block]=Array.from({length:4},()=>Keypair.generate().publicKey);
   const ledger=openGrantLedger(':memory:',{genesis:'local',treasury,controlGroups:new Map(
@@ -31,6 +41,8 @@ test('an uncertain purchase keeps its reservation until finalized expiry and sel
   let height=20, amount=1n;
   const rpc={
     getGenesisHash:async()=>'local',
+    getBalance:async()=>100000000,
+    getFeeForMessage:async message=>({value:message.header.numRequiredSignatures*5000}),
     getMinimumBalanceForRentExemption:async()=>2500000,
     getLatestBlockhash:async()=>({blockhash:block.toBase58(),lastValidBlockHeight:20}),
     getTransaction:async()=>null,

@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { existsSync, realpathSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { reviewedSportingTerms } from './buyer-review.js';
 import { PublicKey,Transaction } from '@solana/web3.js';
@@ -108,10 +109,14 @@ export function openGrantLedger(filename, {genesis, treasury, controlGroups, rev
     requiresPayroll:listing=>Boolean(purchasePayroll(db,listing)),
     reservedPurchase:trial=>reservedPurchase(db,trial),
     checkBuyer:(listing,buyer)=>checkPurchasePayroll(db,listing,buyer),
+    sponsorConnection(file) {
+      return filename!==':memory:' && existsSync(file) && realpathSync(filename)===realpathSync(file) ? db : null;
+    },
+    reserved:signature=>!!db.prepare('SELECT 1 FROM grant_sales WHERE signature=?').get(signature),
     pending(mint) {
       return db.prepare('SELECT signature,journal FROM grant_sales WHERE mint=? AND receipt IS NULL').get(address(mint));
     },
-    reserve(trial,signature) {
+    reserve(trial,signature,authorize) {
       return atomic(()=>{
         const existing = db.prepare('SELECT journal,receipt FROM grant_sales WHERE signature=?').get(signature);
         const journal = JSON.stringify(trial);
@@ -129,6 +134,8 @@ export function openGrantLedger(filename, {genesis, treasury, controlGroups, rev
         if (this.pending(trial.listing.playerMint)) throw new Error('Reconcile the pending grant sale first.');
         db.prepare('INSERT INTO grant_sales(signature,mint,revision,journal) VALUES(?,?,?,?)')
           .run(signature,address(trial.listing.playerMint),grant.revision,journal);
+        if (!authorize) throw Error('A new sale requires its sponsor allowance.');
+        authorize();
         return null;
       });
     },

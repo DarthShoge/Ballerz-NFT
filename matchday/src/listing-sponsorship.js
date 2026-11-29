@@ -7,12 +7,19 @@ function lamports(value) {
   return value;
 }
 
-export async function listingSponsorship(db,rpc,market,configuredCap) {
+export async function listingSponsorship(db,rpc,market,configuredCap,{configure=true}={}) {
   const payer=market.sponsor.toBase58();
   db.exec(`CREATE TABLE IF NOT EXISTS listing_budgets(
     sponsor TEXT PRIMARY KEY, genesis TEXT NOT NULL, cap INTEGER NOT NULL CHECK(cap>=0)) STRICT;
     CREATE TABLE IF NOT EXISTS listing_sponsor_charges(
-    sig TEXT PRIMARY KEY, sponsor TEXT NOT NULL, lamports INTEGER NOT NULL CHECK(lamports>=0)) STRICT;`);
+    sig TEXT PRIMARY KEY, sponsor TEXT NOT NULL, lamports INTEGER NOT NULL CHECK(lamports>=0)) STRICT;
+    CREATE TABLE IF NOT EXISTS purchase_sponsorship(
+      purchase TEXT PRIMARY KEY, publication TEXT NOT NULL, sponsor TEXT NOT NULL, mint TEXT NOT NULL,
+      operation TEXT, journal TEXT NOT NULL, pending INTEGER NOT NULL CHECK(pending IN (0,1))) STRICT;
+    CREATE UNIQUE INDEX IF NOT EXISTS active_purchase_operation ON purchase_sponsorship(sponsor,mint,operation)
+      WHERE pending=1 AND operation IS NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS first_purchase_operation ON purchase_sponsorship(sponsor,mint,operation)
+      WHERE operation='first-transfer-v1';`);
   const previous=db.prepare('SELECT * FROM listing_budgets WHERE sponsor=?').get(payer);
   if (previous && previous.genesis!==market.genesis) throw Error('Listing budget belongs to another network.');
   // An existing isolated pilot fee account starts with its funded balance. A
@@ -21,7 +28,7 @@ export async function listingSponsorship(db,rpc,market,configuredCap) {
   db.prepare(`INSERT INTO listing_budgets VALUES(?,?,?) ON CONFLICT(sponsor) DO NOTHING`).run(payer,market.genesis,cap);
   if (!db.prepare('SELECT 1 FROM listing_budgets WHERE sponsor=? AND genesis=?').get(payer,market.genesis))
     throw Error('Listing budget belongs to another network.');
-  if (configuredCap!==undefined) db.prepare('UPDATE listing_budgets SET cap=? WHERE sponsor=?').run(cap,payer);
+  if (configure && configuredCap!==undefined) db.prepare('UPDATE listing_budgets SET cap=? WHERE sponsor=?').run(cap,payer);
   const ledger=db.prepare(`SELECT cap,COALESCE((SELECT SUM(lamports) FROM listing_sponsor_charges WHERE sponsor=b.sponsor),0) AS committed
     FROM listing_budgets b WHERE sponsor=?`);
   const seller=Keypair.generate().publicKey,version=Keypair.generate().publicKey;
@@ -41,10 +48,18 @@ export async function listingSponsorship(db,rpc,market,configuredCap) {
     return {list:lamports(listingFee+publishRent),cancel:lamports(cancelFee+lamports(cancelRent)),
       cancelRent,publishRent,spendable:Math.max(0,lamports(balance)-lamports(payerFloor))};
   }
-  function available(costs,requests) {
-    const {cap,committed}=ledger.get(payer);
+  function capacity(costs) {
+    const entry=ledger.get(payer);
+    const cap=configure ? entry.cap : Math.min(entry.cap,configuredCap ?? entry.cap);
+    const {committed}=entry;
     const remaining=Math.max(0,cap-committed);
-    const funds=Math.min(remaining,costs.spendable);
+    const outstanding=db.prepare(`SELECT COALESCE(SUM(lamports),0) AS n FROM listing_sponsor_charges WHERE sponsor=?
+      AND sig IN (SELECT purchase FROM purchase_sponsorship WHERE pending=1
+        UNION SELECT publication FROM purchase_sponsorship WHERE pending=1)`).get(payer).n;
+    return {cap,committed,remaining,funds:Math.min(remaining,Math.max(0,costs.spendable-outstanding))};
+  }
+  function available(costs,requests) {
+    const {cap,committed,remaining,funds}=capacity(costs);
     return {cap,committed,remaining,list:requests>=2 && funds>=lamports(costs.list+costs.cancel),
       cancel:requests>=1 && funds>=costs.cancel};
   }
@@ -56,5 +71,5 @@ export async function listingSponsorship(db,rpc,market,configuredCap) {
   function charge(sig,amount) {
     db.prepare('INSERT INTO listing_sponsor_charges VALUES(?,?,?)').run(sig,payer,amount);
   }
-  return {rates,available,price,charge};
+  return {rates,available,capacity,fee,price,charge};
 }

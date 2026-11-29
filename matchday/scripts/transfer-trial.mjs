@@ -11,6 +11,7 @@ import {
 import { publishListing, purchaseListing, verifyTransfer } from '../src/player-transfer.js';
 import { managerPurchase } from '../src/grant-ledger.js';
 import { publishedPurchase,expiredPurchase } from '../src/purchase-history.js';
+import { withPurchaseAllowance, finishPurchaseAllowance } from '../src/purchase-sponsorship.js';
 
 export async function fixedMint(rpc,sponsor,seed,initialHoldings) {
   const owner = sponsor.publicKey;
@@ -63,7 +64,7 @@ async function requireLegacyAssets({sponsor,bbMint,playerMint}) {
     throw new Error('A registered purchase grant ledger is required for this player.');
 }
 
-export async function signTrial(rpc, sponsor, seller, buyer, assets, {ledger,reviewedTerms}={}) {
+export async function signTrial(rpc, sponsor, seller, buyer, assets, {ledger,reviewedTerms,operation=null}={}) {
   const version = Keypair.generate();
   const rent = await rpc.getMinimumBalanceForRentExemption(MULTISIG_SIZE);
   const block = await rpc.getLatestBlockhash('confirmed');
@@ -88,11 +89,10 @@ export async function signTrial(rpc, sponsor, seller, buyer, assets, {ledger,rev
     sportingReview:reviewedTerms.sportingReview}),publication:publication.serialize().toString('base64'),
     purchase:purchase.serialize().toString('base64')};
   // Commit the sole authorized revision before releasing spendable bytes.
-  if (ledger) {
-    if (ledger.requiresPayroll(listing)) trial.payrollApproval=true;
-    ledger.reserve(trial,bs58.encode(purchase.signature));
-    if (trial.payrollApproval) trial.purchase=managerPurchase(trial.purchase);
-  }
+  if (ledger?.requiresPayroll(listing)) trial.payrollApproval=true;
+  await withPurchaseAllowance(rpc,trial,ledger?'grant':operation,authorize=>
+    ledger ? ledger.reserve(trial,bs58.encode(purchase.signature),authorize) : authorize(),ledger);
+  if (trial.payrollApproval) trial.purchase=managerPurchase(trial.purchase);
   return trial;
 }
 
@@ -146,11 +146,16 @@ export async function settleTrial(rpc,trial,ledger) {
   const reference = bs58.encode(purchase.signature);
   if (ledger) {
     await ledger.assertNetwork(rpc);
-    const receipt = ledger.reserve(trial,reference);
-    if (receipt) return receipt;
+    const receipt = ledger.reserved(reference) ? ledger.reserve(trial,reference) :
+      await withPurchaseAllowance(rpc,trial,'grant',authorize=>ledger.reserve(trial,reference,authorize),ledger);
+    if (receipt) {finishPurchaseAllowance(reference);return receipt;}
   } else {
     if (trial.listing.grant) throw new Error('A grant quote requires its operator ledger.');
     await requireLegacyAssets(trial.listing);
+    // Before budgeting, the standalone pilot also saved fully signed journals.
+    // A finalized purchase can always be verified without a fresh allowance.
+    if (!await rpc.getTransaction(reference,{commitment:'finalized',maxSupportedTransactionVersion:0}))
+      await withPurchaseAllowance(rpc,trial,null,authorize=>authorize());
   }
   try {
     const checkBuyer=ledger && (()=>ledger.checkBuyer(trial.listing,trial.buyer));
@@ -158,21 +163,27 @@ export async function settleTrial(rpc,trial,ledger) {
     const {record,signature,tx} = await submitSigned(rpc,trial.purchase,trial.listing,checkBuyer,trial.payrollApproval);
     const receipt = {signature,playerMint:trial.listing.playerMint.toBase58(),bbMint:trial.listing.bbMint.toBase58(),
       ...verifyTransfer(record,tx,trial.listing,trial.buyer)};
-    return ledger ? ledger.finalize(receipt,trial.buyer) : receipt;
+    const completed=ledger ? ledger.finalize(receipt,trial.buyer) : receipt;
+    finishPurchaseAllowance(reference);
+    return completed;
   } catch (error) {
-    if (ledger) {
-      // A timeout alone cannot release a sale. Check finalized height first
-      // so an absent history response cannot race the last valid block.
-      const height = await rpc.getBlockHeight('finalized');
-      const expired=await expiredPurchase(rpc,trial.listing,height);
-      const visible=!trial.payrollApproval || expired || await publishedPurchase(rpc,trial.listing,reference);
-      const status = visible && (await rpc.getSignatureStatuses([reference],{searchTransactionHistory:true})).value[0];
-      if (status?.confirmationStatus==='finalized' && status.err) ledger.release(reference);
-      else if (!status && expired &&
-          !await rpc.getTransaction(reference,{commitment:'finalized',maxSupportedTransactionVersion:0})) {
-        const {playerMint,seller} = trial.listing;
-        const title = await getAccount(rpc,getAssociatedTokenAddressSync(playerMint,seller),'finalized');
-        if (title.amount===1n && title.owner.equals(seller) && title.mint.equals(playerMint)) ledger.release(reference);
+    // A timeout alone cannot release a sale. Check finalized height first
+    // so an absent history response cannot race the last valid block.
+    const height = await rpc.getBlockHeight('finalized');
+    const expired=await expiredPurchase(rpc,trial.listing,height);
+    const visible=!trial.payrollApproval || expired || await publishedPurchase(rpc,trial.listing,reference);
+    const status = visible && (await rpc.getSignatureStatuses([reference],{searchTransactionHistory:true})).value[0];
+    if (status?.confirmationStatus==='finalized' && status.err) {
+      ledger?.release(reference);
+      if (expired || await rpc.getTransaction(bs58.encode(published.signature),{commitment:'finalized',maxSupportedTransactionVersion:0}))
+        finishPurchaseAllowance(reference);
+    }
+    else if (!status && expired &&
+        !await rpc.getTransaction(reference,{commitment:'finalized',maxSupportedTransactionVersion:0})) {
+      const {playerMint,seller} = trial.listing;
+      const title = await getAccount(rpc,getAssociatedTokenAddressSync(playerMint,seller),'finalized');
+      if (title.amount===1n && title.owner.equals(seller) && title.mint.equals(playerMint)) {
+        ledger?.release(reference);finishPurchaseAllowance(reference);
       }
     }
     throw error;

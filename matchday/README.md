@@ -131,6 +131,10 @@ For seller listings and cancellations, set `BALLERZ_LISTING_BUDGET_LAMPORTS` to 
 
 The desk checks the current network fee, account rent and spendable SOL before approval. Each new signed submission reserves its maximum cost in the listing journal before broadcast. A retry uses the same reservation. Failed and expired approvals retain the conservative charge. Publishing or replacing a listing must leave room for a cancellation. The seller sees the fee payer and allowance before signing. A pause leaves ordinary matches available. Buyer purchase settlement has a separate operator flow.
 
+Run the buyer purchase operator and the seller desk with the same private `BALLERZ_LISTING_DB` and dedicated fee payer. Both draw on the same cumulative allowance. The operator reserves the publication fee, listing multisig rent, purchase fee and enough rent to create every distinct token account in the signed purchase, including any grant treasury and wage bursary accounts. Existing accounts can make the actual SOL debit smaller. The clubs pay zero marketplace commission.
+
+Each signed transaction consumes its allowance once. Purchases sharing a signed publication share its charge. The private sponsor journal retains the original signed messages before the operator returns the approval. Restrict the database, sidecar files and backups to the operator. Use the same database on restart. The grant recovery command or the first-transfer play command reuses those messages even if the budget is paused. Finality releases the pending cash hold. The lifetime budget retains the original conservative charge.
+
 ```sh
 node --test
 node scripts/benchmark.mjs 120 20261201

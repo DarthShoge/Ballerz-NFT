@@ -6,6 +6,7 @@ import { Connection, PublicKey } from '@solana/web3.js';
 import { getMint, getAccount, getAssociatedTokenAddressSync } from '@solana/spl-token';
 import { DEVNET_GENESIS } from '../src/devnet-settlement.js';
 import { openGrantLedger } from '../src/grant-ledger.js';
+import { recoverSponsoredPurchase } from '../src/purchase-sponsorship.js';
 import { parseTrial, settleTrial } from './transfer-trial.mjs';
 
 const [action, configPath, input] = process.argv.slice(2);
@@ -43,7 +44,8 @@ try {
       console.log(JSON.stringify(ledger.quote(terms,new PublicKey(terms.buyer)),null,2));
     }
   } else {
-    const journal=action==='recover' ? ledger.pending(new PublicKey(input))?.journal : read(input);
+    const mint=action==='recover' && new PublicKey(input);
+    const journal=mint ? ledger.pending(mint)?.journal ?? recoverSponsoredPurchase(mint,'grant') : read(input);
     if (!journal) throw new Error('No pending grant sale for this player.');
     console.log(JSON.stringify(await settleTrial(rpc,parseTrial(journal),ledger),null,2));
   }
