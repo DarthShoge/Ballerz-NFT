@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { accrueLoanWages, loanWages } from '../src/loan-wages.js';
+import { accrueLoanWages, loanWages,wagePeriods } from '../src/loan-wages.js';
 import { GAME_YEAR_MS as year } from '../src/world-clock.js';
 import { openStore } from '../src/local-store.js';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -42,6 +42,23 @@ test('sales at the start or end and a sale recorded before the loan starts respe
     borrower:BigInt(year)*BigInt(Number.MAX_SAFE_INTEGER)*7500n,
     current:BigInt(year)*BigInt(Number.MAX_SAFE_INTEGER)*2500n
   });
+});
+
+test('the recalled wage switches at confirmation, follows a resale and stops when a replacement loan starts',t=>{
+  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+  db.exec('CREATE TABLE loan_agreements(id,mint,startAt,endAt,confirmedAt,terms)');
+  const insert=db.prepare('INSERT INTO loan_agreements VALUES(?,?,?,?,?,?)');
+  const recalledAt=epoch+year/4,reloan=epoch+3*year/4;
+  insert.run('first',terms.mint,epoch,recalledAt,epoch-1,JSON.stringify(terms));
+  insert.run('unsigned',terms.mint,recalledAt,terms.endAt,null,JSON.stringify(terms));
+  const end=()=>db.prepare(`SELECT wageEnd FROM (${wagePeriods}) WHERE id='first'`).get().wageEnd;
+  assert.equal(end(),terms.endAt);
+  const replacementEnd=reloan+year/8;
+  insert.run('next',terms.mint,reloan,replacementEnd,reloan-1,JSON.stringify({...terms,startAt:reloan,endAt:replacementEnd}));
+  assert.equal(end(),reloan);
+  assert.equal(db.prepare(`SELECT wageEnd FROM (${wagePeriods}) WHERE id='next'`).get().wageEnd,terms.endAt);
+  const rows=accrueLoanWages({...terms,recalledAt},end(),rates,[{effectiveAt:epoch+year/2,buyer:'new owner'}]);
+  assert.deepEqual(Object.fromEntries(rows.map(r=>[r.club,r.wholeBB])),{borrower:'9750',parent:'16250','new owner':'13000'});
 });
 
 test('durable published rates and finalized title history reconstruct the same club liability on every read',t=>{

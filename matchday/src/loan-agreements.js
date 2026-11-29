@@ -5,7 +5,7 @@ import { loanMessage } from '../public/loan-message.js';
 import { reviewLoan } from './loan-review.js';
 import { clubWallets } from './club-wallets.js';
 import { sportingRegister } from './sporting-register.js';
-import { loanWages } from './loan-wages.js';
+import { loanWages,wagePeriods } from './loan-wages.js';
 import { buyerReviews,loanSaleBinding } from './buyer-review.js';
 import { incomingStatus,requireIncoming,IncomingTransferError } from './incoming-transfers.js';
 import { loanRecalls } from './loan-recalls.js';
@@ -29,7 +29,7 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
   const wages = loanWages(db);
   const bindSale=loanSaleBinding(db,loadConfig()?.saleLedger);
   const wallets = clubWallets(db);
-  const recalls = loanRecalls(db,rpc,loadConfig,clock,wallets,write,get,bindSale);
+  const recalls = loanRecalls(db,rpc,loadConfig,clock,wallets,write,get,bindSale,registration);
   const overlapping = db.prepare(`SELECT * FROM loan_agreements
     WHERE mint=? AND startAt < ? AND endAt > ? AND superseded=0`);
   const ownership = db.prepare(`SELECT reference FROM sporting_sales
@@ -54,8 +54,10 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
     else if (now >= row.startAt) status = 'expired';
     const {matchMinutes}=db.prepare('SELECT COALESCE(SUM(minutes),0) AS matchMinutes FROM sporting_loan_minutes WHERE agreement=?').get(row.id);
     const terms = JSON.parse(row.terms);
+    const wageEnd=row.confirmedAt===null?terms.endAt:db.prepare(`SELECT wageEnd FROM (${wagePeriods}) WHERE id=?`).get(row.id).wageEnd;
+    const wageTerms={...terms,recalledAt:row.endAt,endAt:wageEnd};
     return {terms, status, matchMinutes, ...(terms.arrearsRecall && {recall:recalls.view(row,terms,now)}),
-      wages:wages.report(terms,row.confirmedAt !== null,now), parentApproved: !!row.parentSignature,
+      wages:wages.report(wageTerms,row.confirmedAt !== null,now), parentApproved: !!row.parentSignature,
       borrowerApproved: !!row.borrowerSignature, confirmedAt: row.confirmedAt, ownershipSlot: row.ownershipSlot};
   }
   function checkAuthority(terms,now) {
@@ -132,6 +134,7 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
     });
   }
   return {propose, approve, requestRecall:async(id,input)=>{await recalls.request(id,input);return view(get(id));},
+    captureRecallCutoff:recalls.captureCutoff,settleRecall:recalls.settle,
     get:id=>view(get(id)), buyers:buyerReviews(db,loadConfig,clock,bindSale),
     publishRate:input=>write(()=>wages.publish(loadConfig(),input))};
 }

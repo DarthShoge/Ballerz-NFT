@@ -53,6 +53,11 @@ test('only the intended manager can acknowledge current, verified resale obligat
   const approval=acknowledge(old);
   assert.deepEqual(acknowledge(old),approval);
   assert.equal(quote().disclosures,approval.digest);
+  db.prepare("UPDATE loan_agreements SET terms=json_set(terms,'$.endAt',?) WHERE id='private-held'").run(now+10000);
+  const held=read().loans.find(l=>l.returnPending);
+  assert.equal(held.parentWageBps,10000);
+  assert.equal(held.borrowerWageBps,0);
+  assert.throws(quote,/acknowledge/);
   db.prepare("DELETE FROM sporting_loan_holds WHERE agreement='private-held'").run();
   assert.throws(quote,/acknowledge/);
   record(1);record(2);

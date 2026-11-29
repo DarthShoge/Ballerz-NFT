@@ -157,6 +157,24 @@ test('a bench-only loan fixture does not delay the return',async t=>{
   assert.ok(!team.bench.some(p=>p.id===sale.player));
 });
 
+test('a confirmed recall preserves the locked borrower XI and updates already-created open fixtures',async t=>{
+  const pilot=persistedLoan(t);pilot.restart(start);
+  const {db,begins}=pilot,returnAt=begins+GAME_WEEK_MS;
+  const locked=await fixture(db,returnAt),open=await fixture(db,returnAt+TEAM_SHEET_LOCK_MS+1);
+  pilot.approve(locked);
+  const plan=(await offerView(db,locked,begins)).defaults[0];
+  assert.ok(plan.xi.includes(sale.player));
+  assert.equal((await call(db,'/'+locked.id+'/ready',begins,locked.home,plan)).status,200);
+  const saved=db.read(locked.id);
+  db.registration.recall('private-review-link',returnAt);
+  assert.deepEqual(db.read(locked.id),saved);
+  const duringHold=await offerView(db,open,returnAt);
+  assert.equal(duringHold.fixtureLoans[0].returnPending,true);
+  assert.ok(!hasPlayer(duringHold,0) && !hasPlayer(duringHold,1));
+  await playDueFixtures(db,returnAt+TEAM_SHEET_LOCK_MS);
+  assert.ok(hasPlayer(await offerView(db,open,returnAt+TEAM_SHEET_LOCK_MS),1));
+});
+
 test('loan return cancels a queued substitute but protects a substitute who already played',async t=>{
   const pilot=persistedLoan(t);pilot.restart(start);
   const {db,begins,ends}=pilot;

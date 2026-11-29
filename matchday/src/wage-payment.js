@@ -34,16 +34,22 @@ export function wagePaymentInstructions(terms, amount) {
 export async function finalizedWagePayment(rpc, terms, signature) {
   if (!/^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(signature)) throw Error('Invalid wage payment signature.');
   const tx = await rpc.getParsedTransaction(signature,{commitment:'finalized',maxSupportedTransactionVersion:0});
+  return verifyWagePayment(terms,signature,tx);
+}
+
+export function verifyWagePayment(terms,signature,tx,scanning=false) {
   if (!tx?.meta || tx.meta.err !== null || tx.transaction.signatures[0] !== signature)
     throw Error('A successful finalized wage payment is required.');
   const {accountKeys,instructions} = tx.transaction.message;
   const [transfer,memo] = instructions;
   const details = transfer?.parsed?.info, quantity = details?.tokenAmount;
-  if (![2,4].includes(instructions.length) || transfer.parsed?.type !== 'transferChecked' ||
+  if (![2,4].includes(instructions.length) || transfer?.parsed?.type !== 'transferChecked' ||
       !transfer.programId.equals(TOKEN_PROGRAM_ID) || quantity?.decimals !== 0 ||
-      !/^\d+$/.test(quantity.amount) || details.authority !== terms.payroll ||
-      !accountKeys.some(key => key.signer && key.pubkey.toBase58() === terms.payroll))
+      !/^[1-9]\d*$/.test(quantity.amount) || details.authority !== terms.payroll ||
+      !accountKeys.some(key => key.signer && key.pubkey.toBase58() === terms.payroll)) {
+    if (scanning) return null;
     throw Error('Unexpected wage payment instructions or authority.');
+  }
   const amount = BigInt(quantity.amount);
   const [expected,tag] = wagePaymentInstructions(terms,amount);
   const [source,mint,destination] = expected.keys.map(key => key.pubkey.toBase58());
@@ -51,11 +57,16 @@ export async function finalizedWagePayment(rpc, terms, signature) {
     const info=ix.parsed?.info;
     if (!ix.programId.equals(ASSOCIATED_TOKEN_PROGRAM_ID) || ix.parsed?.type!=='createIdempotent' ||
         info.account!==(index===0?destination:source) || info.wallet!==(index===0?terms.treasury:terms.payroll) ||
-        info.mint!==mint || info.source!==terms.payroll) throw Error('Unexpected payroll account ownership instruction.');
+        info.mint!==mint || info.source!==terms.payroll) {
+      if (scanning) return null;
+      throw Error('Unexpected payroll account ownership instruction.');
+    }
   }
   if (details.source !== source || details.mint !== mint || details.destination !== destination ||
-      !memo.programId.equals(memoProgram) || memo.parsed !== tag.data.toString())
+      !memo.programId.equals(memoProgram) || memo.parsed !== tag.data.toString()) {
+    if (scanning) return null;
     throw Error('The payment does not match the club, treasury or wage market.');
+  }
   function balance(entries,address,owner) {
     const index = accountKeys.findIndex(key => key.pubkey.toBase58() === address);
     const entry = entries?.find(row => row.accountIndex === index && row.owner === owner && row.mint === mint &&

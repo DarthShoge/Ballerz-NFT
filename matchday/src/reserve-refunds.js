@@ -1,4 +1,5 @@
 import { GAME_YEAR_MS } from './world-clock.js';
+import { wagePeriods } from './loan-wages.js';
 
 const min=(a,b)=>a<b?a:b;
 const denominator=BigInt(GAME_YEAR_MS)*10000n;
@@ -11,9 +12,9 @@ export function splitReserveRefund(deposit,bursary,unused) {
   return {club,bursary:unused-club};
 }
 
-export function refundTotals(db,sale) {
+export function refundTotals(db,sale,slot=Number.MAX_SAFE_INTEGER) {
   const totals={escrow:0n,treasury:0n,club:0n,bursary:0n};
-  for (const row of db.prepare('SELECT pocket,kind,amount FROM wage_refunds WHERE sale=?').all(sale)) {
+  for (const row of db.prepare('SELECT pocket,kind,amount FROM wage_refunds WHERE sale=? AND slot<=?').all(sale,slot)) {
     totals[row.pocket]+=BigInt(row.amount);
     totals[row.kind]+=BigInt(row.amount);
   }
@@ -28,17 +29,18 @@ function earned(db,terms,row,until,year) {
   const rate=db.prepare('SELECT annualBB,startAt FROM player_wage_rates WHERE mint=? AND year=?').get(row.mint,year);
   if (until===last) return {gross:0n,loan:0n,ordinary:0n};
   if (!rate || rate.startAt!==terms.epoch+(year-1)*GAME_YEAR_MS) return null;
-  const loans=db.prepare(`SELECT startAt,endAt,terms FROM loan_agreements WHERE mint=? AND confirmedAt IS NOT NULL
-    AND endAt>? AND startAt<? ORDER BY startAt`).all(row.mint,last,until);
+  const loans=db.prepare(`SELECT startAt,endAt,wageEnd,terms FROM (${wagePeriods}) WHERE mint=?
+    AND wageEnd>? AND startAt<? ORDER BY startAt`).all(row.mint,last,until);
   for (const agreement of loans) {
-    const from=Math.max(agreement.startAt,row.effectiveAt),end=Math.min(agreement.endAt,until);
+    const from=Math.max(agreement.startAt,row.effectiveAt),end=Math.min(agreement.wageEnd,until);
     if (from<last) throw Error('Reconcile overlapping agreements before releasing reserves.');
     const signed=JSON.parse(agreement.terms);
     const duration=BigInt(end-from);
     elapsed+=duration;
     const bps=signed.borrower===terms.club?10000:signed.parentWageBps;
     if (!Number.isSafeInteger(bps) || bps<0 || bps>10000) throw Error('Invalid signed wage share.');
-    loan+=duration*BigInt(bps);
+    const onLoan=BigInt(Math.max(0,Math.min(end,agreement.endAt)-from));
+    loan+=onLoan*BigInt(bps)+(duration-onLoan)*10000n;
     last=end;
   }
   const annual=BigInt(rate.annualBB), ordinary=(BigInt(until-row.effectiveAt)-elapsed)*10000n*annual;
