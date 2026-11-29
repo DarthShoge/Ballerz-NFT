@@ -1,4 +1,5 @@
 import { GAME_WEEK_MS,GAME_YEAR_MS,worldDate } from './world-clock.js';
+import { developmentAbility } from './development-ability.js';
 
 const rates=[3000,5000,10000,20000,40000];
 const rule='pilot-eight-week-v1';
@@ -22,13 +23,8 @@ export function annualWage(abilities) {
 // Private operator inputs. Weekly observations are keyed by the permanent title,
 // independent of ownership, team selection, temporary condition and loan status.
 export function wageObservations(db,loadConfig,clock=Date.now) {
-  db.exec(`CREATE TABLE IF NOT EXISTS wage_mint_assessments(
-      mint TEXT PRIMARY KEY, ability INTEGER NOT NULL CHECK(ability BETWEEN 0 AND 1000),
-      reference TEXT NOT NULL, recordedAt INTEGER NOT NULL) STRICT;
-    CREATE TABLE IF NOT EXISTS wage_weekly_ability(
-      mint TEXT NOT NULL, week INTEGER NOT NULL, ability INTEGER NOT NULL CHECK(ability BETWEEN 0 AND 1000),
-      recordedAt INTEGER NOT NULL, PRIMARY KEY(mint,week)) STRICT;
-    CREATE TABLE IF NOT EXISTS player_wage_proofs(
+  const development=developmentAbility(db);
+  db.exec(`CREATE TABLE IF NOT EXISTS player_wage_proofs(
       mint TEXT NOT NULL, year INTEGER NOT NULL, evidence TEXT NOT NULL,
       PRIMARY KEY(mint,year), FOREIGN KEY(mint,year) REFERENCES player_wage_rates(mint,year)) STRICT;`);
   function calendar(now=clock()) {
@@ -37,13 +33,18 @@ export function wageObservations(db,loadConfig,clock=Date.now) {
       throw Error('A started shared world clock is required.');
     return {start,now,week:1+Math.floor((now-start)/GAME_WEEK_MS),year:worldDate(start,now).year};
   }
-  function roster() {
+  function registered() {
     const config=loadConfig();
-    const rows=db.prepare(`SELECT mint,player,genesis,bb,sponsor FROM sporting_players p WHERE EXISTS
-      (SELECT 1 FROM sporting_sales s WHERE s.player=p.player AND s.status='finalized') ORDER BY mint`).all();
-    if (!rows.length || rows.some(p=>config.players?.[p.mint]!==p.player || p.genesis!==config.genesis ||
+    const rows=db.prepare(`SELECT p.*,min(max(s.effectiveAt,s.observedAt)) AS registeredAt
+      FROM sporting_players p JOIN sporting_sales s USING(player) WHERE s.status='finalized' GROUP BY p.mint ORDER BY p.mint`).all();
+    if (rows.some(p=>!Number.isSafeInteger(p.registeredAt) || config.players?.[p.mint]!==p.player || p.genesis!==config.genesis ||
         p.bb!==config.bbMint || p.sponsor!==config.sponsor))
       throw Error('Verify the registered player bindings for this pilot.');
+    return rows;
+  }
+  function roster() {
+    const rows=registered();
+    if (!rows.length) throw Error('Verify the registered player bindings for this pilot.');
     return rows.map(p=>p.mint);
   }
   function atomic(action) {
@@ -74,15 +75,31 @@ export function wageObservations(db,loadConfig,clock=Date.now) {
       const read=db.prepare('SELECT ability FROM wage_weekly_ability WHERE mint=? AND week=?');
       for (const mint of mints) {
         if (!values.has(mint)) throw Error('Supply one reading for every registered player.');
+        if (!read.get(mint,week) && db.prepare('SELECT 1 FROM wage_capture_progress WHERE mint=?').get(mint))
+          throw Error('This title already uses automatic weekly capture.');
         insert.run(mint,week,values.get(mint),time.now);
         if (read.get(mint,week).ability!==values.get(mint)) throw Error('A different ability is already recorded for this week.');
       }
       return {week,players:mints.length};
     });
   }
+  function captureDue() {
+    return atomic(()=>{
+      const time=calendar(), rows=registered();
+      let written=0, missing=0;
+      for (const row of rows) {
+        const result=development.sample(row.mint,row.registeredAt,time);
+        written+=result.written;
+        if (result.missing) missing++;
+      }
+      return {week:time.week,players:rows.length,written,missing};
+    });
+  }
   function inputs(mint,{week,now}) {
-    const readings=db.prepare('SELECT week,ability,recordedAt FROM wage_weekly_ability WHERE mint=? AND week<=? AND recordedAt<=? ORDER BY week DESC LIMIT 8')
-      .all(mint,week,now).reverse();
+    const readings=db.prepare(`SELECT w.week,w.ability,w.recordedAt,s.sampledAt,s.source,s.reference,s.sourceAt
+      FROM wage_weekly_ability w LEFT JOIN wage_sample_sources s USING(mint,week)
+      WHERE w.mint=? AND w.week<=? AND w.recordedAt<=? ORDER BY w.week DESC LIMIT 8`)
+      .all(mint,week,now).reverse().map(row=>row.source ? row : {week:row.week,ability:row.ability,recordedAt:row.recordedAt});
     const assessment=readings.length ? null : mintAssessment(mint,now);
     if (!readings.length && !assessment) return null;
     return {rule,readings,mintAssessment:assessment,...annualWage(readings.length?readings.map(r=>r.ability):[assessment.ability])};
@@ -134,6 +151,9 @@ export function wageObservations(db,loadConfig,clock=Date.now) {
       }
       const time=calendar();
       if (year!==time.year && year!==time.year+1) throw Error('Publish for the current or next wage year.');
+      const progress=db.prepare('SELECT week FROM wage_capture_progress WHERE mint=?').get(mint);
+      if (year===time.year+1 && progress && progress.week<time.week)
+        throw Error('Complete the due weekly ability capture before publishing next year’s wage.');
       const startAt=time.start+(year-1)*GAME_YEAR_MS;
       let cutoffAt=Math.min(time.now,startAt-1);
       let basis=inputs(mint,{now:cutoffAt,week:1+Math.floor((cutoffAt-time.start)/GAME_WEEK_MS)});
@@ -181,5 +201,5 @@ export function wageObservations(db,loadConfig,clock=Date.now) {
         nextAnnualBB:result.nextLockedAnnualBB ?? result.estimate?.annualBB ?? null};
     });
   }
-  return {assess,capture,estimate,clubEstimates,lock,evidence};
+  return {assess,capture,captureDue,estimate,clubEstimates,lock,evidence};
 }

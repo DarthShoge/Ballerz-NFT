@@ -105,14 +105,21 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     const publishRate=()=>promisify(execFile)(process.execPath,
       [fileURLToPath(new URL('../scripts/publish-wage-rate.mjs',import.meta.url)),configFile,rateFile],{env});
     assert.deepEqual((await publishRate()).stdout,(await publishRate()).stdout);
-    const weeklyFile=join(world,'wage-readings.json');
-    writeFileSync(weeklyFile,JSON.stringify({week:51,readings:[{mint:String(trial.listing.playerMint),ability:500}]}));
-    await promisify(execFile)(process.execPath,[fileURLToPath(new URL('../scripts/observe-wages.mjs',import.meta.url)),
-      'capture',configFile,weeklyFile],{env});
+    // The running matchday service samples newly registered titles without
+    // manager traffic or an operator submitting a weekly file.
+    const sampleDb=new DatabaseSync(fixtureDb,{readOnly:true});
+    try {
+      const sample=sampleDb.prepare('SELECT source FROM wage_sample_sources WHERE mint=? AND week=51');
+      const deadline=Date.now()+75000;
+      while (!sample.get(String(trial.listing.playerMint)) && Date.now()<deadline)
+        await new Promise(resolve=>setTimeout(resolve,250));
+      assert.equal(sample.get(String(trial.listing.playerMint))?.source,'mint assessment');
+    } finally { sampleDb.close(); }
     writeFileSync(rateFile,JSON.stringify({mint:trial.listing.playerMint,year:2}));
     const published=JSON.parse((await publishRate()).stdout);
-    assert.equal(published.annualBB,10000);
+    assert.equal(published.annualBB,5000);
     assert.deepEqual(published.evidence.readings.map(r=>r.week),[51]);
+    assert.equal(published.evidence.readings[0].reference,'validator-mint-assessment');
     assert.deepEqual(JSON.parse((await publishRate()).stdout),published);
     assert.equal(JSON.parse((await issue()).stdout).terms.id,agreement.terms.id);
     const kickoffAt=startAt+3600000;
