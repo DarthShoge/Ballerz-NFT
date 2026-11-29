@@ -59,7 +59,7 @@ export async function managerLoanJourney(browser,origin,agreement,managers,check
     assert.equal(page.url(),url);
     // Reopening a private invitation must reach the same review directly.
     await page.goto(url);
-    await page.getByText('Year 1 annual wage · 52,000 test BB').waitFor();
+    await page.getByText('Year 1 annual wage · 5,000 test BB').waitFor();
     await page.getByText('Accrual begins when a confirmed loan starts.').waitFor();
     await page.getByRole('button',{name:'Connect Solflare'}).click();
     await page.getByText('Connected wallet · '+manager.publicKey).waitFor();
@@ -113,7 +113,7 @@ export async function managerLoanJourney(browser,origin,agreement,managers,check
     await parent.getByRole('link',{name:'Club loan wages'}).click();
     await parent.getByRole('button',{name:'Open statement with Solflare'}).click();
     await parent.getByText('Jude Kavan · Club funds · Funded 30,000 test BB · Remitted 0 test BB · Refunded 0 test BB').waitFor();
-    await parent.getByText('Jude Kavan · Year 1 locked rate: 52,000 test BB · Year 2 estimate: 10,000 test BB').waitFor();
+    await parent.getByText('Jude Kavan · Year 1 locked rate: 5,000 test BB · Year 2 locked rate: 10,000 test BB').waitFor();
     await parent.getByRole('button',{name:'Close statement'}).click();
     assert.equal(await parent.locator('#sources li').count(),0);
     assert.equal(await parent.locator('#estimates li').count(),0);

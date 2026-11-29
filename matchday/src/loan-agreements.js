@@ -26,7 +26,7 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
     CREATE INDEX IF NOT EXISTS loan_periods ON loan_agreements(mint,startAt,endAt);`);
   const find = db.prepare('SELECT * FROM loan_agreements WHERE id=?');
   const registration = sportingRegister(db,clock);
-  const wages = loanWages(db);
+  const wages = loanWages(db,clock);
   const bindSale=loanSaleBinding(db,loadConfig()?.saleLedger);
   const wallets = clubWallets(db);
   const recalls = loanRecalls(db,rpc,loadConfig,clock,wallets,write,get,bindSale,registration);
@@ -136,5 +136,5 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
   return {propose, approve, requestRecall:async(id,input)=>{await recalls.request(id,input);return view(get(id));},
     captureRecallCutoff:recalls.captureCutoff,settleRecall:recalls.settle,
     get:id=>view(get(id)), buyers:buyerReviews(db,loadConfig,clock,bindSale,registration.refreshOpen),
-    publishRate:input=>write(()=>wages.publish(loadConfig(),input))};
+    publishRate:input=>wages.publish(loadConfig(),input)};
 }

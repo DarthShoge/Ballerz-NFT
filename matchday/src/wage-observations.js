@@ -1,4 +1,4 @@
-import { GAME_WEEK_MS,worldDate } from './world-clock.js';
+import { GAME_WEEK_MS,GAME_YEAR_MS,worldDate } from './world-clock.js';
 
 const rates=[3000,5000,10000,20000,40000];
 const rule='pilot-eight-week-v1';
@@ -27,12 +27,15 @@ export function wageObservations(db,loadConfig,clock=Date.now) {
       reference TEXT NOT NULL, recordedAt INTEGER NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS wage_weekly_ability(
       mint TEXT NOT NULL, week INTEGER NOT NULL, ability INTEGER NOT NULL CHECK(ability BETWEEN 0 AND 1000),
-      recordedAt INTEGER NOT NULL, PRIMARY KEY(mint,week)) STRICT;`);
+      recordedAt INTEGER NOT NULL, PRIMARY KEY(mint,week)) STRICT;
+    CREATE TABLE IF NOT EXISTS player_wage_proofs(
+      mint TEXT NOT NULL, year INTEGER NOT NULL, evidence TEXT NOT NULL,
+      PRIMARY KEY(mint,year), FOREIGN KEY(mint,year) REFERENCES player_wage_rates(mint,year)) STRICT;`);
   function calendar(now=clock()) {
     const start=db.prepare('SELECT start_at FROM world_clock WHERE id=1').get()?.start_at;
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(now) || now<start)
       throw Error('A started shared world clock is required.');
-    return {now,week:1+Math.floor((now-start)/GAME_WEEK_MS),year:worldDate(start,now).year};
+    return {start,now,week:1+Math.floor((now-start)/GAME_WEEK_MS),year:worldDate(start,now).year};
   }
   function roster() {
     const config=loadConfig();
@@ -77,20 +80,90 @@ export function wageObservations(db,loadConfig,clock=Date.now) {
       return {week,players:mints.length};
     });
   }
-  function snapshot(mint,{week,year,now}) {
-    const readings=db.prepare('SELECT week,ability FROM wage_weekly_ability WHERE mint=? AND week<=? AND recordedAt<=? ORDER BY week DESC LIMIT 8')
+  function inputs(mint,{week,now}) {
+    const readings=db.prepare('SELECT week,ability,recordedAt FROM wage_weekly_ability WHERE mint=? AND week<=? AND recordedAt<=? ORDER BY week DESC LIMIT 8')
       .all(mint,week,now).reverse();
-    const assessment=readings.length ? null : db.prepare('SELECT reference,ability FROM wage_mint_assessments WHERE mint=? AND recordedAt<=?').get(mint,now);
-    const current=db.prepare('SELECT annualBB FROM player_wage_rates WHERE mint=? AND year=?').get(mint,year);
-    const estimate=readings.length || assessment ? {year:year+1,rule,readings,mintAssessment:assessment,
-      ...annualWage(readings.length?readings.map(r=>r.ability):[assessment.ability])} : null;
-    return {mint,current:{year,lockedAnnualBB:current?.annualBB ?? null},estimate};
+    const assessment=readings.length ? null : mintAssessment(mint,now);
+    if (!readings.length && !assessment) return null;
+    return {rule,readings,mintAssessment:assessment,...annualWage(readings.length?readings.map(r=>r.ability):[assessment.ability])};
+  }
+  function mintAssessment(mint,asOf) {
+    return db.prepare('SELECT reference,ability,recordedAt FROM wage_mint_assessments WHERE mint=? AND recordedAt<=?').get(mint,asOf);
+  }
+  function snapshot(mint,time) {
+    const {year}=time;
+    const published=db.prepare(`SELECT r.annualBB FROM player_wage_rates r LEFT JOIN player_wage_proofs e USING(mint,year)
+      WHERE r.mint=? AND r.year=? AND (e.evidence IS NULL OR json_extract(e.evidence,'$.publishedAt')<=?)`);
+    const next=published.get(mint,year+1,time.now);
+    const current=published.get(mint,year,time.now);
+    const basis=next ? null : inputs(mint,time);
+    return {mint,current:{year,lockedAnnualBB:current?.annualBB ?? null},nextLockedAnnualBB:next?.annualBB ?? null,
+      estimate:basis && {...basis,year:year+1}};
+  }
+  function identity(mint,year) {
+    if (!Number.isSafeInteger(year) || year<1) throw Error('Choose a positive wage year.');
+    const config=loadConfig();
+    const player=config.players?.[mint];
+    if (!player || !db.prepare(`SELECT 1 FROM sporting_players p WHERE mint=? AND player=? AND genesis=? AND bb=? AND sponsor=?
+      AND EXISTS(SELECT 1 FROM sporting_sales s WHERE s.player=p.player AND s.status='finalized')`)
+      .get(mint,player,config.genesis,config.bbMint,config.sponsor)) throw Error('Choose a registered player in this pilot.');
+    return {mint,player,genesis:config.genesis,bbMint:config.bbMint,sponsor:config.sponsor};
+  }
+  function stored(mint,year) {
+    const row=db.prepare(`SELECT r.year,r.startAt,r.annualBB,e.evidence FROM player_wage_rates r
+      LEFT JOIN player_wage_proofs e USING(mint,year) WHERE r.mint=? AND r.year=?`).get(mint,year);
+    return row && {...row,evidence:row.evidence && JSON.parse(row.evidence)};
+  }
+  function evidence({mint,year}) {
+    identity(mint,year);
+    const row=stored(mint,year);
+    if (!row) throw Error('No published wage for this year.');
+    return row;
+  }
+  function lock(request) {
+    const {mint,year,annualBB}=request;
+    if (Object.keys(request).some(k=>!['mint','year','annualBB'].includes(k)) ||
+        (annualBB!==undefined && (!Number.isSafeInteger(annualBB) || annualBB<0)))
+      throw Error('Supply the mint, wage year and optionally an expected whole-BB amount.');
+    return atomic(()=>{
+      const market=identity(mint,year);
+      const previous=stored(mint,year);
+      if (previous) {
+        if (annualBB!==undefined && previous.annualBB!==annualBB) throw Error('The published wage is locked.');
+        return previous;
+      }
+      const time=calendar();
+      if (year!==time.year && year!==time.year+1) throw Error('Publish for the current or next wage year.');
+      const startAt=time.start+(year-1)*GAME_YEAR_MS;
+      let cutoffAt=Math.min(time.now,startAt-1);
+      let basis=inputs(mint,{now:cutoffAt,week:1+Math.floor((cutoffAt-time.start)/GAME_WEEK_MS)});
+      let source=year===time.year?'rollover':'advance publication';
+      if (!basis && year===time.year) {
+        // First registration can happen after rollover. Only its verified mint
+        // assessment may set the initial rate in that case.
+        const first=db.prepare(`SELECT MIN(effectiveAt) AS at FROM sporting_sales WHERE player=? AND status='finalized'`).get(market.player);
+        const prior=db.prepare('SELECT 1 FROM player_wage_rates WHERE mint=? AND year<?').get(mint,year);
+        const assessment=mintAssessment(mint,time.now);
+        if (!prior && assessment && (year===1 || first.at>=startAt)) {
+          cutoffAt=time.now;
+          source='initial mint assessment';
+          basis={rule,readings:[],mintAssessment:assessment,...annualWage([assessment.ability])};
+        }
+      }
+      if (!basis) throw Error('No eligible wage evidence at the publication cutoff.');
+      if (annualBB!==undefined && annualBB!==basis.annualBB) throw Error('Expected amount differs from the calculated wage.');
+      const proof={...market,year,startAt,publishedAt:time.now,cutoffAt,source,
+        anchors:rates.map((bb,i)=>({ability:i*250,annualBB:bb})),...basis};
+      db.prepare('INSERT INTO player_wage_rates VALUES(?,?,?,?)').run(mint,year,startAt,basis.annualBB);
+      db.prepare('INSERT INTO player_wage_proofs VALUES(?,?,?)').run(mint,year,JSON.stringify(proof));
+      return stored(mint,year);
+    });
   }
   function estimate(mint) {
     return atomic(()=>{
       if (!roster().includes(mint)) throw Error('Unknown registered player.');
       const result=snapshot(mint,calendar());
-      if (!result.estimate) throw Error('A weekly reading or verified mint assessment is required.');
+      if (!result.estimate && result.nextLockedAnnualBB===null) throw Error('A weekly reading or verified mint assessment is required.');
       return result;
     });
   }
@@ -104,8 +177,9 @@ export function wageObservations(db,loadConfig,clock=Date.now) {
         ORDER BY s.slot DESC,s.position DESC LIMIT 1)=? ORDER BY p.player`).all(config.genesis,config.bbMint,config.sponsor,club);
     return rows.filter(p=>config.players?.[p.mint]===p.player).map(({mint,player})=>{
       const result=snapshot(mint,time);
-      return {player,lockedAnnualBB:result.current.lockedAnnualBB,nextAnnualBB:result.estimate?.annualBB ?? null};
+      return {player,lockedAnnualBB:result.current.lockedAnnualBB,nextLockedAnnualBB:result.nextLockedAnnualBB,
+        nextAnnualBB:result.nextLockedAnnualBB ?? result.estimate?.annualBB ?? null};
     });
   }
-  return {assess,capture,estimate,clubEstimates};
+  return {assess,capture,estimate,clubEstimates,lock,evidence};
 }

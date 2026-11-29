@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { openLoanDesk } from '../src/loan-desk.js';
 
 const [action,operator,input]=process.argv.slice(2);
-if (!['assess','capture','estimate'].includes(action) || !operator || !input)
-  throw Error('Use observe-wages.mjs assess|capture|estimate operator.json INPUT (a mint for estimate, a JSON file otherwise).');
+if (!['assess','capture','estimate','evidence'].includes(action) || !operator || !input)
+  throw Error('Use observe-wages.mjs assess|capture|estimate|evidence operator.json INPUT (a mint for estimate, a JSON file otherwise).');
 const desk=openLoanDesk(operator);
 try {
   const book=desk.wageObservations();

@@ -34,7 +34,7 @@ el('lookup').onsubmit=async event=>{
     for (const row of result.wageEstimates ?? []) {
       const li=document.createElement('li');
       li.textContent=row.name+' · Year '+result.year+' locked rate: '+rate(row.lockedAnnualBB)+
-        ' · Year '+(result.year+1)+' estimate: '+rate(row.nextAnnualBB);
+        ' · Year '+(result.year+1)+(row.nextLockedAnnualBB!=null?' locked rate: ':' estimate: ')+rate(row.nextAnnualBB);
       el('estimates').append(li);
     }
     el('yearly').hidden=!result.wageEstimates?.length;

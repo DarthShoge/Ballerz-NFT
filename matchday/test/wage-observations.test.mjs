@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { execFileSync } from 'node:child_process';
+import { execFile,execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { mkdtempSync,rmSync,writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,7 +42,8 @@ function pilot(t,start) {
   sale('a','first','northbank',1);
   sale('b','second','eastport',2);
   const db=new DatabaseSync(file);
-  loanWages(db).publish(config,{mint:'a',year:1,annualBB:9000});
+  loanWages(db);
+  db.prepare('INSERT INTO player_wage_rates VALUES(?,?,?,?)').run('a',1,start,9000); // pre-calculation pilot rate
   t.after(()=>{db.close();store.close();rmSync(dir,{recursive:true,force:true});});
   return {dir,file,config,sale,db,book:wageObservations(db,()=>config,()=>now),week:n=>{now=start+(n-1)*GAME_WEEK_MS;}};
 }
@@ -90,7 +92,68 @@ test('only evidence recorded by the wage statement cutoff contributes to its est
   assert.equal(quote(cutoff+GAME_WEEK_MS/2),10000);
 });
 
-test('private operator CLI persists assessment and batch and reads the locked wage separately',t=>{
+test('a late rollover uses only prior-year evidence, preserves legacy rates and feeds the payroll calendar',t=>{
+  const epoch=Date.UTC(2027,0,1),{db,book,week,config,sale}=pilot(t,epoch);
+  const payroll=loanWages(db);
+  const year2={mint:'a',year:2};
+  assert.equal(book.lock({mint:'a',year:1}).evidence,null);
+  assert.throws(()=>book.lock({...year2,year:3}),/current or next/);
+  assert.throws(()=>book.lock(year2),/eligible wage evidence/);
+  for (let n=44;n<=52;n++) {
+    week(n);
+    book.capture({week:n,readings:[{mint:'a',ability:250+(n-44)*50},{mint:'b',ability:500}]});
+  }
+  week(53); // first instant of year two
+  book.capture({week:53,readings:[{mint:'a',ability:1000},{mint:'b',ability:0}]});
+  assert.throws(()=>book.lock({...year2,annualBB:40000}),/differs/);
+  assert.throws(()=>book.evidence(year2),/No published/);
+  db.exec("CREATE TRIGGER interrupt_proof BEFORE INSERT ON player_wage_proofs BEGIN SELECT RAISE(ABORT,'interrupted'); END");
+  assert.throws(()=>book.lock(year2),/interrupted/);
+  assert.throws(()=>book.evidence(year2),/No published/);
+  db.exec('DROP TRIGGER interrupt_proof');
+  const locked=book.lock(year2),proof=locked.evidence;
+  assert.equal(locked.startAt,epoch+52*GAME_WEEK_MS);
+  assert.equal(proof.cutoffAt,locked.startAt-1);
+  assert.deepEqual(proof.readings.map(r=>r.week),[45,46,47,48,49,50,51,52]);
+  assert.ok(proof.readings.every(r=>r.recordedAt<=proof.cutoffAt));
+  assert.equal(proof.median,475);
+  assert.equal(locked.annualBB,9500);
+  assert.deepEqual([proof.rule,proof.source,proof.anchors.at(-1).annualBB],['pilot-eight-week-v1','rollover',40000]);
+  const term={mint:'a',ownershipReference:'first',parent:'northbank',borrower:'eastport',
+    startAt:locked.startAt,endAt:locked.startAt+52*GAME_WEEK_MS,parentWageBps:0,borrowerWageBps:10000};
+  assert.equal(payroll.report(term,true,term.endAt).clubs.find(c=>c.club==='eastport').wholeBB,'9500');
+  week(54);sale('a','next-owner','eastport',3);
+  assert.deepEqual(book.lock(year2),locked);
+  assert.throws(()=>book.lock({...year2,annualBB:10000}),/locked/);
+  week(105);
+  assert.deepEqual(book.lock(year2),locked); // historical recovery after another rollover
+  config.bbMint='other';
+  assert.throws(()=>book.evidence(year2),/registered player/);
+});
+
+test('initial mint evidence sets the opening rate and a later advance lock survives further development',t=>{
+  const epoch=Date.UTC(2027,0,1),{book,week}=pilot(t,epoch);
+  const mint='b';book.assess({mint,ability:180,reference:'verified-initial'});
+  const initial=book.lock({mint,year:1});
+  assert.equal(initial.annualBB,4440);
+  assert.equal(initial.evidence.source,'initial mint assessment');
+  assert.equal(initial.evidence.mintAssessment.reference,'verified-initial');
+  week(49);
+  book.capture({week:49,readings:[{mint:'a',ability:250},{mint,ability:500}]});
+  const advance=book.lock({mint,year:2});
+  assert.equal(advance.evidence.source,'advance publication');
+  assert.equal(advance.annualBB,10000);
+  week(50);
+  book.capture({week:50,readings:[{mint:'a',ability:250},{mint,ability:1000}]});
+  assert.equal(book.estimate(mint).nextLockedAnnualBB,10000);
+  assert.equal(book.estimate(mint).estimate,null);
+  assert.equal(book.clubEstimates('eastport',advance.evidence.publishedAt-1)[0].nextLockedAnnualBB,null);
+  week(53);
+  assert.equal(book.estimate(mint).current.lockedAnnualBB,10000);
+  assert.deepEqual(book.evidence({mint,year:2}),advance);
+});
+
+test('private operator CLI persists assessment and batch and recovers concurrent publication after restart',async t=>{
   const {config,dir}=pilot(t,Date.now()-1000);
   const settings=join(dir,'operator.json'),input=join(dir,'input.json');
   writeFileSync(settings,JSON.stringify(config));
@@ -105,5 +168,12 @@ test('private operator CLI persists assessment and batch and reads the locked wa
   const result=run('estimate','a');
   assert.equal(result.current.lockedAnnualBB,9000);
   assert.equal(result.estimate.annualBB,5000);
-  assert.deepEqual(result.estimate.readings,[{week:1,ability:250}]);
+  assert.deepEqual(result.estimate.readings.map(({week,ability})=>({week,ability})),[{week:1,ability:250}]);
+  const publish=fileURLToPath(new URL('../scripts/publish-wage-rate.mjs',import.meta.url));
+  writeFileSync(input,JSON.stringify({mint:'a',year:2}));
+  const command=()=>promisify(execFile)(process.execPath,[publish,settings,input],{encoding:'utf8'});
+  const [left,right]=await Promise.all([command(),command()]);
+  assert.deepEqual(JSON.parse(left.stdout),JSON.parse(right.stdout));
+  assert.deepEqual(run('evidence',input),JSON.parse(left.stdout));
+  assert.equal(run('estimate','a').nextLockedAnnualBB,5000);
 });
