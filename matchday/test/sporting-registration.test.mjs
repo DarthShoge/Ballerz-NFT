@@ -130,6 +130,11 @@ test('an incomplete performance report leaves the suspension outstanding for rec
   const future=await fixture(pilot.db,pilot.begins+200);
   pilot.approve(future);
   assert.ok((await offerView(pilot.db,future,pilot.begins+2)).fixtureSuspensions[0].pending);
+  const other='northbank-3';
+  pilot.db.registration.observe({...sale,mint:'defender',player:other,reference:'defender-sale'});
+  await submitBoth(pilot,future,pilot.begins+3);
+  finish(pilot,future,pilot.begins+201,null,{performances:[[],[]],timeline:[{type:'red-card',playerId:other}]});
+  assert.equal(pilot.ledger.prepare('SELECT results FROM transfer_discipline WHERE mint=?').get('defender').results,-1);
 });
 
 test('a borrower lock awaiting a ruling preserves priority when the loan ends',async t=>{
