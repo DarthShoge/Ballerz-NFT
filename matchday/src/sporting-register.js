@@ -126,7 +126,9 @@ export function sportingRegister(db,clock=Date.now) {
     },
     canKickoffEarly(state,now) {
       if (now>=state.schedule.deadlineAt || !loans.hasPeriods()) return true;
-      const eligible=fixtureClubs(assignmentsAt(now));
+      const current=assignmentsAt(now);
+      if (state.appearanceApproval) discipline.apply(current);
+      const eligible=fixtureClubs(current);
       const scheduled=fixtureClubs(state.registrations);
       const side=(rosters,player)=>rosters.findIndex(club=>club.squad.some(p=>p.id===player));
       return loans.players().every(({player})=>side(eligible,player)===side(scheduled,player));

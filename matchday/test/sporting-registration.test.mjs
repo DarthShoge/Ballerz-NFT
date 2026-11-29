@@ -51,7 +51,7 @@ function persistedLoan(t) {
     terms.id,sale.mint,begins,ends,JSON.stringify(terms),start);
   t.after(()=>{db.close();ledger.close();rmSync(directory,{recursive:true,force:true});});
   const accounts={mint:Keypair.generate().publicKey,owners:[Keypair.generate().publicKey,Keypair.generate().publicKey]};
-  return {begins,ends,get db(){return db;},restart(at){now=at;db.close();db=openStore(filename,()=>now);},
+  return {begins,ends,ledger,get db(){return db;},restart(at){now=at;db.close();db=openStore(filename,()=>now);},
     record(remaining,at=start) {
       const config={genesis:sale.genesis,bbMint:sale.bb,sponsor:sale.sponsor,players:{[sale.mint]:sale.player}};
       return loanAgreements(ledger,null,()=>config,()=>at).buyers.record({mint:sale.mint,remaining});
@@ -66,7 +66,7 @@ const hasPlayer=(view,side)=>view.clubs[side].squad.some(p=>p.id===sale.player);
 const offerView=async(db,game,now)=>(await call(db,'/'+game.id,now,game.home)).data;
 
 // Drive final writes through the same versioned store as the match worker. The
-// browser/validator journey below the service layer completes a real engine match.
+// browser/validator journey also completes a real engine match.
 function finish(pilot,game,time,kind,extra={}) {
   const row=pilot.db.read(game.id), state=JSON.parse(row.state);
   state.result={score:[1,0],engineVersion:'test',performances:[[],[]],timeline:[],...extra,...(kind && {kind})};
@@ -114,6 +114,46 @@ test('suspension follows the mint across a loan return and resale; a missed dead
   const next=await fixture(pilot.db,end+500);
   pilot.approve(next);
   assert.ok(hasPlayer(await offerView(pilot.db,next,end+102),0));
+});
+
+test('upgrading an existing ruling preserves locked sheets and enforces the balance on open sheets',async t=>{
+  const pilot=persistedLoan(t);
+  pilot.restart(start);
+  const locked=await fixture(pilot.db,pilot.begins+10), open=await fixture(pilot.db,pilot.begins+100);
+  for (const g of [locked,open]) {pilot.approve(g);await submitBoth(pilot,g,start+1);}
+  const original=pilot.db.read(locked.id);
+  // Recreate the schema and a verified balance written by the previous release.
+  pilot.ledger.exec('ALTER TABLE transfer_discipline DROP COLUMN ruling');
+  pilot.ledger.prepare('INSERT INTO transfer_discipline VALUES(?,?,?,0,7)').run(sale.mint,1,start);
+  pilot.restart(pilot.begins+11);
+  assert.deepEqual(pilot.db.read(locked.id),original);
+  const view=await offerView(pilot.db,open,pilot.begins+11);
+  assert.ok(!view.ready[0] && !hasPlayer(view,0));
+  finish(pilot,locked,pilot.begins+12);
+  assert.equal(pilot.balance().remaining,1);
+  await submitBoth(pilot,open,pilot.begins+13);
+  finish(pilot,open,pilot.begins+101);
+  assert.equal(pilot.balance().remaining,0);
+  assert.equal(pilot.balance().revision,8);
+});
+
+test('a manager cannot serve a suspension by bringing forward a playtest kickoff or scheduling AI opposition',async t=>{
+  const pilot=persistedLoan(t);
+  pilot.restart(start);
+  pilot.record(1);
+  const game=await fixture(pilot.db,pilot.begins+100);
+  pilot.approve(game);
+  await submitBoth(pilot,game,pilot.begins+1);
+  const response=await fixtureApi(new Request('http://local/api/fixtures/'+game.id+'/kickoff-now',{
+    method:'POST',headers:{Authorization:'Bearer '+game.home}
+  }),pilot.db,{worldStart:start,receivedAt:pilot.begins+2,playtest:true});
+  assert.equal(response.status,200);
+  await playDueFixtures(pilot.db,pilot.begins+900000);
+  assert.ok(JSON.parse(pilot.db.read(game.id).state).result.engineVersion);
+  assert.equal(pilot.balance().remaining,1);
+  const {data:ai}=await call(pilot.db,'',start,null,{opponent:'computer',kickoffAt:pilot.ends});
+  assert.throws(()=>pilot.approve(ai),/two-manager/);
+  assert.deepEqual(pilot.services(),[]);
 });
 
 test('a recall preserves suspension service at the borrower deadline through a worker restart',async t=>{
