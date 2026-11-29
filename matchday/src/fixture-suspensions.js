@@ -77,10 +77,10 @@ export function fixtureSuspensions(db) {
       }
     }
     release(id,now);
-    if (played && !complete) return; // Keep the buyer disclosure unverified until the operator reconciles it.
-    // A missing historical result still needs an operator review. Only advance
-    // baselines that were current immediately before this result was committed.
-    db.prepare('UPDATE transfer_discipline SET results=? WHERE results=?').run(count,count-1);
+    // An incomplete report keeps buyer disclosures pending reconciliation.
+    // Independently retain any known dismissal, including a player's first.
+    if (!played || complete)
+      db.prepare('UPDATE transfer_discipline SET results=? WHERE results=?').run(count,count-1);
     for (const event of state.schedule.playtestKickoffAt ? [] : result.timeline ?? []) {
       if (event.type!=='red-card') continue;
       db.prepare(`INSERT INTO transfer_discipline(mint,remaining,checkedAt,results)
