@@ -204,6 +204,18 @@ test('sampling begins when a verified ability exists for each title, independent
   assert.deepEqual(db.prepare("SELECT week FROM wage_weekly_ability WHERE mint='b'").all().map(r=>r.week),[5]);
 });
 
+test('a late opening assessment cannot reset an established development history',t=>{
+  const {book,week}=pilot(t,Date.UTC(2027,0,1));
+  book.capture({week:1,readings:[{mint:'a',ability:320},{mint:'b',ability:200}]});
+  week(2);
+  book.assess({mint:'a',ability:180,reference:'archived-opening-assessment'});
+  week(3);
+  book.captureDue();
+  const {readings}=book.lock({mint:'a',year:2}).evidence;
+  assert.deepEqual(readings.map(r=>r.ability),[320,320,320]);
+  assert.equal(readings[2].source,'verified weekly import');
+});
+
 test('private operator CLI persists assessment and batch and recovers concurrent publication after restart',async t=>{
   const {config,dir}=pilot(t,Date.now()-1000);
   const settings=join(dir,'operator.json'),input=join(dir,'input.json');

@@ -28,7 +28,7 @@ export function developmentAbility(db) {
     UNION ALL SELECT ability,recordedAt,'completed training',session,2,rowid
       FROM development_results WHERE mint=:mint`;
   const latest=db.prepare(`SELECT * FROM (${sources}) WHERE recordedAt<=:at
-    ORDER BY recordedAt DESC,priority DESC,sequence DESC LIMIT 1`);
+    ORDER BY (priority=0) ASC,recordedAt DESC,priority DESC,sequence DESC LIMIT 1`);
   const earliest=db.prepare(`SELECT min(recordedAt) AS at FROM (${sources})`);
   const prior=db.prepare('SELECT mint,beforeAbility,ability FROM development_results WHERE session=?');
   const progressFor=db.prepare('SELECT week FROM wage_capture_progress WHERE mint=?');
