@@ -38,7 +38,7 @@ export function walletProof(message,clock=Date.now) {
   return {challenge,verify};
 }
 
-export function loanInbox(db,clock=Date.now) {
+export function loanInbox(db,clock=Date.now,loadConfig=()=>({})) {
   const proof=walletProof(inboxMessage,clock);
   db.exec(`CREATE INDEX IF NOT EXISTS parent_inbox ON loan_agreements(json_extract(terms,'$.ownerWallet'));
     CREATE INDEX IF NOT EXISTS borrower_inbox ON loan_agreements(json_extract(terms,'$.borrowerWallet'));`);
@@ -56,8 +56,11 @@ export function loanInbox(db,clock=Date.now) {
     proof.verify(input,origin);
     const {wallet}=input;
     const now=clock();
-    return agreements.all(now,wallet,wallet,wallet).map(row=>{
+    const config=loadConfig();
+    return agreements.all(now,wallet,wallet,wallet).flatMap(row=>{
       const terms=JSON.parse(row.terms);
+      if (wallet!==terms.ownerWallet && wallet!==terms.borrowerWallet &&
+          (config.wallets?.[wallet]!==row.currentParent || config.loanManagers?.[row.currentParent]!==wallet)) return [];
       const parent=terms.ownerWallet===wallet || (row.currentWallet===wallet && terms.borrowerWallet!==wallet);
       const player=clubs.flatMap(club=>club.squad).find(player=>player.id===terms.player);
       const clubName=id=>clubs.find(club=>club.id===id)?.name ?? id;

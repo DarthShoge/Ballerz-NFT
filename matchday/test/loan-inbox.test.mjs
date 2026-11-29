@@ -12,7 +12,8 @@ test('manager inbox requires a fresh wallet proof for this origin and returns on
   db.exec('CREATE TABLE loan_agreements(id TEXT,terms TEXT,startAt INTEGER,endAt INTEGER,confirmedAt INTEGER,parentSignature TEXT,borrowerSignature TEXT,superseded INTEGER)');
   db.exec('CREATE TABLE sporting_sales(reference TEXT,player TEXT,status TEXT,slot INTEGER,position INTEGER,buyer TEXT,terms TEXT)');
   let now=1000;
-  const desk={inbox:loanInbox(db,()=>now)};
+  const config={wallets:{},loanManagers:{}};
+  const desk={inbox:loanInbox(db,()=>now,()=>config)};
   const origin='http://localhost:4173';
   const [parent,borrower,stranger]=Array.from({length:3},()=>Keypair.generate());
   const wallet=String(parent.publicKey);
@@ -45,7 +46,12 @@ test('manager inbox requires a fresh wallet proof for this origin and returns on
   const inherited=async()=> (await (await post('',proof(stranger,unknown,await getTicket(unknown)))).json()).map(r=>[r.id,r.role]);
   assert.deepEqual(await inherited(),[]);
   db.exec("UPDATE sporting_sales SET status='finalized' WHERE reference='new'");
+  assert.deepEqual(await inherited(),[]);
+  config.wallets[unknown]='eastport';
+  config.loanManagers.eastport=unknown;
   assert.deepEqual(await inherited(),[['mine','Parent club']]);
+  config.loanManagers.eastport=wallet;
+  assert.deepEqual(await inherited(),[]);
   const expired=await getTicket(wallet);
   now=expired.expiresAt;
   assert.equal((await post('',proof(parent,wallet,expired))).status,403);
