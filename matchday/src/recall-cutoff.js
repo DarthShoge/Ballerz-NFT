@@ -6,7 +6,8 @@ export function recallCutoffs(db,rpc,loadConfig,clock,write) {
   db.exec(`CREATE TABLE IF NOT EXISTS loan_recall_cutoffs (
     agreement TEXT NOT NULL, signature TEXT NOT NULL, genesis TEXT NOT NULL,
     slot INTEGER NOT NULL, blockhash TEXT NOT NULL, blockTime INTEGER NOT NULL, capturedAt INTEGER NOT NULL,
-    PRIMARY KEY(agreement,signature)) STRICT`);
+    PRIMARY KEY(agreement,signature)) STRICT;
+    CREATE INDEX IF NOT EXISTS recall_cutoff_slots ON loan_recall_cutoffs(genesis,slot)`);
   const outstanding=db.prepare(`SELECT r.agreement,r.signature,r.ownershipSlot,a.endAt,
       json_extract(a.terms,'$.genesis') AS genesis,json_extract(a.terms,'$.bbMint') AS bbMint,
       json_extract(a.terms,'$.sponsor') AS sponsor

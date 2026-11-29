@@ -10,6 +10,8 @@ import { PublicKey } from '@solana/web3.js';
 import { openStore } from '../src/local-store.js';
 import { loanAgreements } from '../src/loan-agreements.js';
 import { clubLoanWages } from '../src/club-loan-wages.js';
+import { loanTraining } from '../src/loan-training.js';
+import { trainingAccess } from '../public/training-message.js';
 import { loanMessage,recallMessage } from '../public/loan-message.js';
 import { GAME_YEAR_MS } from '../src/world-clock.js';
 
@@ -76,6 +78,11 @@ export async function recallSettlement(rpc,world,settings,epoch,title,parent,bor
         assert.equal(copy.db.prepare('SELECT COUNT(*) AS n FROM wage_receipts').get().n,2);
         assert.equal(copy.desk.get(terms.id).status,copy===first?'ended':'active');
         assert.equal(copy.db.prepare('SELECT returned FROM sporting_loans WHERE agreement=?').get(terms.id).returned,copy===first?1:0);
+        const training=loanTraining(copy.db,()=>config,clock),origin='http://localhost:4173';
+        const ticket=training.challenge(parentWallet,origin);
+        const squad=training.read({wallet:parentWallet,nonce:ticket.nonce,
+          signature:sign(parent,trainingAccess(origin,parentWallet,ticket))},origin);
+        assert.equal(squad.players[0].controller,copy===first?'northbank':'eastport');
       }
       const atReturn=first.desk.get(terms.id).wages.clubs;
       now+=GAME_YEAR_MS/52;

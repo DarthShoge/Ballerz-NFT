@@ -54,7 +54,7 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
     else if (now >= row.startAt) status = 'expired';
     const {matchMinutes}=db.prepare('SELECT COALESCE(SUM(minutes),0) AS matchMinutes FROM sporting_loan_minutes WHERE agreement=?').get(row.id);
     const terms = JSON.parse(row.terms);
-    const wageEnd=row.confirmedAt===null?terms.endAt:db.prepare(`SELECT wageEnd FROM (${wagePeriods}) WHERE id=?`).get(row.id).wageEnd;
+    const wageEnd=row.confirmedAt===null?terms.endAt:db.prepare(`SELECT wageEnd FROM (${wagePeriods}) WHERE mint=? AND id=?`).get(row.mint,row.id).wageEnd;
     const wageTerms={...terms,recalledAt:row.endAt,endAt:wageEnd};
     return {terms, status, matchMinutes, ...(terms.arrearsRecall && {recall:recalls.view(row,terms,now)}),
       wages:wages.report(wageTerms,row.confirmedAt !== null,now), parentApproved: !!row.parentSignature,
