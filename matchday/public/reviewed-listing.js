@@ -12,6 +12,7 @@ export async function reviewedListing(web3, quote, desk, intent) {
     && quote.price===intent.price && quote.revision===desk.revision && quote.expiry>=desk.height
     && quote.wages===desk.policy.wages && quote.total===quote.price+quote.wages
     && quote.net===quote.price-desk.policy.commission-desk.policy.grantRecovery-desk.policy.arrears
+    && Number.isSafeInteger(quote.sponsorLamports) && quote.sponsorLamports>=0
     && JSON.stringify(quote.policy)===JSON.stringify(desk.policy));
   const tx=Transaction.from(Uint8Array.from(atob(quote.wire),c=>c.charCodeAt(0)));
   const payer=new PublicKey(desk.sponsor), seller=new PublicKey(intent.seller);
@@ -31,7 +32,7 @@ export async function reviewedListing(web3, quote, desk, intent) {
   }
   if (publishing) {
     const create=SystemInstruction.decodeCreateAccount(instruction(0,SystemProgram.programId,[payer,version]));
-    check(create.space===355 && create.programId.equals(token));
+    check(create.space===355 && create.programId.equals(token) && create.lamports<=quote.sponsorLamports);
     instruction(1,token,[version,SYSVAR_RENT_PUBKEY,seller,payer],[2,2]); // InitializeMultisig, two signers
     instruction(2,token,[source(seller),mint,version,seller],[13,1,0,0,0,0,0,0,0,0]); // ApproveChecked, one title
   } else {

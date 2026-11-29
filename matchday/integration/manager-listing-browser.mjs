@@ -5,13 +5,15 @@ import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { Transaction } from '@solana/web3.js';
+import { PublicKey, Transaction } from '@solana/web3.js';
+import { ACCOUNT_SIZE } from '@solana/spl-token';
+import { cancelListingVersion } from '../src/player-transfer.js';
 import { chromium } from 'playwright';
 import { listingApi, openListingDesk } from '../src/manager-listings.js';
 
 export async function managerListingJourney(rpc,sponsor,seller,other,world) {
   const genesis=await rpc.getGenesisHash();
-  const open=()=>openListingDesk(rpc,sponsor,join(world,'manager.sqlite'),genesis);
+  const open=cap=>openListingDesk(rpc,sponsor,join(world,'manager.sqlite'),genesis,12,cap);
   let desk=await open();
   const files=new Map(['listings.html','listings.js','listing-wallet.js','reviewed-listing.js','listings.css','matchday.css'].map(name=>[
     '/'+name,readFileSync(new URL('../public/'+name,import.meta.url))]));
@@ -64,6 +66,13 @@ export async function managerListingJourney(rpc,sponsor,seller,other,world) {
     assert.equal((await request('/review',{...draft,seller:other.publicKey.toBase58()})).status,403);
     assert.equal((await request('/review',{...draft,price:-1})).status,400);
     const {data:packet}=await request('/review',draft);
+    const cancellation=cancelListingVersion({...await rpc.getLatestBlockhash('confirmed'),sponsor:sponsor.publicKey,
+      seller:seller.publicKey,playerMint:new PublicKey(initial.data.asset),bbMint:new PublicKey(initial.data.bbMint),
+      version:new PublicKey(packet.quote.version),price:draft.price,wages:packet.quote.wages,disclosures:''});
+    const cancelAllowance=(await rpc.getFeeForMessage(cancellation.compileMessage())).value+
+      await rpc.getMinimumBalanceForRentExemption(ACCOUNT_SIZE);
+    const cap=packet.quote.sponsorLamports+cancelAllowance;
+    desk.close();desk=await open(cap);
     const wire=Transaction.from(Buffer.from(packet.quote.wire,'base64'));wire.partialSign(seller);
     const signed=wire.serialize({requireAllSignatures:false}).toString('base64');
     assert.equal((await request('/approve',{...packet,signed:packet.quote.wire})).status,403);
@@ -116,6 +125,13 @@ export async function managerListingJourney(rpc,sponsor,seller,other,world) {
       assert.fail('Listing did not finalize');
     }
     let market=await finalized();
+    assert.equal(market.sponsorship.cap,cap);
+    assert.equal(market.sponsorship.committed,submission.quote.sponsorLamports);
+    assert.equal(market.sponsorship.remaining,cancelAllowance);
+    assert.equal(market.sponsorship.list,false);
+    assert.ok(market.sponsorship.cancel);
+    const published=await rpc.getTransaction(receipt.signature,{commitment:'finalized',maxSupportedTransactionVersion:0});
+    assert.equal(published.meta.preBalances[0]-published.meta.postBalances[0],submission.quote.sponsorLamports);
     assert.equal(market.active.price,110000);
     assert.equal(market.active.signature,receipt.signature);
     assert.equal((await request('/approve',{...packet,signed})).status,409);
@@ -123,12 +139,20 @@ export async function managerListingJourney(rpc,sponsor,seller,other,world) {
     await page.evaluate(()=>{delete window.solflare;});
     await button('Connect seller wallet').click();
     await page.getByText('Seller wallet · '+address).waitFor();
+    await page.getByText(/Cancellation is still sponsored/).waitFor();
+    assert.ok(await button('Review listing').isDisabled());
     await page.reload();
     await page.evaluate(()=>{delete window.solana;});
     await button('Connect seller wallet').click();
     await button('Review cancellation').click();await button('Approve cancellation in wallet').click();
     await page.getByText(/Approval recorded/).waitFor();
     market=await finalized();
+    assert.equal(market.sponsorship.committed,cap);
+    assert.equal(market.sponsorship.remaining,0);
+    assert.equal(market.sponsorship.cancel,false);
+    const cancelled=await rpc.getTransaction(market.last.signature,{commitment:'finalized',maxSupportedTransactionVersion:0});
+    const cancelDebit=cancelled.meta.preBalances[0]-cancelled.meta.postBalances[0];
+    assert.ok(cancelDebit>=cancelled.meta.fee && cancelDebit<=cancelAllowance);
     assert.equal(market.last.action,'cancel');
     assert.equal(market.active,null);
     await page.reload();

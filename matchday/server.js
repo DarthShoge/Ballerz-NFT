@@ -28,7 +28,8 @@ function getListingDesk() {
     new Connection(process.env.BALLERZ_DEVNET_RPC || 'https://api.devnet.solana.com','finalized'),
     Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(sponsorFile,'utf8')))),
     process.env.BALLERZ_LISTING_DB || fileURLToPath(new URL('listings.sqlite',dataDir)), undefined,
-    Number(process.env.BALLERZ_LISTING_REQUEST_LIMIT ?? 12)
+    Number(process.env.BALLERZ_LISTING_REQUEST_LIMIT ?? 12),
+    process.env.BALLERZ_LISTING_BUDGET_LAMPORTS===undefined ? undefined : Number(process.env.BALLERZ_LISTING_BUDGET_LAMPORTS)
   )).catch(() => { listingDesk=undefined; return null; });
   return listingDesk;
 }

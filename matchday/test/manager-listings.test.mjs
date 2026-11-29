@@ -14,6 +14,7 @@ test('seller approval is bound to terms, title, network, revision and the last v
   const mint=await PublicKey.createWithSeed(sponsor.publicKey,'ballerz-transfer-winger-v1',TOKEN_PROGRAM_ID);
   const ata=getAssociatedTokenAddressSync(mint,seller.publicKey);
   let height=90, owned=true, status=null, delegate;
+  let balance=1000000, unitFee=5000;
   const wires=new Set();
   const blockhash=Keypair.generate().publicKey.toBase58();
   function data(layout,fields) {
@@ -22,6 +23,7 @@ test('seller approval is bound to terms, title, network, revision and the last v
   }
   const rpc={
     getGenesisHash:async()=>'local',getBlockHeight:async()=>height,
+    getBalance:async()=>balance,getFeeForMessage:async msg=>({value:unitFee===null ? null : unitFee*msg.header.numRequiredSignatures}),
     getLatestBlockhash:async()=>({blockhash,lastValidBlockHeight:height+10}),
     getMinimumBalanceForRentExemption:async()=>1234,
     getSignatureStatuses:async()=>({value:[status]}),
@@ -45,12 +47,27 @@ test('seller approval is bound to terms, title, network, revision and the last v
   await assert.rejects(reviewedListing(web3,a.quote,market,{...terms,price:1}),/reviewed/);
   await assert.rejects(reviewedListing(web3,{...a.quote,wire:b.quote.wire},market,terms),/reviewed/);
   assert.equal(a.quote.net,100000);assert.equal(a.quote.total,130000);
+  assert.equal(a.quote.sponsorLamports,16234);
+  unitFee=null;
+  assert.ok((await desk.view()).sponsorship.unavailable);
+  await assert.rejects(desk.approve(a),/could not be verified/);
+  unitFee=5001;await assert.rejects(desk.approve(a),/costs changed/);unitFee=5000;
+  balance=1234+16234+11234-1;
+  const paused=await desk.view();
+  assert.equal(paused.sponsorship.list,false);
+  assert.equal(paused.sponsorship.cancel,true);
+  await assert.rejects(desk.prepare(terms),/budget/);
+  await assert.rejects(desk.approve(a),/budget/);
+  assert.equal(wires.size,0);
+  assert.equal(paused.sponsorship.committed,0);
+  balance++;
   owned=false;await assert.rejects(desk.approve(a),/Ownership/);owned=true;
   height=101;await assert.rejects(desk.approve(a),/expiry/);
   height=100;
   const [first,second]=await Promise.allSettled([desk.approve(a),desk.approve(b)]);
   assert.equal([first,second].filter(x=>x.status==='fulfilled').length,1);
   assert.equal(wires.size,1);
+  assert.equal((await desk.view()).sponsorship.committed,16234);
   height=101;
   status={confirmationStatus:'confirmed',err:null};
   assert.equal((await desk.view()).last.state,'pending');
@@ -72,6 +89,7 @@ test('seller approval is bound to terms, title, network, revision and the last v
   cancelTx.partialSign(seller);
   await desk.approve({...revoke,signed:cancelTx.serialize({requireAllSignatures:false}).toString('base64')});
   assert.equal((await desk.view()).last.action,'cancel');
+  assert.equal((await desk.view()).sponsorship.committed,2*16234+11234);
 });
 
 test('an unconfigured market reports its availability to the manager',async()=>{
@@ -89,6 +107,15 @@ test('match centre serves the wallet page and stays available when sponsorship i
   const origin=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
   assert.match(await (await fetch(origin)).text(),/href="\/listings.html"/);
   assert.equal((await fetch(origin+'/api/listings')).status,503);
+  const game=await fetch(origin+'/api/fixtures',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({opponent:'computer'})});
+  assert.equal(game.status,201);
+  const {id,key}=await game.json();
+  const view=await (await fetch(origin+'/api/fixtures/'+id,{headers:{authorization:'Bearer '+key}})).json();
+  const sheet=await fetch(origin+'/api/fixtures/'+id+'/ready',{method:'POST',
+    headers:{authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(view.defaults[0])});
+  assert.equal(sheet.status,200);
+  assert.ok((await sheet.json()).live);
   assert.match(await (await fetch(origin+'/listings.html')).text(),/Connect seller wallet/);
   assert.match((await fetch(origin+'/vendor/solana.js')).headers.get('content-type'),/javascript/);
 });
