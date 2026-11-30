@@ -4,14 +4,14 @@ import {weeklyExperience} from '../src/league-experience.js';
 import {GAME_WEEK_MS, GAME_YEAR_MS} from '../src/world-clock.js';
 
 export const version = 'reference-careers-v2';
-const weeksPerYear = GAME_YEAR_MS / GAME_WEEK_MS;
+export const weeksPerYear = GAME_YEAR_MS / GAME_WEEK_MS;
 const initialAge = 18;
 const initialAbility = 180;
 const ceiling = 720;
 const fixedRetirementAge = 41;
 const workloads = {reserve: 0, substitute: 30, regular: 90};
 const paths = Object.keys(workloads).concat('injured', 'fixed');
-const fixtureWeeks = Array.from({length: 18}, (_, i) => 1 + i * 3);
+export const fixtureWeeks = Array.from({length: 18}, (_, i) => 1 + i * 3);
 const positions = {
   winger: {
     physical: 'pace', technical: 'crossing', reading: 'offBall', family: 'wideForward', role: 'winger',
@@ -24,13 +24,13 @@ const positions = {
 };
 const retirementRisk = [.05, .10, .20, .35, .55, .75, 1];
 
-function exposure(position, minutes) {
+export function exposure(position, minutes) {
   if (!minutes) return weeklyExperience([]);
   const {family, role} = positions[position];
   return weeklyExperience([{family, role, playedMs: minutes * 60000}]);
 }
 
-function referencePlayer(position, seed) {
+export function referencePlayer(position, seed) {
   // Mulberry32. All copies draw aptitude, ageing offset and retirement in the
   // same order, so missing matches cannot change the draws for a given seed.
   let state = seed;
@@ -50,22 +50,22 @@ function referencePlayer(position, seed) {
 
 const totalAbility = skills => Object.values(skills).reduce((sum, value) => sum + value, 0);
 
-export function developWeek(skills, profile, age, trained, experience) {
-  const {physical, technical, reading, physicalTurn, technicalTurn} = positions[profile.position];
+export function developWeek(skills, profile, age, trained, experience, readingSkills = [positions[profile.position].reading]) {
+  const {physical, technical, physicalTurn, technicalTurn} = positions[profile.position];
   const maturity = age - profile.ageOffset;
   const learning = Math.max(.20, 1 - .046 * Math.max(0, maturity - 24));
   const headroom = Math.min(1, Math.max(0, ceiling - totalAbility(skills)) / 120);
   const gain = learning * profile.uptake * headroom;
   const change = {
     [physical]: -.00065 * skills[physical] * Math.max(0, maturity - physicalTurn),
-    [technical]: -.00012 * skills[technical] * Math.max(0, maturity - technicalTurn),
-    [reading]: 0,
-    decisions: 0
+    [technical]: -.00012 * skills[technical] * Math.max(0, maturity - technicalTurn)
   };
+  for (const skill of readingSkills) change[skill] = 0;
+  change.decisions = 0;
   if (trained) {
     change[physical] += .10 * gain;
     change[technical] += (.14 + .12) * gain; // team training plus one focused session
-    change[reading] += .08 * gain;
+    for (const skill of readingSkills) change[skill] += .08 * gain / readingSkills.length;
     change.decisions += .04 * gain;
   }
   for (const role of experience.roles) {
