@@ -25,7 +25,7 @@ jobs:
   payouts:
     name: Solana payout integration
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 17
     defaults:
       run:
         working-directory: matchday

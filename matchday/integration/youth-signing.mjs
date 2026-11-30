@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Keypair,Transaction } from '@solana/web3.js';
 import { openGrantLedger } from '../src/grant-ledger.js';
 import { openStore } from '../src/local-store.js';
+import { indexTransfers } from '../src/registration-index.js';
 import { GAME_YEAR_MS } from '../src/world-clock.js';
 import { reviewGrantPurchase } from '../src/purchase-sponsorship.js';
 import { fixedMint,signTrial,settleTrial } from '../scripts/transfer-trial.mjs';
@@ -43,6 +44,14 @@ export async function youthSigningJourney(rpc,payer,world) {
       ['0','187500','30000','1']);
     assert.equal(receipt.youthCredit.discountBB,62500);
     assert.deepEqual(await settleTrial(rpc,trial,ledger),receipt);
+    const matchday=openStore(sporting);
+    try {
+      const registration={genesis,sponsor:String(sponsor),bbMint:String(bbMint),players:{[playerMint]:'eastport-7'},
+        wallets:{[buyer.publicKey]:'northbank'},youthTreasuryWallet:String(seller.publicKey),grantLedger:file};
+      await indexTransfers(rpc,matchday.registration,registration,[trial,trial]);
+      const [entry]=matchday.registration.status();
+      assert.deepEqual([entry.seller,entry.buyer,entry.status,entry.reference],['treasury','northbank','finalized',receipt.signature]);
+    } finally {matchday.close();}
     const audit=new DatabaseSync(file,{readOnly:true});
     try {
       const total=audit.prepare(`SELECT COUNT(*) AS uses,SUM(json_extract(receipt,'$.youthCredit.discountBB')) AS bb

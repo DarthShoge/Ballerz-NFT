@@ -46,7 +46,7 @@ async function playFixture(store, accounts) {
   return {id, homeKey:key};
 }
 
-test('matchday payouts against a fresh Solana validator', {timeout:780_000}, async t => {
+test('matchday payouts against a fresh Solana validator', {timeout:840_000}, async t => {
   const world = mkdtempSync(join(tmpdir(), 'ballerz-payouts-'));
   const priorBudget=process.env.BALLERZ_LISTING_DB;
   process.env.BALLERZ_LISTING_DB=join(world,'purchase-budget.sqlite');
