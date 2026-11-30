@@ -30,6 +30,15 @@ export function loanTraining(db,loadConfig,clock=Date.now) {
     AND endAt>? ORDER BY startAt LIMIT 1`);
   const wallets=clubWallets(db),proof=walletProof(trainingAccess,clock);
   const byId=db.prepare('SELECT * FROM focused_sessions WHERE id=?');
+  const outcome=db.prepare(`SELECT r.beforeAbility,r.ability,c.beforeMilli,c.afterMilli FROM development_results r
+    LEFT JOIN development_skill_changes c ON c.session=r.session AND c.mint=r.mint AND c.skill=?
+    WHERE r.session=? AND r.mint=?`);
+  function reportedResult(row) {
+    const reading=outcome.get(row.skill,row.id,row.mint);
+    if (!reading) return null;
+    const {beforeAbility,ability,beforeMilli,afterMilli}=reading;
+    return {beforeAbility,ability,skillChange:beforeMilli===null ? null : {beforeMilli,afterMilli}};
+  }
   function transaction(mode,fn) {
     db.exec('BEGIN '+mode);
     try { const value=fn(); db.exec('COMMIT'); return value; }
@@ -87,8 +96,9 @@ export function loanTraining(db,loadConfig,clock=Date.now) {
         ...((parent || controlling) && {experience:experience.week(mint,world.week)}),
         loan:title.term && {borrower:title.terms.borrower,startAt:title.term.startAt,endAt:title.term.endAt},
         available:playerLimit-ownRows.filter(counts).length,
-        sessions:ownRows.filter(row=>row.wallet===wallet || (row.status==='completed' && (parent || controlling)))
+        sessions:ownRows.filter(row=>row.mint===mint && (row.wallet===wallet || (row.status==='completed' && (parent || controlling))))
           .map(row=>({club:row.club,skill:row.skill,status:row.status,weight:row.weight,
+            ...(row.status==='completed' && (parent || controlling) && {result:reportedResult(row)}),
             ...(row.wallet===wallet && row.status==='reserved' ? {id:row.id} : {})}))});
     }
     return {wallet,club:club ?? null,genesis:world.config.genesis,sponsor:world.config.sponsor,week:world.week,

@@ -1,9 +1,9 @@
 import { connectLoanWallet } from './loan-wallet.js';
 import { trainingAccess,trainingOrder } from './training-message.js';
+import { describeResult,skillName } from './training-result.js';
 
 const el=id=>document.getElementById(id);
 const club=id=>({northbank:'Northbank Athletic',eastport:'Eastport Rovers'})[id] ?? id;
-const skillName=value=>value==='firstTouch'?'First touch':value[0].toUpperCase()+value.slice(1);
 const time=ms=>new Date(ms).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'})+' UTC';
 let report,signer,unwatch,version=0,busy=false;
 function close() {
@@ -53,6 +53,11 @@ function render() {
     const item=document.createElement('li');
     item.textContent=skillName(session.skill)+' · '+club(session.club)+' · '+session.status+
       (session.weight===null?'':' · '+session.weight+'% weight');
+    if (Object.hasOwn(session,'result')) {
+      const detail=document.createElement('p');
+      detail.textContent=describeResult(session);
+      item.append(detail);
+    }
     if (session.status==='reserved' && player.canBook && session.club===report.club) {
       const cancel=document.createElement('button');cancel.textContent='Cancel reservation';cancel.disabled=busy;
       cancel.onclick=()=>order('cancel',session.id,session.skill);item.append(' ',cancel);
