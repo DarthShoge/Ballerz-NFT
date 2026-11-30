@@ -15,8 +15,9 @@ export async function intakePublication(rpc,world,config,ledger,sporting,creditM
   writeFileSync(manifest,JSON.stringify({opensAt:Date.now()+600000,throughYear:5}));
   const publish=async()=>JSON.parse((await promisify(execFile)(process.execPath,[script,operator,manifest],{
     env:{...process.env,BALLERZ_DEVNET_RPC:rpc.rpcEndpoint}})).stdout);
-  const report=await publish();
+  const [report,concurrent]=await Promise.all([publish(),publish()]);
   assert.deepEqual([report.retirements,report.availableStock,report.newReplacements],[1,1,0]);
+  assert.deepEqual(concurrent,report);
   assert.deepEqual(await publish(),report);
   const server=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{
     env:{...process.env,HOST:'127.0.0.1',PORT:'0',FIXTURE_DB:sporting},stdio:['ignore','pipe','pipe']});
