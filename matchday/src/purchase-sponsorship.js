@@ -36,7 +36,7 @@ export async function reviewPurchaseCosts(rpc,listing,buyer) {
 
 export async function reviewGrantPurchase(rpc,ledger,terms,buyer) {
   const quote=ledger.quote(terms,buyer);
-  const sponsorship=await reviewPurchaseCosts(rpc,{...terms,grant:quote.grant,disclosures:quote.disclosures},buyer);
+  const sponsorship=await reviewPurchaseCosts(rpc,{...terms,price:quote.price,wages:quote.wages,grant:quote.grant,disclosures:quote.disclosures},buyer);
   return {...quote,sponsorship};
 }
 
@@ -70,6 +70,7 @@ export async function withPurchaseAllowance(rpc,trial,operation,accept,ledger,re
     }
   }
   const shared=ledger?.sponsorConnection?.(file);
+  if (trial.youthCredit && !shared) throw Error('Reserve youth credits and sponsor approvals in the same private sale ledger.');
   const db=shared ?? new DatabaseSync(file);
   try {
     db.exec('PRAGMA busy_timeout=5000');

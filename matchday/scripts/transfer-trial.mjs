@@ -69,7 +69,8 @@ export async function signTrial(rpc, sponsor, seller, buyer, assets, {ledger,rev
   const rent = await rpc.getMinimumBalanceForRentExemption(MULTISIG_SIZE);
   const block = await rpc.getLatestBlockhash('confirmed');
   const listing = {...assets,...block,sponsor:sponsor.publicKey,seller:seller.publicKey,
-    version:version.publicKey,price:reviewedTerms?.price ?? 100000,wages:reviewedTerms?.wages ?? 30000};
+    version:version.publicKey,price:reviewedTerms?.price ?? 100000,wages:reviewedTerms?.wages ?? 30000,
+    ...(reviewedTerms?.youthCredit && {creditMint:reviewedTerms.youthCredit.mint})};
   if (ledger) {
     await ledger.assertNetwork(rpc);
     const quote=ledger.quote(listing,buyer.publicKey);
@@ -87,7 +88,7 @@ export async function signTrial(rpc, sponsor, seller, buyer, assets, {ledger,rev
   publication.sign(sponsor,seller,version);
   const purchase = purchaseListing(listing,buyer.publicKey);
   purchase.sign(sponsor,seller,buyer);
-  const trial = {listing,buyer:buyer.publicKey,...(reviewedTerms?.sportingReview && {
+  const trial = {listing,buyer:buyer.publicKey,...(reviewedTerms?.youthCredit && {youthCredit:reviewedTerms.youthCredit}),...(reviewedTerms?.sportingReview && {
     sportingReview:reviewedTerms.sportingReview}),publication:publication.serialize().toString('base64'),
     purchase:purchase.serialize().toString('base64')};
   // Commit the sole authorized revision before releasing spendable bytes.

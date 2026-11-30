@@ -18,6 +18,7 @@ import { cancelCurrentListing, purchaseListing } from '../src/player-transfer.js
 import { signTrial, setupTransferTrial, settleTrial, submitSigned } from '../scripts/transfer-trial.mjs';
 import { managerListingJourney } from './manager-listing-browser.mjs';
 import { grantSaleJourney } from './grant-sales.mjs';
+import { youthSigningJourney } from './youth-signing.mjs';
 import { wagePayrollJourney } from './wage-payroll.mjs';
 import { indexTransfers } from '../src/registration-index.js';
 
@@ -262,4 +263,6 @@ test('matchday payouts against a fresh Solana validator', {timeout:780_000}, asy
         OR sig IN (SELECT purchase FROM purchase_sponsorship WHERE publication=?)`).get(publication,publication).n,3);
     } finally {book.close();}
   });
+  await t.test('recover one treasury youth signing and one earned discount after finality',()=>
+    youthSigningJourney(rpc,payer,world));
 });

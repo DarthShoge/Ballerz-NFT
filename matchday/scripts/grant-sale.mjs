@@ -10,8 +10,8 @@ import { recoverSponsoredPurchase,reviewGrantPurchase } from '../src/purchase-sp
 import { parseTrial, settleTrial } from './transfer-trial.mjs';
 
 const [action, configPath, input] = process.argv.slice(2);
-if (!['register','review','settle','recover'].includes(action) || !configPath || !input)
-  throw new Error('Use grant-sale.mjs register|review|settle|recover operator.json input.json (or player mint for recover).');
+if (!['register','review','settle','recover','credits'].includes(action) || !configPath || !input)
+  throw new Error('Use grant-sale.mjs register|review|settle|recover|credits operator.json input (file, recovery mint or club).');
 const read = file => readFileSync(file,'utf8');
 const config = JSON.parse(read(configPath));
 const endpoint = process.env.BALLERZ_DEVNET_RPC || 'https://api.devnet.solana.com';
@@ -22,10 +22,13 @@ const genesis = local && config.validatorGenesis ? config.validatorGenesis : DEV
 if (await rpc.getGenesisHash()!==genesis) throw new Error('Unexpected grant settlement network.');
 const ledger = openGrantLedger(resolve(dirname(configPath),config.ledger),{
   genesis,treasury:new PublicKey(config.treasury),
-  controlGroups:new Map(Object.entries(config.controlGroups)),reviewHolds:config.reviewHolds,wageBursaries:config.wageBursaries
+  controlGroups:new Map(Object.entries(config.controlGroups)),reviewHolds:config.reviewHolds,wageBursaries:config.wageBursaries,
+  youthIntake:config.youthIntake && {...config.youthIntake,sporting:resolve(dirname(configPath),config.youthIntake.sporting)}
 });
 try {
-  if (action==='register' || action==='review') {
+  if (action==='credits') {
+    console.log(JSON.stringify(ledger.youthCredits(input),null,2));
+  } else if (action==='register' || action==='review') {
     const terms=JSON.parse(read(input));
     for (const key of ['bbMint','playerMint','sponsor','seller']) terms[key]=new PublicKey(terms[key]);
     if (action==='register') {

@@ -9,6 +9,7 @@ import { AccountLayout, AuthorityType, ASSOCIATED_TOKEN_PROGRAM_ID, MINT_SIZE, M
 import { FailedTransactionMetadata, LiteSVM } from 'litesvm';
 import { cancelListingVersion, publishListing, purchaseListing } from '../src/player-transfer.js';
 import { managerPurchase } from '../src/grant-ledger.js';
+import { youthDiscount,signingDisclosure } from '../src/youth-credits.js';
 
 test('underfunded wages roll back the fee and title; an expired signed purchase cannot close', () => {
   const svm = new LiteSVM().withSigverify(true).withBlockhashCheck(true);
@@ -123,4 +124,15 @@ test('underfunded wages roll back the fee and title; an expired signed purchase 
   const settled=svm.sendTransaction(prepareMixed());
   assert.ok(!(settled instanceof FailedTransactionMetadata),settled.toString());
   assert.deepEqual(balances(),[5000n,20000n,35000n,0n,0n,1n]);
+  const credit={mint:String(Keypair.generate().publicKey),club:'northbank',earnedYear:5,publishedFee:250000,discountBB:youthDiscount(250000)};
+  const youthCurrency=mint(buyer,217500n,0n), prospect=mint(seller,1n,0n), youthVersion=Keypair.generate();
+  const intake={...listing,bbMint:youthCurrency,playerMint:prospect,version:youthVersion.publicKey,
+    blockhash:svm.latestBlockhash(),price:credit.publishedFee-credit.discountBB,wages:30000,
+    disclosures:signingDisclosure(credit),grant:{...listing.grant,claim:0}};
+  send(publishListing(intake,rent(MULTISIG_SIZE)),home,youthVersion);
+  const signing=purchaseListing(intake,buyer);
+  send(signing,home,away);
+  assert.ok(svm.sendTransaction(signing) instanceof FailedTransactionMetadata);
+  assert.deepEqual([amount(youthCurrency,seller),amount(youthCurrency,sponsor),amount(youthCurrency,buyer),amount(prospect,buyer)],
+    [187500n,30000n,0n,1n]);
 });
