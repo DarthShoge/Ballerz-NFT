@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { sql } from './store.js';
 import { sportingRegister } from './sporting-register.js';
+import { retirementPilot } from './retirement.js';
 
 export function openStore(filename,clock=Date.now) {
   const db = new DatabaseSync(filename);
@@ -24,6 +25,7 @@ export function openStore(filename,clock=Date.now) {
       ON l.agreement=json_extract(r.value,'$.loan') WHERE l.returned=1))`);
   return {
     registration,
+    careers: retirementPilot(db,clock),
     create: (id, state, now=clock()) => registration.create(()=>create.run(id, JSON.stringify(state)),state,now),
     read: id => read.get(id),
     due: time => due.all(time),

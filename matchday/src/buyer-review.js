@@ -7,6 +7,7 @@ import { buyerMessage } from '../public/buyer-message.js';
 import { clubs } from './football.js';
 import { attachSaleLedger } from './incoming-transfers.js';
 import { officialResults } from './fixture-suspensions.js';
+import { retirementView } from './retirement.js';
 
 function initialise(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS transfer_acknowledgements(
@@ -29,7 +30,8 @@ function disclosure(db,mint,now) {
         !!db.prepare('SELECT 1 FROM loan_recall_requests WHERE agreement=?').get(id)})}));
   const suspension=db.prepare('SELECT remaining,checkedAt,revision FROM transfer_discipline WHERE mint=? AND results=?')
     .get(mint,officialResults(db)) ?? null;
-  return {...sale,loans,suspension:suspension && {...suspension}};
+  const career=retirementView(db,mint,now);
+  return {...sale,loans,suspension:suspension && {...suspension},...(career && {career})};
 }
 
 export async function buyerReviewApi(request,desk) {

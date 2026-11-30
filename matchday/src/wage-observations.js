@@ -1,5 +1,6 @@
 import { GAME_WEEK_MS,GAME_YEAR_MS,worldDate } from './world-clock.js';
 import { developmentAbility } from './development-ability.js';
+import { retirementView } from './retirement.js';
 
 const rates=[3000,5000,10000,20000,40000];
 const rule='pilot-eight-week-v1';
@@ -197,7 +198,8 @@ export function wageObservations(db,loadConfig,clock=Date.now) {
         ORDER BY s.slot DESC,s.position DESC LIMIT 1)=? ORDER BY p.player`).all(config.genesis,config.bbMint,config.sponsor,club);
     return rows.filter(p=>config.players?.[p.mint]===p.player).map(({mint,player})=>{
       const result=snapshot(mint,time);
-      return {player,lockedAnnualBB:result.current.lockedAnnualBB,nextLockedAnnualBB:result.nextLockedAnnualBB,
+      const career=retirementView(db,mint,asOf);
+      return {player,...(career && {career}),lockedAnnualBB:result.current.lockedAnnualBB,nextLockedAnnualBB:result.nextLockedAnnualBB,
         nextAnnualBB:result.nextLockedAnnualBB ?? result.estimate?.annualBB ?? null};
     });
   }

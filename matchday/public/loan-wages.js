@@ -1,5 +1,6 @@
 import { connectLoanWallet } from './loan-wallet.js';
 import { wageStatementMessage } from './wage-statement-message.js';
+import { careerOutlook } from './career-outlook.js';
 
 const el=id=>document.getElementById(id);
 const time=ms=>new Date(ms).toISOString().slice(0,16).replace('T',' ')+' UTC';
@@ -36,6 +37,9 @@ el('lookup').onsubmit=async event=>{
       li.textContent=row.name+' · Year '+result.year+' locked rate: '+rate(row.lockedAnnualBB)+
         ' · Year '+(result.year+1)+(row.nextLockedAnnualBB!=null?' locked rate: ':' estimate: ')+rate(row.nextAnnualBB);
       el('estimates').append(li);
+      const outlook=document.createElement('p');
+      outlook.textContent='Renewal planning · '+careerOutlook(row.career);
+      li.append(outlook);
     }
     el('yearly').hidden=!result.wageEstimates?.length;
     const incoming=result.incomingTransfers;

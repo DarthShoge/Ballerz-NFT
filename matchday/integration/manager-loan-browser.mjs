@@ -129,6 +129,7 @@ export async function managerLoanJourney(browser,origin,agreement,managers,check
     await parent.getByRole('button',{name:'Open statement with Solflare'}).click();
     await parent.getByText('Jude Kavan · Club funds · Funded 30,000 test BB · Remitted 0 test BB · Refunded 0 test BB').waitFor();
     await parent.getByText('Jude Kavan · Year 1 locked rate: 5,000 test BB · Year 2 locked rate: 5,000 test BB').waitFor();
+    await parent.getByText(/Renewal planning.*Year 1 retirement chance: 20%/).waitFor();
     await parent.getByRole('button',{name:'Close statement'}).click();
     assert.equal(await parent.locator('#sources li').count(),0);
     assert.equal(await parent.locator('#estimates li').count(),0);
