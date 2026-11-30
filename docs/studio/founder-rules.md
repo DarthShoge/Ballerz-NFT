@@ -126,6 +126,8 @@ Production tasks: [S14-04](backlog.md#s14-04) · [S15-01](backlog.md#s15-01) · 
 
 Approved on 22 November 2026. The six-fixture injury comparison will inform any later decision on permanent injury penalties.
 
+On 30 November 2026, the studio selected maturity age **28** for the onset of gradual goalkeeper reflex decline in the next playtest. Handling decline begins after maturity age **35** and the first goalkeeper retirement check occurs at age **35**. Compare the share of healthy regular keepers and wingers reaching 648 before choosing live rates. [Calibration results](career-calibration.md)
+
 <a id="development-results"></a>
 
 ## What a season of development should produce · agreed for playtesting

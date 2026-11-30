@@ -36,6 +36,10 @@ test('ability tapers near the ceiling and position changes which attributes age 
   assert.deepEqual(developWeek(max, winger, 18, true, idle), max);
   const keeper = {position: 'keeper', uptake: 1, ageOffset: 0};
   const keeperSkills = {reflexes: 45, handling: 45, positioning: 45, decisions: 45};
+  assert.deepEqual(developWeek(keeperSkills, keeper, 28, false, idle), keeperSkills);
+  closeTo(developWeek(keeperSkills, keeper, 29, false, idle).reflexes, 45 * (1 - .00065));
+  assert.equal(developWeek(keeperSkills, keeper, 35, false, idle).handling, 45);
+  closeTo(developWeek(keeperSkills, keeper, 36, false, idle).handling, 45 * (1 - .00012));
   const agedWinger = developWeek(fresh, winger, 34, false, idle);
   const agedKeeper = developWeek(keeperSkills, keeper, 34, false, idle);
   assert.ok(agedWinger.pace < agedKeeper.reflexes && agedKeeper.reflexes < 45);
@@ -73,9 +77,9 @@ test('one seed replays all five matched careers with six missed fixtures and ord
 
 test('published cohort meets the matched season bands and reproduces the career distribution', () => {
   const report = JSON.parse(execFileSync(process.execPath, [script], {encoding: 'utf8'}));
-  assert.equal(report.version, 'reference-careers-v1');
+  assert.equal(report.version, 'reference-careers-v2');
   assert.deepEqual(report.seeds, Array.from({length: 128}, (_, i) => i + 1));
-  for (const [position, reaches, median] of [['winger', 70, 648.99], ['keeper', 118, 668.61]]) {
+  for (const [position, reaches, median] of [['winger', 70, 648.99], ['keeper', 96, 655.57]]) {
     const result = report.results[position];
     assert.equal(result.matchedSeasonTargets, 128);
     assert.equal(result.paths.regular.reached648, reaches);
@@ -84,4 +88,14 @@ test('published cohort meets the matched season bands and reproduces the career 
     assert.equal(result.seasonOneInjuryLoss.median, 13.44);
   }
   assert.throws(() => career('keeper', 'regular', 0), /seed/);
+});
+
+test('replication cohort reproduces the approved age-28 playtest comparison', () => {
+  for (const [position, expected] of [['winger', 277], ['keeper', 381]]) {
+    let reaches = 0;
+    for (let seed = 129; seed <= 640; seed++) {
+      if (career(position, 'regular', seed).peak >= 648) reaches++;
+    }
+    assert.equal(reaches, expected);
+  }
 });

@@ -3,7 +3,7 @@ import {pathToFileURL} from 'node:url';
 import {weeklyExperience} from '../src/league-experience.js';
 import {GAME_WEEK_MS, GAME_YEAR_MS} from '../src/world-clock.js';
 
-export const version = 'reference-careers-v1';
+export const version = 'reference-careers-v2';
 const weeksPerYear = GAME_YEAR_MS / GAME_WEEK_MS;
 const initialAge = 18;
 const initialAbility = 180;
@@ -19,7 +19,7 @@ const positions = {
   },
   keeper: {
     physical: 'reflexes', technical: 'handling', reading: 'positioning', family: 'goalkeeper', role: 'goalkeeper',
-    physicalTurn: 30, technicalTurn: 35, retirementStart: 35
+    physicalTurn: 28, technicalTurn: 35, retirementStart: 35
   }
 };
 const retirementRisk = [.05, .10, .20, .35, .55, .75, 1];
