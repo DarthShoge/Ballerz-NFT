@@ -117,6 +117,19 @@ test('year-end waits for unresolved ownership and prior league results before dr
   assert.equal(w.peer.player(w.id).status,'retired');
 });
 
+test('one qualifying retirement issues one regular club credit across retries and later title sales',t=>{
+  const w=world(t,34);
+  for (let i=0;i<60;i++) w.appearance('league-'+i,w.epoch+Math.floor(i/12)*year+i+1,'northbank',w.original,10);
+  w.draws.push(99,99,99,99,0);
+  w.at(w.epoch+5*year);
+  assert.equal(w.peer.settleDue(),5);
+  w.sale('eastport');
+  w.at(w.epoch+9*year);
+  assert.equal(w.pilot.settleDue(),0);
+  const rows=w.db.prepare('SELECT mint,club,earnedYear FROM regular_youth_credits').all();
+  assert.deepEqual(rows.map(r=>({...r})),[{mint:w.mint,club:'northbank',earnedYear:5}]);
+});
+
 test('five-year workload comparison measures backup keepers separately',()=>{
   const command=fileURLToPath(new URL('../scripts/compare-retirement-service.mjs',import.meta.url));
   const rows=execFileSync(process.execPath,[command],{encoding:'utf8'}).trim().split(/\r?\n/).map(line=>JSON.parse(line));

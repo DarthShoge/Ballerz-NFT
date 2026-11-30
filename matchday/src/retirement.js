@@ -61,7 +61,12 @@ export function retirementPilot(db, clock = Date.now, draw = randomInt) {
       firstAge INTEGER NOT NULL CHECK(firstAge BETWEEN 1 AND 100),keeper INTEGER NOT NULL CHECK(keeper IN (0,1))) STRICT;
     CREATE TABLE IF NOT EXISTS career_year_ends(mint TEXT NOT NULL,year INTEGER NOT NULL,age INTEGER NOT NULL,
       percent INTEGER NOT NULL CHECK(percent BETWEEN 0 AND 100),retired INTEGER NOT NULL CHECK(retired IN (0,1)),
-      service TEXT NOT NULL,PRIMARY KEY(mint,year)) STRICT;`);
+      service TEXT NOT NULL,PRIMARY KEY(mint,year)) STRICT;
+    CREATE UNIQUE INDEX IF NOT EXISTS one_retirement_per_title ON career_year_ends(mint) WHERE retired=1;
+    CREATE VIEW IF NOT EXISTS regular_youth_credits AS SELECT y.mint,y.year AS earnedYear,
+      json_extract(y.service,'$.club') AS club,p.genesis,p.bb,p.sponsor
+      FROM career_year_ends y JOIN sporting_players p USING(mint)
+      WHERE y.retired=1 AND json_type(y.service,'$.qualifies')='true';`);
   function transaction(mode, work) {
     db.exec('BEGIN '+mode);
     try { const value=work(); db.exec('COMMIT'); return value; }

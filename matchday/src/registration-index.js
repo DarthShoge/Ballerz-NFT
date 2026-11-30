@@ -25,11 +25,13 @@ export function decodeTerms({listing,buyer}) {
 function observe(register,config,journal) {
   const {listing,buyer}=decodeTerms(journal);
   const mint=listing.playerMint.toBase58(), bb=listing.bbMint.toBase58(), sponsor=listing.sponsor.toBase58();
-  const player=config.players[mint], seller=config.wallets[listing.seller.toBase58()], destination=config.wallets[buyer.toBase58()];
+  const player=config.players[mint], destination=config.wallets[buyer.toBase58()];
+  const isIntake=config.youthTreasuryWallet===String(listing.seller);
+  const seller=isIntake?'treasury':config.wallets[listing.seller.toBase58()];
   if (listing.grant?.wageBursary && config.wallets[listing.grant.wageBursary.owner])
     throw Error('Restricted wage funding must use a separate wallet.');
   if (!clubs.some(c=>c.squad.some(p=>p.id===player)) || bb!==config.bbMint || sponsor!==config.sponsor ||
-      !clubs.some(c=>c.id===seller) || !clubs.some(c=>c.id===destination) || seller===destination)
+      (!isIntake && !clubs.some(c=>c.id===seller)) || !clubs.some(c=>c.id===destination) || seller===destination)
     throw new Error('Unknown sporting player, currency, sponsor or club wallet.');
   let signed=Transaction.from(Buffer.from(journal.purchase,'base64'));
   const withheld=!signed.signature && listing.grant;
@@ -43,6 +45,18 @@ function observe(register,config,journal) {
   if (!signed.verifySignatures() || !signed.serializeMessage().equals(purchaseListing(listing,buyer).serializeMessage()))
     throw new Error('Purchase signatures do not match the registration terms.');
   const reference=bs58.encode(signed.signature);
+  if (isIntake) {
+    const file=config.grantLedger ?? config.saleLedger;
+    if (!file || config.wallets[config.youthTreasuryWallet] || listing.grant?.revision!==0)
+      throw Error('A treasury signing needs its dedicated settlement journal and intake wallet.');
+    const ledger=new DatabaseSync(file,{readOnly:true});
+    try {
+      const sale=ledger.prepare(`SELECT s.receipt FROM grant_sales s JOIN treasury_youth_places p USING(mint)
+        WHERE s.signature=? AND s.revision=0 AND s.mint=? AND p.club=?`).get(reference,mint,destination);
+      if (!sale) throw Error('Unknown treasury youth signing or allocation.');
+      if (!sale.receipt) return;
+    } finally {ledger.close();}
+  }
   register.observe({reference,player,mint,bb,sponsor,seller,buyer:destination,genesis:config.genesis,
     terms:{listing,buyer,...((withheld || config.wageSettlement || journal.payrollApproval) && {payrollApproval:true})}});
 }
