@@ -13,5 +13,21 @@
       <table><thead><tr><th scope="col">Position</th><th scope="col">Replacement</th>
       <th scope="col">Expansion</th><th scope="col">From treasury stock</th></tr></thead><tbody></tbody></table>
       <p id="stock"></p></section>
-  </main><script type="module" src="/intake.js"></script>
+    <section id="draw" hidden><h2>Wonderkid allocation playtest</h2><p id="deadline"></p>
+      <h3>Original succession reserve</h3><ol id="reserved"></ol>
+      <h3>Regular intake</h3><ul id="regular"></ul>
+      <p id="order"></p><details><summary>Draw seed</summary><p id="seed"></p></details>
+      <form id="rank-form" hidden>
+        <h3>Prepare a signed ranking</h3>
+        <label for="club">Club</label><select id="club"></select>
+        <label>Retired player mint <input id="claim" required></label>
+        <label>Ranking revision <input id="revision" type="number" min="1" step="1" value="1" required></label>
+        <label for="choice">Next preference</label><select id="choice"></select>
+        <button type="button" id="add">Add choice</button> <button type="button" id="undo">Undo last choice</button>
+        <ol id="preferences"></ol><p id="ranking-note">An empty ranking withdraws your choices. Give the signed file to the pilot operator before the deadline.</p>
+        <button type="submit">Sign and download ranking</button><p id="ranking-status" role="status"></p>
+      </form>
+      <div id="outcome" hidden><h3>Allocation by pass</h3><ol id="picks"></ol></div>
+    </section>
+  </main><script src="/vendor/solana.js"></script><script type="module" src="/intake.js"></script>
 </body></html>
