@@ -84,6 +84,8 @@ const server = http.createServer(async (req, res) => {
       const career=/^\/api\/careers\/([a-z]+-\d+)$/.exec(url.pathname);
       const response = career ? (req.method==='GET' ?
         Response.json(db.careers.player(career[1]),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))
+        : url.pathname==='/api/intake' ? (req.method==='GET' ?
+          Response.json(db.intake.next(),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))
         : url.pathname.startsWith('/api/listings')
         ? await listingApi(request,await getListingDesk())
         : url.pathname.startsWith('/api/buyer-reviews') ? await buyerReviewApi(request,loanDesk)

@@ -35,6 +35,9 @@ test('only the allocated manager can reserve an earned credit, and competing sig
     await ledger.register({...terms,intake:window},0);
     return terms;
   }
+  sport.prepare('INSERT INTO intake_supply_market VALUES(1,?,?,?)').run(file,'pilot',String(other));
+  await assert.rejects(place(),/published supply market/);
+  sport.exec('DELETE FROM intake_supply_market');
   const early=await place({...intake,opensAt:now-5*GAME_YEAR_MS});
   assert.throws(()=>ledger.quote(early,buyer),/eligible regular/);
   const first=await place(), second=await place();
