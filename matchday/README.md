@@ -263,6 +263,8 @@ These are inputs to the career calibration in S14-04. The training report shows 
 
 Run `node scripts/calibrate-careers.mjs` from this directory to reproduce the matched winger and goalkeeper careers. Add `--seed 42` to inspect each season for one set of controls. [Published playtest results and assumptions](../docs/studio/career-calibration.md)
 
+Run `node scripts/compare-injury.mjs` to compare 16 weeks of training and ageing across six missed league fixtures at ages 18, 32 and 36. [Attribute and injury results](../docs/studio/career-calibration.md#six-missed-fixtures)
+
 ### Buying a player on loan
 
 From **Match centre → Transfer listings → Review loan and suspension terms**, select a registered player to see the borrower, agreed dates, outstanding return and wage split. A registered buying wallet can acknowledge the terms with a Solflare message. The financial worker requires a separate signed purchase. The grant-backed listing and purchase include the digest of that buyer's acknowledgement. A new reservation compares the latest report, and recovery of an existing reservation uses the original signed journal. [Loan resale decision](../docs/adr/0003-schedule-league-fixtures.md)

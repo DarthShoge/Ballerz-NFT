@@ -21,6 +21,27 @@ The injured regular missed six fixtures and 16 training weeks in the first seaso
 
 On 30 November 2026, the studio selected maturity age 28 for the keeper reflex playtest. Moving the onset from 30 to 28 reduced the number of regular keepers reaching 648 from 118 to 96 in the same 128 careers. On the next 512 seeds (129 through 640), 381 keepers (74.4%) and 277 wingers (54.1%) reached 648. The roughly 20 percentage point gap is an observed playtest result. Live ageing rates remain open. [Age-30 baseline](https://github.com/DarthShoge/Ballerz-NFT/blob/e51b03f/docs/studio/career-calibration.md) · [Comparison of decline and retirement ages](https://github.com/DarthShoge/Ballerz-NFT/issues/86#issuecomment-7265862365)
 
+## Six missed fixtures
+
+The S15-01 playtest follows the same 128 synthetic seeds under three workloads. A healthy regular plays and trains, a second copy keeps training but misses the matches, and an injured copy misses both. At ages 18, 32 and 36, all three start from the same healthy player's banked attributes at the end of week 15. The absence covers weeks 16–31, costing six full fixtures (540 minutes) and 16 training weeks. Each new age comparison starts from an uninterrupted career, with survival held constant to observe veterans. [Source decision](founder-rules.md#career-development) · [Issue #89](https://github.com/DarthShoge/Ballerz-NFT/issues/89)
+
+| Position and age | Change during absence from ordinary ageing | Shortfall from missed training | Additional shortfall from missed matches | Total gap to healthy copy |
+| --- | ---: | ---: | ---: | ---: |
+| Winger, 18 | 0.00 | 7.66 | 5.75 | 13.41 |
+| Keeper, 18 | 0.00 | 7.66 | 5.75 | 13.41 |
+| Winger, 32 | −3.93 | 2.87 | 2.10 | 4.97 |
+| Keeper, 32 | −3.52 | 2.62 | 1.91 | 4.53 |
+| Winger, 36 | −4.55 | 2.11 | 1.57 | 3.67 |
+| Keeper, 36 | −3.75 | 1.84 | 1.36 | 3.20 |
+
+Figures are mean ability contributions. The first column measures change from the injured player's own starting value. The last three compare the controls at the end of the absence. Rounding can affect the totals.
+
+For this comparison, the winger splits the existing reading contribution and its ordinary training allocation equally between off-the-ball movement and positioning. Match minutes still credit off-the-ball movement and decisions. This preserves the reference career's total ability and lets us measure defensive positioning separately. At age 32 the healthy winger lost 3.14 pace points and gained 0.24 positioning points. The injured winger lost 3.72 pace points and held positioning. At the same age, the healthy keeper gained 1.40 handling points while losing 2.99 reflex points. The injured keeper held handling and lost 3.52 reflex points.
+
+On return, all players resumed ordinary training in week 32 and played their first full fixture in week 34. At age 36, ability still fell slightly over those three weeks on average (0.16 for wingers and 0.11 for keepers) as ageing continued. The simulation applies no injury-specific permanent deduction. These results quantify the opportunity cost under that rule.
+
+From `matchday`, run `node scripts/compare-injury.mjs` for the full three-control breakdown and `node --test test/position-injury.test.mjs` to verify banking, ageing and recovery.
+
 ## Reproduce the experiment
 
 From the `matchday` directory, run the cohort, inspect one player's paired histories, or run the regression tests.
