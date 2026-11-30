@@ -53,6 +53,11 @@ test('only the allocated manager can reserve an earned credit, and competing sig
       youthCredit:q.youthCredit,buyer,payrollApproval:true};
   }
   const a=packet(first),b=packet(second);
+  const history=new DatabaseSync(file);
+  try {
+    history.prepare('INSERT INTO grant_sales(signature,mint,revision,journal,receipt) VALUES(?,?,0,?,?)')
+      .run('older-sale',key(),JSON.stringify({youthCredit:a.youthCredit}),'{}');
+  } finally {history.close();}
   assert.equal(ledger.youthCredits('northbank')[0].status,'available');
   config.youthIntake.managers.northbank=String(other);
   assert.throws(()=>ledger.checkBuyer(a.listing,buyer),/allocated/);

@@ -29,7 +29,7 @@ export function reservedPurchase(db,trial) {
 // amount are accepted from a manager's listing or purchase request.
 export function openGrantLedger(filename, {genesis, treasury, controlGroups, reviewHolds=[], wageBursaries=[], youthIntake: intakeConfig}) {
   const db = new DatabaseSync(filename);
-  db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS grant_market (id INTEGER PRIMARY KEY CHECK(id=1), genesis TEXT NOT NULL, treasury TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS grant_sporting_source (mint TEXT PRIMARY KEY, filename TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS purchase_grants (
@@ -158,6 +158,8 @@ export function openGrantLedger(filename, {genesis, treasury, controlGroups, rev
         if (this.pending(trial.listing.playerMint)) throw new Error('Reconcile the pending grant sale first.');
         db.prepare('INSERT INTO grant_sales(signature,mint,revision,journal) VALUES(?,?,?,?)')
           .run(signature,address(trial.listing.playerMint),grant.revision,journal);
+        if (youthCredit) db.prepare('INSERT INTO youth_credit_uses(retiredMint,prospect,signature) VALUES(?,?,?)')
+          .run(youthCredit.mint,address(trial.listing.playerMint),signature);
         if (!authorize) throw Error('A new sale requires its sponsor allowance.');
         authorize();
         return null;
@@ -171,8 +173,8 @@ export function openGrantLedger(filename, {genesis, treasury, controlGroups, rev
         const changed = db.prepare('UPDATE purchase_grants SET claim=?,owner=?,revision=revision+1 WHERE mint=? AND revision=?')
           .run(receipt.grant.carried,address(buyer),row.mint,row.revision);
         if (!changed.changes) throw new Error('Grant revision changed before finality.');
-        const {youthCredit}=JSON.parse(row.journal);
-        if (youthCredit) receipt={...receipt,youthCredit};
+        if (db.prepare('SELECT 1 FROM youth_credit_uses WHERE signature=?').get(row.signature))
+          receipt={...receipt,youthCredit:JSON.parse(row.journal).youthCredit};
         db.prepare('UPDATE grant_sales SET receipt=? WHERE signature=?').run(JSON.stringify(receipt),receipt.signature);
         return receipt;
       });

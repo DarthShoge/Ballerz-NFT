@@ -13,13 +13,14 @@ export function youthDiscount(fee) {
 }
 
 // One authoritative retirement register and sale journal per pilot market.
-// The unique index covers pending authorizations and finalized receipts.
+// Only a checked reservation can spend a credit. Historical transfer journal
+// extensions were not signed youth terms and cannot establish a claim.
 export function youthIntake(db, filename, genesis, config) {
   db.exec(`CREATE TABLE IF NOT EXISTS treasury_youth_places(
     mint TEXT PRIMARY KEY,club TEXT NOT NULL,fee INTEGER NOT NULL,wages INTEGER NOT NULL,
     opensAt INTEGER NOT NULL,closesAt INTEGER NOT NULL,register TEXT NOT NULL) STRICT;
-    CREATE UNIQUE INDEX IF NOT EXISTS one_youth_credit_use ON grant_sales(json_extract(journal,'$.youthCredit.mint'))
-      WHERE json_extract(journal,'$.youthCredit.mint') IS NOT NULL;`);
+    CREATE TABLE IF NOT EXISTS youth_credit_uses(retiredMint TEXT PRIMARY KEY,prospect TEXT UNIQUE NOT NULL,
+      signature TEXT UNIQUE NOT NULL REFERENCES grant_sales(signature) ON DELETE CASCADE) STRICT;`);
   function source() {
     if (!config?.sporting || !config.treasuryWallet) throw Error('Configure the private youth intake market.');
     return realpathSync(config.sporting);
@@ -70,7 +71,7 @@ export function youthIntake(db, filename, genesis, config) {
       if (pinned && sport.prepare('SELECT ledger FROM youth_credit_market WHERE id=1').get()?.ledger!==realpathSync(filename))
         throw Error('Read the authoritative youth credit settlement journal.');
       const issued=sport.prepare('SELECT mint,earnedYear FROM regular_youth_credits WHERE club=? AND genesis=? ORDER BY earnedYear,mint').all(club,genesis);
-      const use=db.prepare("SELECT receipt FROM grant_sales WHERE json_extract(journal,'$.youthCredit.mint')=?");
+      const use=db.prepare('SELECT receipt FROM youth_credit_uses JOIN grant_sales USING(signature) WHERE retiredMint=?');
       return issued.map(credit=>{
         const row=use.get(credit.mint);
         if (!row) return {...credit,status:'available'};
@@ -105,7 +106,7 @@ export function youthIntake(db, filename, genesis, config) {
           .get(terms.creditMint,place.club,genesis,String(terms.bbMint),String(terms.sponsor),GAME_YEAR_MS,place.opensAt);
         const discountBB=youthDiscount(place.fee);
         if (!earned || !discountBB) throw Error('No eligible regular credit for this intake.');
-        if (db.prepare("SELECT 1 FROM grant_sales WHERE json_extract(journal,'$.youthCredit.mint')=?").get(earned.mint))
+        if (db.prepare('SELECT 1 FROM youth_credit_uses WHERE retiredMint=?').get(earned.mint))
           throw Error('The youth credit is already reserved or redeemed.');
         credit={...earned,publishedFee:place.fee,discountBB};
       }
