@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { sql } from './store.js';
 import { sportingRegister } from './sporting-register.js';
 import { retirementPilot } from './retirement.js';
+import { intakeReports } from './intake-supply.js';
 
 export function openStore(filename,clock=Date.now) {
   const db = new DatabaseSync(filename);
@@ -26,6 +27,7 @@ export function openStore(filename,clock=Date.now) {
   return {
     registration,
     careers: retirementPilot(db,clock),
+    intake: intakeReports(db,clock),
     create: (id, state, now=clock()) => registration.create(()=>create.run(id, JSON.stringify(state)),state,now),
     read: id => read.get(id),
     due: time => due.all(time),

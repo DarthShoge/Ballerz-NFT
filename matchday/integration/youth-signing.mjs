@@ -8,6 +8,7 @@ import { indexTransfers } from '../src/registration-index.js';
 import { GAME_YEAR_MS } from '../src/world-clock.js';
 import { reviewGrantPurchase } from '../src/purchase-sponsorship.js';
 import { fixedMint,signTrial,settleTrial } from '../scripts/transfer-trial.mjs';
+import { intakePublication } from './intake-publication.mjs';
 
 export async function youthSigningJourney(rpc,payer,world) {
   const seller=Keypair.generate(),buyer=Keypair.generate(),creditMint=String(Keypair.generate().publicKey);
@@ -20,7 +21,7 @@ export async function youthSigningJourney(rpc,payer,world) {
   store.worldStart(now-8*GAME_YEAR_MS);
   store.close();
   const sport=new DatabaseSync(sporting);
-  sport.prepare('INSERT INTO sporting_players VALUES(?,?,?,?,?)').run('retiree',creditMint,genesis,String(bbMint),String(sponsor));
+  sport.prepare('INSERT INTO sporting_players VALUES(?,?,?,?,?)').run('northbank-9',creditMint,genesis,String(bbMint),String(sponsor));
   sport.prepare('INSERT INTO career_year_ends VALUES(?,5,39,100,1,?)').run(creditMint,JSON.stringify({club:'northbank',qualifies:true}));
   sport.close();
   const config={genesis,treasury:Keypair.generate().publicKey,
@@ -30,6 +31,7 @@ export async function youthSigningJourney(rpc,payer,world) {
   let ledger=openGrantLedger(file,config);
   try {
     const terms={...assets,sponsor,seller:seller.publicKey};
+    await intakePublication(rpc,world,config,file,sporting,creditMint,playerMint);
     await ledger.register({...terms,intake:{club:'northbank',fee:250000,wages:30000,opensAt:now-1000,closesAt:now+600000}},0);
     const review=await reviewGrantPurchase(rpc,ledger,{...terms,creditMint},buyer.publicKey);
     assert.deepEqual([review.price,review.wages,review.youthCredit.discountBB],[187500,30000,62500]);

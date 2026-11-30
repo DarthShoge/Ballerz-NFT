@@ -33,9 +33,14 @@ export function youthIntake(db, filename, genesis, config) {
     transferTerms({price:place.fee,wages:place.wages});
     const sport=new DatabaseSync(file);
     try {
-      sport.exec('PRAGMA busy_timeout=5000');
+      sport.exec('PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
       // Fail before pinning if the configured file has not been migrated.
       sport.prepare('SELECT mint FROM regular_youth_credits LIMIT 0').all();
+      if (sport.prepare("SELECT 1 FROM sqlite_schema WHERE name='intake_supply_market'").get()) {
+        const supply=sport.prepare('SELECT ledger,genesis,treasury FROM intake_supply_market WHERE id=1').get();
+        if (supply && (supply.ledger!==realpathSync(filename) || supply.genesis!==genesis || supply.treasury!==String(terms.seller)))
+          throw Error('The intake signing must use the published supply market.');
+      }
       if (sport.prepare('SELECT 1 FROM sporting_players WHERE genesis<>? OR bb<>? OR sponsor<>? LIMIT 1')
         .get(genesis,String(terms.bbMint),String(terms.sponsor))) throw Error('The sporting register belongs to a different market.');
       sport.exec(`CREATE TABLE IF NOT EXISTS youth_credit_market(id INTEGER PRIMARY KEY CHECK(id=1),
@@ -43,6 +48,7 @@ export function youthIntake(db, filename, genesis, config) {
       sport.prepare('INSERT OR IGNORE INTO youth_credit_market VALUES(1,?,?,?,?,?)')
         .run(realpathSync(filename),genesis,String(terms.bbMint),String(terms.sponsor),config.treasuryWallet);
       checkMarket(sport,terms);
+      sport.exec('COMMIT');
     } finally {sport.close();}
     db.prepare('INSERT INTO treasury_youth_places VALUES(?,?,?,?,?,?,?)')
       .run(String(terms.playerMint),place.club,place.fee,place.wages,place.opensAt,place.closesAt,file);
