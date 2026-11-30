@@ -27,6 +27,9 @@ export function youthIntake(db, filename, genesis, config) {
   }
   function bind(terms,place) {
     const file=source();
+    if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='intake_supply_register'").get() &&
+        !db.prepare('SELECT 1 FROM intake_supply_register WHERE register=? AND treasury=?').get(file,String(terms.seller)))
+      throw Error('The intake signing must use the published supply register and treasury.');
     if (String(terms.seller)!==config.treasuryWallet || !clubs.some(c=>c.id===place.club) ||
         !Number.isSafeInteger(place.opensAt) || !Number.isSafeInteger(place.closesAt) ||
         place.opensAt<0 || place.closesAt<=place.opensAt) throw Error('Invalid treasury youth allocation.');

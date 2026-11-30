@@ -64,6 +64,14 @@ export function intakeReports(db,clock=Date.now) {
       if (!ledger || db.prepare('SELECT genesis FROM sales.grant_market WHERE id=1').get()?.genesis!==snapshot.genesis)
         throw Error('Use the intake sale ledger for this network.');
       const path=realpathSync(ledger);
+      const register=realpathSync(db.prepare("SELECT file FROM pragma_database_list WHERE name='main'").get().file);
+      if (db.prepare('SELECT 1 FROM sales.treasury_youth_places WHERE register<>? LIMIT 1').get(register))
+        throw Error('The sale ledger already uses a different sporting register.');
+      db.exec(`CREATE TABLE IF NOT EXISTS sales.intake_supply_register(id INTEGER PRIMARY KEY CHECK(id=1),
+        register TEXT NOT NULL,treasury TEXT NOT NULL) STRICT`);
+      db.prepare('INSERT OR IGNORE INTO sales.intake_supply_register VALUES(1,?,?)').run(register,snapshot.treasury);
+      if (!db.prepare('SELECT 1 FROM sales.intake_supply_register WHERE register=? AND treasury=?').get(register,snapshot.treasury))
+        throw Error('The sale ledger already uses a different supply register or treasury.');
       if (db.prepare("SELECT 1 FROM sqlite_schema WHERE name='youth_credit_market'").get()) {
         const market=db.prepare('SELECT ledger,genesis,treasury FROM youth_credit_market WHERE id=1').get();
         if (!market || market.genesis!==snapshot.genesis || market.treasury!==snapshot.treasury ||
@@ -96,8 +104,10 @@ export function intakeReports(db,clock=Date.now) {
       const unavailable=db.prepare(`SELECT 1 FROM intake_stock_places WHERE mint=? UNION ALL
         SELECT 1 FROM career_year_ends WHERE mint=? AND retired=1 LIMIT 1`);
       const allocated=db.prepare('SELECT 1 FROM sales.treasury_youth_places WHERE mint=?');
-      const pending=db.prepare('SELECT 1 FROM sales.grant_sales WHERE mint=? AND receipt IS NULL');
-      const stock=snapshot.stock.filter(({mint})=>!unavailable.get(mint,mint) && !allocated.get(mint) && !pending.get(mint));
+      const soldOrPending=db.prepare(`SELECT 1 FROM sales.grant_sales WHERE mint=? AND receipt IS NULL UNION ALL
+        SELECT 1 FROM sales.purchase_grants WHERE mint=? AND owner<>? LIMIT 1`);
+      const stock=snapshot.stock.filter(({mint})=>!unavailable.get(mint,mint) && !allocated.get(mint) &&
+        !soldOrPending.get(mint,mint,snapshot.treasury));
       const supply=planSupply(retirements,stock,replacementMix,extra);
       const report={opensAt,throughYear,publishedAt:now,inventorySlot:snapshot.slot,...supply};
       db.prepare('INSERT INTO intake_supply_reports VALUES(?,?,?)').run(opensAt,request,JSON.stringify(report));
