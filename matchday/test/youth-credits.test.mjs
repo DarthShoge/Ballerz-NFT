@@ -63,6 +63,13 @@ test('only the allocated manager can reserve an earned credit, and competing sig
   assert.throws(()=>ledger.checkBuyer(a.listing,buyer),/allocated/);
   assert.deepEqual(ledger.quote(first,other).youthCredit,a.youthCredit);
   config.youthIntake.managers.northbank=String(buyer);
+  config.youthIntake.treasuryWallet=String(other);
+  assert.throws(()=>ledger.checkBuyer(a.listing,buyer),/treasury wallet changed/);
+  config.youthIntake.treasuryWallet=String(seller);
+  config.youthIntake.sporting=file;
+  assert.throws(()=>ledger.checkBuyer(a.listing,buyer),/register or treasury wallet changed/);
+  config.youthIntake.sporting=sporting;
+  ledger.checkBuyer(a.listing,buyer);
   config.controlGroups.set(String(buyer),'treasury');
   assert.throws(()=>ledger.checkBuyer(a.listing,buyer),/Independent/);
   config.controlGroups.set(String(buyer),'north');

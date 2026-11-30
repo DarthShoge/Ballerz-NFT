@@ -82,6 +82,8 @@ export function youthIntake(db, filename, genesis, config) {
     } finally {sport.close();}
   }
   function checkBeforeSend(terms,buyer,place) {
+    if (source()!==place.register || config.treasuryWallet!==String(terms.seller))
+      throw Error('The configured intake register or treasury wallet changed.');
     const sport=new DatabaseSync(place.register,{readOnly:true});
     try {checkMarket(sport,terms);checkClub(sport,place.club,buyer);} finally {sport.close();}
   }
