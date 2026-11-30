@@ -5,8 +5,15 @@ import * as web3 from '@solana/web3.js';
 import { reviewedListing } from '../public/reviewed-listing.js';
 import { AccountLayout, MintLayout, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from '@solana/spl-token';
 import { openListingDesk, listingApi } from '../src/manager-listings.js';
+import { publishListing } from '../src/player-transfer.js';
+import bs58 from 'bs58';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { createHmac } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 test('seller approval is bound to terms, title, network, revision and the last valid block',async t=>{
@@ -33,7 +40,9 @@ test('seller approval is bound to terms, title, network, revision and the last v
         ...(delegate && {delegate,delegateOption:1,delegatedAmount:1n})}):null
   };
   await assert.rejects(openListingDesk(rpc,sponsor,':memory:','wrong'),/network/);
-  const desk=await openListingDesk(rpc,sponsor,':memory:','local',3);t.after(()=>desk.close());
+  const dir=mkdtempSync(join(tmpdir(),'listing-policy-')), file=join(dir,'desk.db');
+  const desk=await openListingDesk(rpc,sponsor,file,'local',3);
+  t.after(()=>{desk.close();rmSync(dir,{recursive:true,force:true});});
   const terms={action:'list',seller:seller.publicKey.toBase58(),price:100000,revision:0};
   async function signed() {
     const packet=await desk.prepare(terms);
@@ -42,6 +51,10 @@ test('seller approval is bound to terms, title, network, revision and the last v
     return {...packet,signed:tx.serialize({requireAllSignatures:false}).toString('base64')};
   }
   const a=await signed(),b=await signed();
+  assert.match(a.quote.policy.risk,/retirement outlook/);
+  const oldQuote={...a.quote,policy:{...a.quote.policy,risk:'Previous policy'}};
+  const oldSeal=createHmac('sha256',sponsor.secretKey).update('Ballerz manager listing v1\n'+JSON.stringify(oldQuote)).digest('hex');
+  await assert.rejects(desk.approve({...a,quote:oldQuote,seal:oldSeal}),/disclosures changed/);
   const market=await desk.view(terms.seller);
   await reviewedListing(web3,a.quote,market,terms);
   await assert.rejects(reviewedListing(web3,a.quote,market,{...terms,price:1}),/reviewed/);
@@ -93,10 +106,23 @@ test('seller approval is bound to terms, title, network, revision and the last v
   height=publish.quote.expiry+1;
   const expired=await desk.view(terms.seller);
   assert.equal(expired.active,null);assert.equal(expired.delegated.version,publish.quote.version);
+  // Simulate reopening a journal that predates the current policy.
+  const journal=new DatabaseSync(file);
+  try {
+    const version=Keypair.generate(), oldDigest='a'.repeat(64);
+    const historical=publishListing({sponsor:sponsor.publicKey,seller:seller.publicKey,playerMint:mint,
+      bbMint:new PublicKey(market.bbMint),version:version.publicKey,blockhash,lastValidBlockHeight:publish.quote.expiry,
+      price:terms.price,wages:publish.quote.wages,disclosures:oldDigest},rent);
+    historical.sign(sponsor,seller,version);
+    journal.prepare('UPDATE manager_listings SET wire=?,sig=?,version=? WHERE version=?').run(
+      historical.serialize().toString('base64'),bs58.encode(historical.signature),version.publicKey.toBase58(),publish.quote.version);
+    delegate=version.publicKey;
+    assert.equal((await desk.view()).delegated.disclosures,oldDigest);
+  } finally {journal.close();}
   await assert.rejects(desk.prepare({...terms,revision:expired.revision}),/budget/);
   const cancelIntent={...terms,action:'cancel',revision:expired.revision};
   const revoke=await desk.prepare(cancelIntent);
-  const cancelTx=await reviewedListing(web3,revoke.quote,expired,cancelIntent);
+  const cancelTx=await reviewedListing(web3,revoke.quote,await desk.view(terms.seller),cancelIntent);
   cancelTx.partialSign(seller);
   await desk.approve({...revoke,signed:cancelTx.serialize({requireAllSignatures:false}).toString('base64')});
   assert.equal((await desk.view()).last.action,'cancel');

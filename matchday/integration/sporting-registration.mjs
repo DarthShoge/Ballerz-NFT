@@ -69,9 +69,15 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     assert.equal(final.reference,receipt.signature);
     assert.equal(final.effectiveAt,receipt.blockTime*1000);
     assert.equal(final.firstFixture,id);
+    await promisify(execFile)(process.execPath,[fileURLToPath(new URL('../scripts/enrol-retirement.mjs',import.meta.url)),
+      fixtureDb,String(trial.listing.playerMint),'1','34'],{env});
     await registration.getByText(/First eligible fixture is this match/).waitFor();
     await page.getByLabel('Starting player').selectOption('eastport-7');
     await page.getByRole('button',{name:/Start Jude Kavan in place of/}).click();
+    await page.getByLabel('Starting player').selectOption('northbank-7');
+    await page.getByRole('button',{name:'View profile'}).click();
+    await page.getByRole('dialog').getByText(/Year 1 retirement chance: 20%/).waitFor();
+    await page.getByRole('dialog').getByRole('button',{name:'Close'}).click();
     const submitted=page.waitForResponse(r=>r.url().endsWith('/ready') && r.request().method()==='POST');
     await page.getByRole('button',{name:'Submit team sheet'}).click();
     assert.equal((await submitted).status(),200);
@@ -220,6 +226,7 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     await buyerPage.getByRole('button',{name:'Refresh review'}).click();
     await buyerPage.getByText(/1 match.*Verified/).waitFor();
     let [{report}]=await (await fetch(origin+'/api/buyer-reviews')).json();
+    await buyerPage.getByText(/Year 1 retirement chance: 20%.*A buyer starts a new service spell/).waitFor();
     const wallet=String(managers.borrower.publicKey);
     await buyerPage.exposeFunction('reviewSignature',bytes=>{
       assert.equal(Buffer.from(bytes).toString(),buyerMessage(report,wallet));

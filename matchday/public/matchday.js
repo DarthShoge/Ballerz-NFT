@@ -1,4 +1,5 @@
 import { animatePitch } from './live-pitch.js';
+import { careerOutlook } from './career-outlook.js';
 import {phaseSlot, phases, roleEditor, starterSelector, targetValue, validRoles} from './role-selection.js';
 
 const app = document.querySelector("#app");
@@ -575,6 +576,13 @@ function openProfile(trigger) {
       `<div><dt>${label}</dt><dd>${attributeCell(attributeValue(player, key))}</dd></div>`).join("")}</dl></section>`).join("")}
   </div>`;
   profile.showModal();
+  const outlook=document.createElement('p');
+  profile.querySelector('.profile-scale').after(outlook);
+  fetch('/api/careers/'+encodeURIComponent(id),{cache:'no-store'}).then(response=>{
+    if (!response.ok) throw Error();
+    return response.json();
+  }).then(view=>{outlook.textContent=careerOutlook(view);})
+    .catch(()=>{outlook.textContent='Retirement outlook unavailable.';});
 }
 function roster(club, plan, scout = false) {
   const group = attributeGroups[rosterGroup];

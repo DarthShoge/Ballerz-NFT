@@ -34,6 +34,15 @@ function getListingDesk() {
   return listingDesk;
 }
 const worldStart = db.worldStart(configuredStart);
+if (worldStart!==null) {
+  const settleCareers=()=>{
+    if (Date.now()<worldStart) return;
+    try { db.careers.settleDue(); }
+    catch (error) { console.error('Retirement pilot settlement failed:',error.message); }
+  };
+  settleCareers();
+  setInterval(settleCareers,60000).unref();
+}
 if (loanDesk && worldStart!==null) {
   const wages=loanDesk.wageObservations();
   function captureWeeklyAbility() {
@@ -72,7 +81,10 @@ const server = http.createServer(async (req, res) => {
         parts.push(part);
       }
       const request = new Request(url, {method:req.method, headers:req.headers, body: parts.length ? Buffer.concat(parts) : undefined});
-      const response = url.pathname.startsWith('/api/listings')
+      const career=/^\/api\/careers\/([a-z]+-\d+)$/.exec(url.pathname);
+      const response = career ? (req.method==='GET' ?
+        Response.json(db.careers.player(career[1]),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))
+        : url.pathname.startsWith('/api/listings')
         ? await listingApi(request,await getListingDesk())
         : url.pathname.startsWith('/api/buyer-reviews') ? await buyerReviewApi(request,loanDesk)
         : url.pathname.startsWith('/api/loans/') ? await loanApi(request,loanDesk)

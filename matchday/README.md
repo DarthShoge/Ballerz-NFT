@@ -265,6 +265,24 @@ Run `node scripts/calibrate-careers.mjs` from this directory to reproduce the ma
 
 Run `node scripts/compare-injury.mjs` to compare 16 weeks of training and ageing across six missed league fixtures at ages 18, 32 and 36. [Attribute and injury results](../docs/studio/career-calibration.md#six-missed-fixtures)
 
+### Retirement risk and service playtest
+
+In the local Matchday pilot, a squad player's **View profile**, **Transfer listings → Buyer review**, and the owner's **Club loan wages → Annual player wages** renewal-planning view show the same year-end outlook. The risk uses the verified age the player will have at the shared year-end. Outfield checks begin at age 32 and goalkeeper checks at 35. The seven annual chances are 5%, 10%, 20%, 35%, 55%, 75% and 100%. An unenrolled player shows that the verified age is missing. An enrolled player's buyer acknowledgement includes the outlook and the new owner's service reset.
+
+Enrol a finalized registered test title using `node scripts/enrol-retirement.mjs existing-sporting.sqlite PLAYER_MINT CURRENT_GAME_YEAR VERIFIED_YEAR_END_AGE` from `matchday`. The position comes from the bound squad player. Enrolment is immutable and safe to retry. The server checks enrolled titles on startup and every minute against the shared game clock. A due year with an unresolved registered transfer or unfinished prior league fixture waits for reconciliation. Each committed outcome is keyed by title and closing year. Later transfers, restarts and missed ticks preserve the result. The comparison records retirement and the closing club's service in SQLite. It grants no BB or youth entitlement and makes no change to the playing NFT, its honours or squad eligibility. Binding renewals are tracked separately in S12-01.
+
+The service test requires five full game years in the same club ownership spell and 60 verified league appearances for that club across at least three years. A nonzero appearance counts once per fixture regardless of role changes. Actual milliseconds played determine the optional 2,700-minute comparison. The pilot uses finalized club identities for Teams. Changing manager wallets within a Team preserves service. Selling the footballer to another club starts a new spell, including after a buyback. Games played for a borrowing club do not count as appearances for the owner. Closing evidence uses events strictly before the year boundary.
+
+Run `node scripts/compare-retirement-service.mjs` to repeat the five-year workload comparison. Each row contains 36 equally weighted scenarios over six appearance frequencies and six playing-time patterns. Wingers make 10–15 appearances per year at 35–60 minutes each, starting keepers make 13–18 at 80–90 minutes, and backup keepers make 8–13 with a varying mix of 90-minute starts and 20-minute relief appearances.
+
+| Role | Qualify on years and appearances | Also meet 2,700 minutes |
+| --- | ---: | ---: |
+| Winger | 24/36 | 18/36 |
+| Starting keeper | 36/36 | 36/36 |
+| Backup keeper | 12/36 | 7/36 |
+
+These counts describe the specified workloads. The minutes condition remains a playtest comparison. [Service rules](../docs/studio/founder-rules.md#retirement-pilot) · [S15-02](https://github.com/DarthShoge/Ballerz-NFT/issues/90)
+
 ### Buying a player on loan
 
 From **Match centre → Transfer listings → Review loan and suspension terms**, select a registered player to see the borrower, agreed dates, outstanding return and wage split. A registered buying wallet can acknowledge the terms with a Solflare message. The financial worker requires a separate signed purchase. The grant-backed listing and purchase include the digest of that buyer's acknowledgement. A new reservation compares the latest report, and recovery of an existing reservation uses the original signed journal. [Loan resale decision](../docs/adr/0003-schedule-league-fixtures.md)

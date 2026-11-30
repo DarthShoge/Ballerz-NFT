@@ -1,5 +1,6 @@
 import { connectLoanWallet } from './loan-wallet.js';
 import { buyerMessage } from './buyer-message.js';
+import {careerOutlook} from './career-outlook.js';
 
 const el=id=>document.getElementById(id);
 let players=[],busy=false;
@@ -13,6 +14,7 @@ function render() {
   el('sign').disabled=busy || !player?.report.suspension;
   if (!player) return;
   const {parent,loans,suspension}=player.report;
+  el('career').textContent=careerOutlook(player.report.career)+(player.report.career?' A buyer starts a new service spell.':'');
   el('player').textContent=player.name;
   el('owner').textContent='Registered parent club · '+parent;
   el('loans').replaceChildren(...(loans.length?loans.map(loan=>

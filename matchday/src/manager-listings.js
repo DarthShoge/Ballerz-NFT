@@ -10,7 +10,7 @@ import { listingSponsorship } from './listing-sponsorship.js';
 
 const policy = {
   name:'Trial winger', wages:30000, commission:0, grantRecovery:0, arrears:0,
-  risk:'No retirement draw or youth credit is enabled for this trial player.',
+  risk:'Check the registered player’s year-end retirement outlook in the buyer review. Club service is assessed at retirement.',
   restrictions:'Independent club wallets only. Sporting registration is separate from title.',
   feePayer:'Ballerz pays the SOL network fee and account rent.'
 };
@@ -93,8 +93,11 @@ export async function openListingDesk(rpc, sponsor, filename, genesis = DEVNET_G
       const offer = db.prepare("SELECT * FROM manager_listings WHERE mint=? AND version=? AND action='list' AND state='finalized'").get(asset,held.delegate.toBase58());
       if (offer) {
         const publication = Transaction.from(Buffer.from(offer.wire,'base64'));
-        delegated = {seller:offer.seller,price:offer.price,wages:policy.wages,expiry:offer.height,
-          blockhash:publication.recentBlockhash,disclosures,version:offer.version,signature:offer.sig};
+        const terms = JSON.parse(publication.instructions.at(-1).data.toString('utf8'));
+        if (terms.action!=='list' || terms.listing!==offer.version || !/^[a-f0-9]{64}$/.test(terms.disclosures))
+          throw new ListingError('The signed publication could not be verified.');
+        delegated = {seller:offer.seller,price:terms.price,wages:terms.wages,expiry:terms.expires,
+          blockhash:publication.recentBlockhash,disclosures:terms.disclosures,version:offer.version,signature:offer.sig};
       }
     }
     const owns = sellerAddress ? !!await title(walletKey(sellerAddress)) : false;
@@ -146,6 +149,8 @@ export async function openListingDesk(rpc, sponsor, filename, genesis = DEVNET_G
     const signature = bs58.encode(tx.signature);
     const recorded=()=>db.prepare('SELECT * FROM manager_listings WHERE sig=?').get(signature);
     if (!recorded()) {
+      if (quote.action==='list' && JSON.stringify(quote.policy)!==JSON.stringify(policy))
+        throw new ListingError('The retirement disclosures changed. Request a new review.');
       const costs=await currentCosts();
       const state = await view(quote.seller,costs);
       const concurrent=recorded();

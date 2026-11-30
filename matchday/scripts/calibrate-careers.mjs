@@ -2,6 +2,7 @@
 import {pathToFileURL} from 'node:url';
 import {weeklyExperience} from '../src/league-experience.js';
 import {GAME_WEEK_MS, GAME_YEAR_MS} from '../src/world-clock.js';
+import {retirementPercentages} from '../src/retirement.js';
 
 export const version = 'reference-careers-v2';
 export const weeksPerYear = GAME_YEAR_MS / GAME_WEEK_MS;
@@ -22,7 +23,6 @@ const positions = {
     physicalTurn: 28, technicalTurn: 35, retirementStart: 35
   }
 };
-const retirementRisk = [.05, .10, .20, .35, .55, .75, 1];
 
 export function exposure(position, minutes) {
   if (!minutes) return weeklyExperience([]);
@@ -44,7 +44,7 @@ export function referencePlayer(position, seed) {
   const ageOffset = 2 * uniform() - 1;
   const firstRetirementAge = positions[position].retirementStart;
   // The terminal year has probability one.
-  const retirementYear = retirementRisk.findIndex(probability => uniform() < probability);
+  const retirementYear = retirementPercentages.findIndex(percent => uniform() < percent / 100);
   return {position, uptake, ageOffset, retirementAge: firstRetirementAge + retirementYear};
 }
 

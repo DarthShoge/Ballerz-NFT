@@ -1,3 +1,5 @@
+import {careerOutlook} from './career-outlook.js';
+
 export function buyerMessage(report,wallet) {
   const loans=report.loans.map(loan=>
     loan.borrower+' | '+new Date(loan.startAt).toISOString()+' to '+new Date(loan.endAt).toISOString()+
@@ -9,5 +11,6 @@ export function buyerMessage(report,wallet) {
     'Currency: '+report.bbMint,'Pilot sponsor: '+report.sponsor,'Registered parent: '+report.parent+' / '+report.owner,
     'Finalized sale: '+report.reference,'Inherited loan terms (UTC):',...(loans.length?loans:['No confirmed commitments.']),
     'Suspension remaining: '+(report.suspension ? report.suspension.remaining+' matches, checked '+
-      new Date(report.suspension.checkedAt).toISOString()+' (revision '+report.suspension.revision+')' : 'unverified')].join('\n');
+      new Date(report.suspension.checkedAt).toISOString()+' (revision '+report.suspension.revision+')' : 'unverified'),
+    ...(report.career ? [careerOutlook(report.career),'A buyer starts a new service spell.'] : [])].join('\n');
 }
