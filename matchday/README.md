@@ -239,6 +239,12 @@ Each manual booking reserves a club slot and a player slot in the shared game we
 
 When the trusted development producer has a settled ability result for a completed reservation, pass its JSON file as the final argument to the private completion command. The record contains `session`, `mint`, `weight`, `beforeAbility` and `ability`. The service verifies the session, title, authority, actual session weight and prior ability. It commits the result and completion together. Replaying the same result is safe. The training weights alone do not specify how much ability a player gains. Numerical growth and decline calibration are tracked under S14. [Wage measurement rules](../docs/studio/founder-rules.md#wage-growth)
 
+### Weekly development results
+
+Open **Loans → Focused training → Open training report with Solflare**. Each completed session shows its trained skill and actual weight. The current owner and active borrowing manager can also see any settled overall ability and skill readings. For example, a passing change from 15 to 15.25 displays a gain of 0.25 and a whole rating of 15. The next reading starts at 15.25, including after a transfer or a new game week. A session with attendance evidence alone shows that its development result is unavailable. [Weekly report rules](../docs/studio/founder-rules.md#development-results)
+
+The private completion command accepts an optional `skillChange` alongside the existing ability result. For example, `"skillChange":{"skill":"passing","beforeMilli":15000,"afterMilli":15250}` records the trusted producer's readings in thousandths on the 1–20 skill scale. Its first reading establishes the opening value for that title and skill. Subsequent readings must continue from the last recorded value. Each result already reflects the completed workload and is recorded once per session. The report rounds whole skill ratings to the nearest point and retains the underlying integers. League minutes remain a separate measure of opportunity. [S14-05](https://github.com/DarthShoge/Ballerz-NFT/issues/87)
+
 ### League experience in the training report
 
 Before lineup lock, the competition operator designates a scheduled pilot league match with `node scripts/devnet-appearances.mjs approve FIXTURE_ID --league`. The Match centre labels it **League** and the shared clock runs the match. Existing approvals, friendlies, qualifiers and games forfeited without play give no development minutes.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { ed25519 } from '@noble/curves/ed25519';
 import { loanMessage } from '../public/loan-message.js';
 
-export async function managerLoanJourney(browser,origin,agreement,managers,checkPendingFixture) {
+export async function managerLoanJourney(browser,origin,agreement,managers,checkPendingFixture,finishPassingSession) {
   const url=origin+agreement.reviewPath;
   const api=origin+'/api/loans/'+agreement.terms.id;
   assert.equal((await fetch(api+'/publish-rate',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -102,6 +102,18 @@ export async function managerLoanJourney(browser,origin,agreement,managers,check
     await parent.getByText('1 of 2 player sessions available.').waitFor();
     await parent.getByRole('button',{name:'Cancel reservation'}).click();
     await parent.getByText(/Session cancelled\./).waitFor();
+    await parent.getByRole('button',{name:'Open training report with Solflare'}).click();
+    await parent.getByLabel('Technical skill').selectOption('passing');
+    await parent.getByRole('button',{name:'Reserve session'}).click();
+    await parent.getByText(/Session reserved\./).waitFor();
+    await finishPassingSession();
+    await parent.getByRole('button',{name:'Open training report with Solflare'}).click();
+    await parent.getByText('Overall ability 250 → 250. Passing +0.25 points (15 → 15.25). Displayed rating stays at 15. Fraction carried forward.').waitFor();
+    await parent.getByRole('button',{name:'Close report'}).click();
+    assert.equal(await parent.locator('#sessions li').count(),0);
+    await borrower.getByRole('button',{name:'Open training report with Solflare'}).click();
+    await borrower.getByText('Training controlled by Eastport Rovers.').waitFor();
+    assert.equal(await borrower.getByText(/Fraction carried forward/).count(),0);
     await borrower.getByRole('link',{name:'My loans'}).click();
     await borrower.getByRole('link',{name:'Club loan wages'}).click();
     await borrower.getByRole('button',{name:'Open statement with Solflare'}).click();

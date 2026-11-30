@@ -132,6 +132,18 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     assert.ok((await api(path+'/ready',parent.key,parentXI)).ready[1]);
     await managerLoanJourney(browser,origin,agreement,managers,async()=>{
       assert.deepEqual((await api(path,parent.key)).plans[1],parentXI);
+    },async()=>{
+      const ledger=new DatabaseSync(fixtureDb,{readOnly:true});
+      let session;
+      try {
+        session=ledger.prepare("SELECT id FROM focused_sessions WHERE mint=? AND skill='passing' AND status='reserved'")
+          .get(String(trial.listing.playerMint)).id;
+      } finally { ledger.close(); }
+      const file=join(world,'passing-result.json');
+      writeFileSync(file,JSON.stringify({session,mint:String(trial.listing.playerMint),weight:100,beforeAbility:250,ability:250,
+        skillChange:{skill:'passing',beforeMilli:15000,afterMilli:15250}}));
+      await promisify(execFile)(process.execPath,[fileURLToPath(new URL('../scripts/finish-training.mjs',import.meta.url)),
+        configFile,session,'completed',file],{env});
     });
     const recovered=JSON.parse((await issue()).stdout);
     assert.equal(recovered.terms.id,agreement.terms.id);
@@ -177,7 +189,7 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
           await page.exposeFunction('signExperienceReport',bytes=>{
             const text=Buffer.from(bytes).toString();
             assert.ok(text.startsWith('View my Ballerz training report\n'+origin+'\nWallet: '+wallet+'\n'));
-            assert.ok(text.endsWith('Read-only access to training and credited league minutes.'));
+            assert.ok(text.endsWith('Read-only access to training, skill changes and credited league minutes.'));
             return [...ed25519.sign(Uint8Array.from(bytes),manager.secretKey.slice(0,32))];
           });
           await page.goto(origin+'/training.html');

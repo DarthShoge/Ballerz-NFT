@@ -13,6 +13,11 @@ export function developmentAbility(db) {
       session TEXT PRIMARY KEY, mint TEXT NOT NULL, beforeAbility INTEGER NOT NULL,
       ability INTEGER NOT NULL CHECK(ability BETWEEN 0 AND 1000), recordedAt INTEGER NOT NULL) STRICT;
     CREATE INDEX IF NOT EXISTS development_by_title ON development_results(mint,recordedAt);
+    CREATE TABLE IF NOT EXISTS development_skill_changes(
+      session TEXT PRIMARY KEY REFERENCES development_results(session), mint TEXT NOT NULL, skill TEXT NOT NULL,
+      beforeMilli INTEGER NOT NULL CHECK(beforeMilli BETWEEN 1000 AND 20000),
+      afterMilli INTEGER NOT NULL CHECK(afterMilli BETWEEN 1000 AND 20000)) STRICT;
+    CREATE INDEX IF NOT EXISTS development_by_skill ON development_skill_changes(mint,skill);
     CREATE TABLE IF NOT EXISTS wage_sample_sources(
       mint TEXT NOT NULL, week INTEGER NOT NULL, sampledAt INTEGER NOT NULL,
       source TEXT NOT NULL, reference TEXT NOT NULL, sourceAt INTEGER NOT NULL,
@@ -31,6 +36,9 @@ export function developmentAbility(db) {
     ORDER BY (priority=0) ASC,recordedAt DESC,priority DESC,sequence DESC LIMIT 1`);
   const earliest=db.prepare(`SELECT min(recordedAt) AS at FROM (${sources})`);
   const prior=db.prepare('SELECT mint,beforeAbility,ability FROM development_results WHERE session=?');
+  const savedSkill=db.prepare('SELECT skill,beforeMilli,afterMilli FROM development_skill_changes WHERE session=?');
+  const latestSkill=db.prepare('SELECT afterMilli FROM development_skill_changes WHERE mint=? AND skill=? ORDER BY rowid DESC LIMIT 1');
+  const saveSkill=db.prepare('INSERT INTO development_skill_changes(session,mint,skill,beforeMilli,afterMilli) VALUES(?,?,?,?,?)');
   const progressFor=db.prepare('SELECT week FROM wage_capture_progress WHERE mint=?');
   const existingWeek=db.prepare('SELECT 1 FROM wage_weekly_ability WHERE mint=? AND week=?');
   const record=db.prepare('INSERT INTO wage_weekly_ability VALUES(?,?,?,?)');
@@ -39,13 +47,20 @@ export function developmentAbility(db) {
     ON CONFLICT(mint) DO UPDATE SET week=excluded.week`);
   function settle(row,result,weight,now) {
     if (!result || result.session!==row.id || result.mint!==row.mint ||
-        Object.keys(result).length!==5 || ![result.beforeAbility,result.ability].every(n=>Number.isInteger(n) && n>=0 && n<=1000))
+        Object.keys(result).length!==(Object.hasOwn(result,'skillChange')?6:5) ||
+        ![result.beforeAbility,result.ability].every(n=>Number.isInteger(n) && n>=0 && n<=1000))
       throw Error('The settled development result must identify the exact session, mint, weight and before/after abilities.');
+    const change=result.skillChange;
+    if (Object.hasOwn(result,'skillChange') && (!change || change.skill!==row.skill || Object.keys(change).length!==3 ||
+        ![change.beforeMilli,change.afterMilli].every(n=>Number.isInteger(n) && n>=1000 && n<=20000)))
+      throw Error('Skill evidence must match the booked skill and contain exact readings in thousandths from 1 to 20.');
     if (![50,100].includes(weight) || result.weight!==weight)
       throw Error('The development result must match the completed session weight.');
     const saved=prior.get(row.id);
     if (saved) {
-      if (saved.mint!==row.mint || saved.beforeAbility!==result.beforeAbility || saved.ability!==result.ability)
+      const old=savedSkill.get(row.id);
+      if (saved.mint!==row.mint || saved.beforeAbility!==result.beforeAbility || saved.ability!==result.ability ||
+          old?.skill!==change?.skill || old?.beforeMilli!==change?.beforeMilli || old?.afterMilli!==change?.afterMilli)
         throw Error('A different development result is already settled.');
       return;
     }
@@ -54,6 +69,11 @@ export function developmentAbility(db) {
     if (!current || current.recordedAt>now || current.ability!==result.beforeAbility)
       throw Error('The prior settled ability does not match this development result.');
     db.prepare('INSERT INTO development_results VALUES(?,?,?,?,?)').run(row.id,row.mint,result.beforeAbility,result.ability,now);
+    if (change) {
+      const previous=latestSkill.get(row.mint,row.skill);
+      if (previous && previous.afterMilli!==change.beforeMilli) throw Error('Prior settled skill reading does not match.');
+      saveSkill.run(row.id,row.mint,row.skill,change.beforeMilli,change.afterMilli);
+    }
   }
   // Caller holds BEGIN IMMEDIATE. The cursor, original observation and source
   // receipt move together. A bounded pass can resume after downtime or a crash.

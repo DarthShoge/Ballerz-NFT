@@ -14,6 +14,7 @@ import { loanApi } from '../src/loan-desk.js';
 import { GAME_WEEK_MS } from '../src/world-clock.js';
 import { wageObservations } from '../src/wage-observations.js';
 import { trainingAccess,trainingOrder } from '../public/training-message.js';
+import { describeResult } from '../public/training-result.js';
 
 function world(t,players=['northbank-7']) {
   const directory=mkdtempSync(join(tmpdir(),'focused-')),file=join(directory,'world.sqlite');
@@ -24,9 +25,9 @@ function world(t,players=['northbank-7']) {
   const key=manager=>String(manager.publicKey),origin='http://localhost:4173';
   const config={players:Object.fromEntries(players.map(p=>['mint-'+p,p])),sponsor:'pilot',bbMint:'bb',genesis:'test',
     loanManagers:{eastport:key(parent),northbank:key(borrower)},wallets:{[key(parent)]:'eastport',[key(borrower)]:'northbank',[key(buyer)]:'eastport'}};
-  function sale(player,manager) {
+  function sale(player,manager,price=100000) {
     const reference='sale-'+ ++slot;
-    store.registration.observe({mint:'mint-'+player,player,genesis:'test',bb:'bb',sponsor:'pilot',terms:{buyer:key(manager)},reference,
+    store.registration.observe({mint:'mint-'+player,player,genesis:'test',bb:'bb',sponsor:'pilot',terms:{buyer:key(manager),listing:{price}},reference,
       seller:'northbank',buyer:'eastport'});
     store.registration.finalize(reference,{slot,position:0,effectiveAt:now},()=>now);
   }
@@ -113,6 +114,52 @@ test('weekly sampling follows settled training across a transfer without countin
     [1,250,'opening-ability'],[2,255,session.id],[3,255,session.id]]);
   assert.equal(readings[1].sampledAt,w.epoch+GAME_WEEK_MS);
   assert.equal(readings[1].recordedAt,now);
+});
+
+test('report distinguishes missing skill evidence, fractional changes and a whole-rating change',()=>{
+  const row={skill:'firstTouch',result:{beforeAbility:250,ability:250}};
+  assert.match(describeResult({...row,result:null}),/No development result recorded/);
+  assert.match(describeResult(row),/No individual skill reading recorded/);
+  const change=(beforeMilli,afterMilli)=>describeResult({...row,result:{...row.result,skillChange:{beforeMilli,afterMilli}}});
+  assert.match(change(15000,15250),/First touch \+0\.25 points.*rating stays at 15/);
+  assert.match(change(15250,15500),/Displayed rating 15 → 16/);
+  assert.match(change(15500,15499),/-0\.001 points.*Displayed rating 16 → 15/);
+  assert.match(change(15499,15499),/stayed at 15\.499/);
+});
+
+test('skill fractions follow the title across a sale and week boundary independently of the price',t=>{
+  for (const price of [1,1000000]) {
+    const w=world(t),first=w.order(w.parent);
+    const book=wageObservations(w.db,()=>w.config,()=>w.epoch+1);
+    book.assess({mint:first.mint,ability:250,reference:'opening'});
+    w.submit(w.parent,first);
+    const result={session:first.id,mint:first.mint,weight:100,beforeAbility:250,ability:250,
+      skillChange:{skill:'passing',beforeMilli:15000,afterMilli:15250}};
+    for (const bad of [{skill:'handling'}, {afterMilli:20001}, {beforeMilli:1000.2},{spend:100}]) {
+      assert.throws(()=>w.desk.finish(first.id,'completed',{...result,skillChange:{...result.skillChange,...bad}}),/Skill evidence/);
+    }
+    w.desk.finish(first.id,'completed',result);
+    w.sale(first.player,w.buyer,price);
+    w.config.loanManagers.eastport=w.key(w.buyer);
+    assert.throws(()=>w.read(w.parent),/Verify this wallet/);
+    const sessions=()=>w.read(w.buyer).players[0].sessions;
+    assert.deepEqual(sessions()[0].result,{beforeAbility:250,ability:250,skillChange:{beforeMilli:15000,afterMilli:15250}});
+    const second=w.order(w.buyer);
+    w.submit(w.buyer,second);
+    const next={...result,session:second.id,weight:50,skillChange:{skill:'passing',beforeMilli:15250,afterMilli:15500}};
+    assert.throws(()=>w.other.finish(second.id,'completed',{...next,skillChange:{...next.skillChange,beforeMilli:15000}}),/Prior settled skill/);
+    assert.equal(sessions()[1].status,'reserved');
+    w.other.finish(second.id,'completed',next);
+    w.desk.finish(first.id,'completed',result);
+    assert.throws(()=>w.desk.finish(first.id,'completed',{...result,skillChange:{...result.skillChange,afterMilli:15251}}),/already settled/);
+    assert.deepEqual(sessions().map(s=>s.result.skillChange.afterMilli),[15250,15500]);
+    w.tick(GAME_WEEK_MS+1);
+    assert.deepEqual(sessions(),[]);
+    const third=w.order(w.buyer);
+    w.submit(w.buyer,third);
+    w.desk.finish(third.id,'completed',{...result,session:third.id,skillChange:{skill:'passing',beforeMilli:15500,afterMilli:15625}});
+    assert.deepEqual(sessions()[0].result.skillChange,{beforeMilli:15500,afterMilli:15625});
+  }
 });
 
 test('club capacity, cancellation, eligibility and authenticated reads hold across independent database connections',async t=>{
