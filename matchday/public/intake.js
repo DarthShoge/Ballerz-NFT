@@ -37,6 +37,11 @@ function showDraw(pool) {
   const label=m=>{const p=titles.get(m);return p.name+' · '+p.position+' · ability '+p.ability+' · '+p.scoutingReport+
     ' · '+p.afterCredit.toLocaleString()+' BB after credit';};
   document.getElementById('deadline').textContent='Ranking deadline · '+new Date(pool.closesAt).toLocaleString();
+  if (pool.eliteRule) {
+    const access=document.getElementById('elite-access');
+    access.textContent='A qualifying retiree earns reserve access with two seasons of at least 26 weeks at 750 ability for the same club. Three eligible unfunded intakes end reserve access. A funded miss preserves priority and the regular signing credit survives expiry.';
+    access.hidden=false;
+  }
   list('reserved',pool.reserved.map(label));
   list('regular',(pool.result?.regular ?? pool.regular).map(m=>titles.get(m).name));
   document.getElementById('order').textContent='Each club can pick once per pass. Oldest funded claim first. Tied clubs draw in this order: '+pool.clubOrder.join(', ')+'.';

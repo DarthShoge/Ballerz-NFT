@@ -9,6 +9,7 @@ import { drawOrder,rankPasses } from './ranked-allocation.js';
 import { rankingMessage } from '../public/intake-ranking-message.js';
 import { GAME_YEAR_MS } from './world-clock.js';
 import { transferTerms } from './player-transfer.js';
+import { eliteRule,eliteSuccession } from './elite-succession.js';
 
 class IneligibleRanking extends Error {}
 function prospectUnavailable(db,mint,treasury) {
@@ -27,6 +28,21 @@ export function rankedIntake(db,clock=Date.now) {
     CREATE TABLE IF NOT EXISTS intake_draw_awards(claim TEXT PRIMARY KEY,mint TEXT UNIQUE NOT NULL,opensAt INTEGER NOT NULL) STRICT;`);
   const draw=db.prepare('SELECT * FROM intake_draws WHERE opensAt=?');
   const wallets=clubWallets(db);
+  const elite=eliteSuccession(db);
+  function managerWallet(config,club,treasury) {
+    const wallet=Object.hasOwn(config.managers,club) && config.managers[club];
+    return wallet && wallet!==treasury && wallets.matches(wallet,club) &&
+      Object.values(config.managers).filter(w=>w===wallet).length===1 ? wallet : null;
+  }
+  function independent(config,wallet,treasury) {
+    const from=config.controlGroups?.[treasury],to=config.controlGroups?.[wallet];
+    return typeof from==='string' && from.trim() && typeof to==='string' && to.trim() && from!==to &&
+      !config.reviewHolds?.some(h=>h.clubs.includes(wallet) && h.clubs.includes(treasury));
+  }
+  function eligibleWallet(config,club,treasury,at) {
+    const wallet=managerWallet(config,club,treasury);
+    return wallet && independent(config,wallet,treasury) && incomingStatus(db,club,at).status==='eligible' ? wallet : null;
+  }
   function write(fn) {
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -78,10 +94,11 @@ export function rankedIntake(db,clock=Date.now) {
         if (old.manifest!==manifest) throw Error('The published draw is immutable.');
         return JSON.parse(old.pool);
       }
-      if (clock()>=opensAt) throw Error('Publish the draw before rankings open.');
+      const now=clock();
+      if (now>=opensAt) throw Error('Publish the draw before rankings open.');
       if (db.prepare("SELECT 1 FROM intake_draws WHERE opensAt<? AND json_extract(pool,'$.closesAt')>? LIMIT 1").get(closesAt,opensAt))
         throw Error('Ranking windows cannot overlap.');
-      const rows=JSON.parse(supply.report).rows;
+      const {rows,throughYear}=JSON.parse(supply.report);
       const remaining=new Map(rows.map(r=>[r.position,{stock:r.fromStock+r.expansionStock,fresh:r.newReplacements+r.newExpansion}]));
       for (const p of prospects) {
         const earmark=db.prepare('SELECT opensAt FROM intake_stock_places WHERE mint=?').get(p.mint);
@@ -97,9 +114,10 @@ export function rankedIntake(db,clock=Date.now) {
       }
       const seed=randomBytes(32).toString('hex');
       const order=drawOrder(seed,'reserve',prospects.map(p=>p.mint));
-      const pool={opensAt,closesAt,genesis:market.genesis,treasury:market.treasury,seed,prospects,
+      const pool={opensAt,closesAt,genesis:market.genesis,treasury:market.treasury,eliteRule,seed,prospects,
         reserved:order.slice(0,5),regular:order.slice(5),clubOrder:drawOrder(seed,'clubs',clubs)};
       db.prepare('INSERT INTO intake_draws VALUES(?,?,?,NULL)').run(opensAt,manifest,JSON.stringify(pool));
+      elite.snapshot(pool,throughYear,now,club=>eligibleWallet(config,club,pool.treasury,now));
       return pool;
     });
   }
@@ -107,9 +125,8 @@ export function rankedIntake(db,clock=Date.now) {
     const row=draw.get(request.opensAt);
     if (!row) throw Error('Unknown intake draw.');
     const pool=JSON.parse(row.pool),{claim,club,choices,revision}=request;
-    const wallet=Object.hasOwn(config.managers,club) && config.managers[club];
-    if (!wallet || !pool.clubOrder.includes(club) || wallet===market.treasury || !wallets.matches(wallet,club) ||
-        Object.values(config.managers).filter(w=>w===wallet).length!==1) throw new IneligibleRanking('Unverified club manager.');
+    const wallet=managerWallet(config,club,market.treasury);
+    if (!wallet || !pool.clubOrder.includes(club)) throw new IneligibleRanking('Unverified club manager.');
     if (!Number.isSafeInteger(revision) || revision<1 || !Array.isArray(choices) || choices.length>5 ||
         new Set(choices).size!==choices.length || choices.some(m=>!pool.reserved.includes(m))) throw Error('Invalid ranked choices.');
     const message=rankingMessage(pool,request,wallet);
@@ -119,16 +136,16 @@ export function rankedIntake(db,clock=Date.now) {
       return {pool,wallet,message,earnedIntake:prior.earnedIntake,hold:{reference:prior.booking,bb:prior.bb}};
     }
     if (incomingStatus(db,club,clock()).status!=='eligible') throw new IneligibleRanking('The club is ineligible for an incoming signing.');
-    const from=config.controlGroups?.[market.treasury],to=config.controlGroups?.[wallet];
-    if (typeof from!=='string' || !from.trim() || typeof to!=='string' || !to.trim() || from===to ||
-        config.reviewHolds?.some(h=>h.clubs.includes(wallet) && h.clubs.includes(market.treasury)))
+    if (!independent(config,wallet,market.treasury))
       throw new IneligibleRanking('Independent club control must be verified.');
     const credit=db.prepare(`SELECT MIN(i.opensAt) AS earnedIntake FROM regular_youth_credits c JOIN world_clock w ON w.id=1
       JOIN intake_supply_reports i ON i.opensAt>=w.start_at+c.earnedYear*? AND i.opensAt<=?
       WHERE c.mint=? AND c.club=? AND c.genesis=?`).get(GAME_YEAR_MS,pool.opensAt,claim,club,market.genesis);
     if (credit.earnedIntake===null || db.prepare('SELECT 1 FROM sales.youth_credit_uses WHERE retiredMint=?').get(claim) ||
         db.prepare('SELECT 1 FROM intake_draw_awards WHERE claim=?').get(claim)) throw new IneligibleRanking('Unavailable retirement claim.');
-    // A private playtest booking represents the separately verified succession entitlement and fee hold.
+    if (pool.eliteRule && !elite.available(pool.opensAt,claim,club))
+      throw new IneligibleRanking('No active elite succession entitlement for this draw.');
+    // Fee reservations are certified by the pilot operator.
     const holds=config.successionHolds ?? [];
     const matches=holds.filter(h=>h.opensAt===pool.opensAt && h.claim===claim);
     const hold=matches[0];
@@ -169,7 +186,10 @@ export function rankedIntake(db,clock=Date.now) {
       if (!row) throw Error('Unknown intake draw.');
       if (row.result) return JSON.parse(row.result);
       const pool=JSON.parse(row.pool);
-      if (clock()<pool.closesAt) throw Error('Wait for the published ranking deadline.');
+      const now=clock();
+      if (now<pool.closesAt) throw Error('Wait for the published ranking deadline.');
+      if (pool.eliteRule && db.prepare("SELECT 1 FROM intake_draws WHERE opensAt<? AND result IS NULL AND json_extract(pool,'$.eliteRule') IS NOT NULL").get(opensAt))
+        throw Error('Allocate earlier elite intakes first so claim priority is current.');
       const active=[],withdrawn=[];
       for (const r of db.prepare('SELECT * FROM intake_rankings WHERE opensAt=? ORDER BY claim').all(opensAt)) {
         const request={...r,choices:JSON.parse(r.choices)};
@@ -187,6 +207,7 @@ export function rankedIntake(db,clock=Date.now) {
       const available=m=>!unavailable.includes(m);
       const result={...rankPasses({...pool,reserved:pool.reserved.filter(available),regular:pool.regular.filter(available)},active),withdrawn,unavailable};
       for (const p of result.picks) db.prepare('INSERT INTO intake_draw_awards VALUES(?,?,?)').run(p.claim,p.mint,opensAt);
+      if (pool.eliteRule) elite.close(pool,club=>eligibleWallet(config,club,pool.treasury,now),pool.reserved.some(available));
       db.prepare('UPDATE intake_draws SET result=? WHERE opensAt=?').run(JSON.stringify(result),opensAt);
       return result;
     });
@@ -197,5 +218,10 @@ export function rankedIntake(db,clock=Date.now) {
     const pool=JSON.parse(row.pool),result=JSON.parse(row.result);
     return {...pool,result:result && {picks:result.picks.map(({pass,club,mint})=>({pass,club,mint})),regular:result.regular}};
   }
-  return {publish,review:(request,config)=>terms(request,config,checkMarket(config)).message,submit,allocate,publicView};
+  function entitlements(opensAt,config) {
+    checkMarket(config);
+    if (!draw.get(opensAt)) throw Error('Unknown intake draw.');
+    return elite.offers(opensAt);
+  }
+  return {publish,review:(request,config)=>terms(request,config,checkMarket(config)).message,submit,allocate,publicView,entitlements};
 }

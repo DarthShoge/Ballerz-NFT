@@ -28,6 +28,7 @@ test('manager signs ordered preferences from Match centre and the operator recor
     await page.goto(origin);
     await page.getByRole('link',{name:'Youth intake'}).click();
     await page.getByRole('heading',{name:'Original succession reserve'}).waitFor();
+    await page.getByText(/Three eligible unfunded intakes/).waitFor();
     assert.equal(await page.locator('#reserved li').count(),5);
     assert.equal(await page.locator('#regular li').count(),5);
     await page.getByLabel('Club',{exact:true}).selectOption('northbank');
@@ -49,6 +50,11 @@ test('manager signs ordered preferences from Match centre and the operator recor
     f.time(f.closesAt);
     const result=f.desk.allocate(f.opensAt,f.config);
     assert.deepEqual(result.picks.map(p=>p.mint),[choices[0]]);
+    const evidence=JSON.parse((await promisify(execFile)(process.execPath,[script,'entitlements',operator,input])).stdout);
+    const winner=evidence.find(row=>row.claim===f.claims[0]);
+    assert.deepEqual(winner.seasons,[{year:1,weeks:26},{year:2,weeks:26}]);
+    assert.equal(winner.skipped,false);
+    assert.ok(!JSON.stringify(await (await fetch(origin+'/api/intake')).json()).includes(f.claims[0]));
     await page.reload();
     await page.getByRole('heading',{name:'Allocation by pass'}).waitFor();
     assert.match(await page.locator('#picks').textContent(),/Pass 1 · northbank/);

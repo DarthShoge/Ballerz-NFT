@@ -50,11 +50,11 @@ export function referencePlayer(position, seed) {
 
 const totalAbility = skills => Object.values(skills).reduce((sum, value) => sum + value, 0);
 
-export function developWeek(skills, profile, age, trained, experience, readingSkills = [positions[profile.position].reading]) {
+export function developWeek(skills, profile, age, trained, experience, readingSkills = [positions[profile.position].reading], abilityCeiling = ceiling) {
   const {physical, technical, physicalTurn, technicalTurn} = positions[profile.position];
   const maturity = age - profile.ageOffset;
   const learning = Math.max(.20, 1 - .046 * Math.max(0, maturity - 24));
-  const headroom = Math.min(1, Math.max(0, ceiling - totalAbility(skills)) / 120);
+  const headroom = Math.min(1, Math.max(0, abilityCeiling - totalAbility(skills)) / 120);
   const gain = learning * profile.uptake * headroom;
   const change = {
     [physical]: -.00065 * skills[physical] * Math.max(0, maturity - physicalTurn),
@@ -78,7 +78,7 @@ export function developWeek(skills, profile, age, trained, experience, readingSk
   const next = {...skills};
   for (const skill of Object.keys(next)) next[skill] = Math.max(0, skills[skill] + Math.min(0, change[skill]));
   const growth = Object.values(change).reduce((sum, delta) => sum + Math.max(0, delta), 0);
-  const scale = growth ? Math.min(1, Math.max(0, ceiling - totalAbility(next)) / growth) : 0;
+  const scale = growth ? Math.min(1, Math.max(0, abilityCeiling - totalAbility(next)) / growth) : 0;
   for (const skill of Object.keys(next)) next[skill] += scale * Math.max(0, change[skill]);
   return next;
 }
