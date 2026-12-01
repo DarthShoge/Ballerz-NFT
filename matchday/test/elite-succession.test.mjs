@@ -30,6 +30,8 @@ test('freeze verified readings from the retiring ownership spell, excluding loan
     .run(eligible,epoch+52*GAME_WEEK_MS,epoch);
   // For the loaned player a late private import cannot claim an earlier week.
   f.db.prepare('INSERT INTO wage_weekly_ability VALUES(?,27,900,?)').run(away,captured);
+  f.db.prepare("INSERT INTO wage_sample_sources VALUES(?,27,?,'completed training','late source',?)")
+    .run(away,epoch+26*GAME_WEEK_MS,captured);
   const pool=f.publish(),offer=f.desk.entitlements(f.opensAt,f.config);
   assert.deepEqual(offer.map(o=>o.claim),[eligible]);
   assert.deepEqual(offer[0].seasons,[{year:1,weeks:26},{year:2,weeks:26}]);
@@ -88,6 +90,23 @@ test('a club with no qualifying service or no opportunity cannot lose a skip',t=
   f.time(pool.closesAt);
   f.desk.allocate(pool.opensAt,f.config);
   assert.equal(f.desk.entitlements(pool.opensAt,f.config).find(c=>c.claim===changed).skipsThroughDraw,0);
+});
+
+test('an earlier funded ranking still locked at the next deadline protects the claim from a skip',t=>{
+  const f=rankingFixture(t),first=f.publish(),claim=f.claims[0];
+  f.time(first.opensAt);
+  f.desk.submit(f.signed(claim,[first.reserved[0]]),f.config);
+  const previousHolds=f.config.successionHolds;
+  const next=nextDraw(f,first);
+  f.config.successionHolds.push(...previousHolds);
+  f.time(next.opensAt);
+  const req={opensAt:next.opensAt,claim,club:'northbank',revision:1,choices:next.reserved};
+  assert.throws(()=>f.desk.submit({...req,signature:signText(f.desk.review(req,f.config),f.keys.northbank)},f.config),/open ranking/);
+  f.db.prepare("INSERT INTO sales.purchase_grants VALUES(?,'bb','sponsor','sold',0,0,1)").run(first.reserved[0]);
+  f.time(next.closesAt+1);
+  assert.equal(f.desk.allocate(first.opensAt,f.config).carried[0].claim,claim);
+  f.desk.allocate(next.opensAt,f.config);
+  assert.equal(f.desk.entitlements(next.opensAt,f.config).find(o=>o.claim===claim).skipsThroughDraw,0);
 });
 
 test('pending earlier draws must settle first, but already-published manual draws keep their original terms',t=>{

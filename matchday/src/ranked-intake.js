@@ -205,7 +205,7 @@ export function rankedIntake(db,clock=Date.now) {
       }
       const unavailable=pool.prospects.filter(p=>prospectUnavailable(db,p.mint,pool.treasury)).map(p=>p.mint);
       const available=m=>!unavailable.includes(m);
-      const result={...rankPasses({...pool,reserved:pool.reserved.filter(available),regular:pool.regular.filter(available)},active),withdrawn,unavailable};
+      const result={...rankPasses({...pool,reserved:pool.reserved.filter(available),regular:pool.regular.filter(available)},active),withdrawn,unavailable,allocatedAt:now};
       for (const p of result.picks) db.prepare('INSERT INTO intake_draw_awards VALUES(?,?,?)').run(p.claim,p.mint,opensAt);
       if (pool.eliteRule) elite.close(pool,club=>eligibleWallet(config,club,pool.treasury,now),pool.reserved.some(available));
       db.prepare('UPDATE intake_draws SET result=? WHERE opensAt=?').run(JSON.stringify(result),opensAt);

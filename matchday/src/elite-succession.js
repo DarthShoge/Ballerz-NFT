@@ -25,7 +25,8 @@ export function eliteSuccession(db) {
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='wage_weekly_ability'").get()) return;
     const receipts=db.prepare("SELECT 1 FROM sqlite_schema WHERE name='wage_sample_sources'").get();
     const samples=receipts ? `SELECT w.week,w.ability,COALESCE(s.sampledAt,w.recordedAt) AS at FROM wage_weekly_ability w
-      LEFT JOIN wage_sample_sources s USING(mint,week) WHERE w.mint=? AND w.recordedAt<=?` :
+      LEFT JOIN wage_sample_sources s USING(mint,week) WHERE w.mint=? AND w.recordedAt<=?
+      AND (s.mint IS NULL OR (s.sourceAt<=s.sampledAt AND s.sampledAt<=w.recordedAt))` :
       'SELECT week,ability,recordedAt AS at FROM wage_weekly_ability WHERE mint=? AND recordedAt<=?';
     const reading=db.prepare(samples);
     const epoch=db.prepare('SELECT start_at FROM world_clock WHERE id=1').get().start_at;
@@ -64,8 +65,11 @@ export function eliteSuccession(db) {
     // administrative change prevents the award. An explicit withdrawal is unfunded.
     const unfunded=db.prepare(`SELECT o.* FROM intake_elite_offers o LEFT JOIN intake_rankings r USING(opensAt,claim)
       WHERE o.opensAt=? AND o.openingWallet IS NOT NULL AND (r.claim IS NULL OR r.choices='[]')
+      AND NOT EXISTS(SELECT 1 FROM intake_rankings prior JOIN intake_draws d USING(opensAt)
+        WHERE prior.claim=o.claim AND prior.opensAt<o.opensAt AND prior.choices<>'[]'
+        AND (d.result IS NULL OR json_extract(d.result,'$.allocatedAt')>=?))
       AND NOT EXISTS(SELECT 1 FROM intake_draw_awards a WHERE a.claim=o.claim)
-      AND NOT EXISTS(SELECT 1 FROM sales.youth_credit_uses u WHERE u.retiredMint=o.claim)`).all(pool.opensAt);
+      AND NOT EXISTS(SELECT 1 FROM sales.youth_credit_uses u WHERE u.retiredMint=o.claim)`).all(pool.opensAt,pool.closesAt);
     const mark=db.prepare('UPDATE intake_elite_offers SET skipped=1 WHERE opensAt=? AND claim=?');
     for (const o of unfunded) {
       if (!expired(o.claim) && eligibleWallet(o.club)===o.openingWallet) mark.run(pool.opensAt,o.claim);
