@@ -34,6 +34,17 @@ test('development needs four distinct weeks and uses the six shared weekly slots
   assert.throws(()=>capacityPlan([player('a','rotation',1,['FW','FW'])],shape),/position/);
 });
 
+test('two free positions in the same match still give a versatile player at most 90 minutes',()=>{
+  const midfield=Array.from({length:7},(_,i)=>player('mf'+i,'regular',1,['MF']));
+  const previous=[...midfield,player('mf7','rotation',1,['MF']),player('fw1','regular',1,['FW']),player('fw2','rotation',1,['FW'])];
+  const singleForward=formations['4-2-3-1'];
+  assert.equal(capacityPlan(previous,singleForward).minutes.assigned,3240);
+  // Fixtures 1–6 are fully promised on both lines. Only fixtures 7 and 8
+  // add playing time for the prospective regular with a 3–8 review window.
+  const result=capacityPlan([...previous,player('utility','regular',3,['MF','FW'])],singleForward);
+  assert.deepEqual(result.minutes,{required:3600,assigned:3420,tight:false});
+});
+
 test('visible same-position peers and age determine development eligibility; hidden potential has no effect',()=>{
   const make=(id,value)=>({id,position:'GK',attributes:{handling:value,reflexes:value,oneOnOnes:value}});
   const squad=[make('starter',17),make('middle',14),make('backup',11)];
