@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Role planner · Ballerz</title>
+  <link rel="stylesheet" href="/matchday.css"><link rel="stylesheet" href="/listings.css">
+</head>
+<body>
+  <header class="mast"><div class="wrap mast-inner"><a class="brand" href="/">Ballerz<span>.</span></a>
+    <nav class="club-nav" aria-label="Club management"><a href="/">Match centre</a></nav></div></header>
+  <main class="desk role-planner"><h1>Role planner</h1>
+    <p>Try role promises for the Matchday reference squads before offering terms. This draft stays in this tab.</p>
+    <p id="load" role="status">Loading squads…</p>
+    <div id="planner" hidden>
+      <section><h2>Propose a role</h2>
+        <form id="proposal">
+          <label for="club">Club</label><select id="club"></select>
+          <label for="formation">Formation for the review period</label><select id="formation"></select>
+          <label for="player">Player</label><select id="player"></select>
+          <label for="age">Player age for this scenario (optional)</label><input id="age" type="number" min="1" max="100" step="1">
+          <p id="basis"></p>
+          <label for="role">Acceptable role</label><select id="role"></select>
+          <p id="terms"></p>
+          <label for="start" id="period">First fixture</label><input id="start" type="number" min="1" max="52" value="1" required>
+          <button type="submit">Check and add promise</button>
+        </form>
+        <p id="feedback" role="status" aria-live="polite"></p>
+      </section>
+      <section><h2>Planned promises</h2><p id="summary"></p><ul id="promises"></ul>
+        <p>Two missed reviews can let a player decline renewal after the remedy period and at least 72 hours’ notice.</p>
+      </section>
+    </div>
+  </main><script type="module" src="/role-planner.js"></script>
+</body></html>
