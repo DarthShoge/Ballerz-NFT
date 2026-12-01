@@ -4,8 +4,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { rankedIntake } from '../src/ranked-intake.js';
 
 const [action,file,inputFile,...rest]=process.argv.slice(2);
-if (rest.length || !file || !inputFile || !['publish','review','submit','allocate'].includes(action))
-  throw Error('Use ranked-intake.mjs publish|review|submit|allocate operator.json input.json.');
+if (rest.length || !file || !inputFile || !['publish','review','submit','allocate','entitlements'].includes(action))
+  throw Error('Use ranked-intake.mjs publish|review|submit|allocate|entitlements operator.json input.json.');
 const read=path=>JSON.parse(readFileSync(path,'utf8'));
 const operator=read(file),input=read(inputFile);
 const config={...operator.youthIntake,controlGroups:operator.controlGroups,reviewHolds:operator.reviewHolds};
@@ -19,10 +19,13 @@ try {
     throw Error('Publish the intake supply before the ranked draw.');
   db.prepare('ATTACH DATABASE ? AS sales').run(sales);
   const desk=rankedIntake(db);
-  if (action==='review') console.log(desk.review(input,config));
-  else {
-    const result=action==='allocate'?desk.allocate(input.opensAt,config):
-      action==='submit'?desk.submit(input,config):desk.publish(input,read(path(config.catalogue)),config);
-    console.log(JSON.stringify(result,null,2));
-  }
+  const actions={
+    allocate:()=>desk.allocate(input.opensAt,config),
+    entitlements:()=>desk.entitlements(input.opensAt,config),
+    publish:()=>desk.publish(input,read(path(config.catalogue)),config),
+    review:()=>desk.review(input,config),
+    submit:()=>desk.submit(input,config)
+  };
+  const result=actions[action]();
+  console.log(action==='review'?result:JSON.stringify(result,null,2));
 } finally {db.close();}

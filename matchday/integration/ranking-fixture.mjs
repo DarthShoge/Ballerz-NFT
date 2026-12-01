@@ -8,7 +8,8 @@ import { openGrantLedger } from '../src/grant-ledger.js';
 import { openStore } from '../src/local-store.js';
 import { intakeReports } from '../src/intake-supply.js';
 import { rankedIntake } from '../src/ranked-intake.js';
-import { GAME_YEAR_MS } from '../src/world-clock.js';
+import { GAME_YEAR_MS,GAME_WEEK_MS } from '../src/world-clock.js';
+import { developmentAbility } from '../src/development-ability.js';
 
 export const signText=(text,key)=>Buffer.from(ed25519.sign(Buffer.from(text),key.secretKey.slice(0,32))).toString('base64');
 export function rankingFixture(t,opensAt=Date.now()-2000) {
@@ -27,10 +28,18 @@ export function rankingFixture(t,opensAt=Date.now()-2000) {
   t.after(()=>{db.close();store.close();rmSync(dir,{recursive:true,force:true});});
   const supply=intakeReports(db,()=>now),desk=rankedIntake(db,()=>now);
   const claims=[],titles=new Map(),successionHolds=[];
+  developmentAbility(db);
   for (const [id,club,year] of [['northbank-9','northbank',5],['northbank-10','northbank',7],['eastport-9','eastport',7]]) {
     const mint=String(Keypair.generate().publicKey);
     titles.set(mint,{position:'FW',kind:'tradeable'});claims.push(mint);
     db.prepare('INSERT INTO sporting_players VALUES(?,?,?,?,?)').run(id,mint,genesis,'bb','sponsor');
+    db.prepare("INSERT INTO sporting_sales VALUES(?,?,?,?,?,'finalized',1,0,?,?)")
+      .run('joining-'+mint,id,'treasury',club,'{}',epoch,epoch);
+    const week=db.prepare('INSERT INTO wage_weekly_ability VALUES(?,?,750,?)');
+    for (let i=0;i<26;i++) {
+      week.run(mint,i+1,epoch+i*GAME_WEEK_MS);
+      week.run(mint,i+53,epoch+(i+52)*GAME_WEEK_MS);
+    }
     db.prepare('INSERT INTO career_year_ends VALUES(?,?,39,100,1,?)').run(mint,year,JSON.stringify({club,qualifies:true}));
     successionHolds.push({opensAt,club,claim:mint,wallet:managers[club],reference:'booking-'+mint,bb:200000});
   }

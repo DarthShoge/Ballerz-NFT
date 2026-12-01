@@ -26,9 +26,9 @@ const catalogue=read(resolve(base,config.youthIntake.catalogue));
 const snapshot=await treasuryInventory(new Connection(endpoint,'finalized'),owner,genesis,catalogue);
 const db=new DatabaseSync(sportFile);
 try {
+  db.exec('PRAGMA busy_timeout=5000');
   if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='career_year_ends' AND type='table'").get())
     throw Error('Choose the sporting register used for year-end retirement checks.');
-  db.exec('PRAGMA busy_timeout=5000');
   db.prepare('ATTACH DATABASE ? AS sales').run(saleFile);
   const reports=intakeReports(db);
   console.log(JSON.stringify(reports.publish(input,snapshot),null,2));
