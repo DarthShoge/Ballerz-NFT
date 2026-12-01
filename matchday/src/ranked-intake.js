@@ -110,13 +110,19 @@ export function rankedIntake(db,clock=Date.now) {
     const wallet=Object.hasOwn(config.managers,club) && config.managers[club];
     if (!wallet || !pool.clubOrder.includes(club) || wallet===market.treasury || !wallets.matches(wallet,club) ||
         Object.values(config.managers).filter(w=>w===wallet).length!==1) throw new IneligibleRanking('Unverified club manager.');
+    if (!Number.isSafeInteger(revision) || revision<1 || !Array.isArray(choices) || choices.length>5 ||
+        new Set(choices).size!==choices.length || choices.some(m=>!pool.reserved.includes(m))) throw Error('Invalid ranked choices.');
+    const message=rankingMessage(pool,request,wallet);
+    if (!choices.length) {
+      const prior=db.prepare('SELECT * FROM intake_rankings WHERE opensAt=? AND claim=? AND club=?').get(pool.opensAt,claim,club);
+      if (!prior) throw new IneligibleRanking('There is no submitted ranking to withdraw.');
+      return {pool,wallet,message,earnedIntake:prior.earnedIntake,hold:{reference:prior.booking,bb:prior.bb}};
+    }
     if (incomingStatus(db,club,clock()).status!=='eligible') throw new IneligibleRanking('The club is ineligible for an incoming signing.');
     const from=config.controlGroups?.[market.treasury],to=config.controlGroups?.[wallet];
     if (typeof from!=='string' || !from.trim() || typeof to!=='string' || !to.trim() || from===to ||
         config.reviewHolds?.some(h=>h.clubs.includes(wallet) && h.clubs.includes(market.treasury)))
       throw new IneligibleRanking('Independent club control must be verified.');
-    if (!Number.isSafeInteger(revision) || revision<1 || !Array.isArray(choices) || choices.length>5 ||
-        new Set(choices).size!==choices.length || choices.some(m=>!pool.reserved.includes(m))) throw Error('Invalid ranked choices.');
     const credit=db.prepare(`SELECT MIN(i.opensAt) AS earnedIntake FROM regular_youth_credits c JOIN world_clock w ON w.id=1
       JOIN intake_supply_reports i ON i.opensAt>=w.start_at+c.earnedYear*? AND i.opensAt<=?
       WHERE c.mint=? AND c.club=? AND c.genesis=?`).get(GAME_YEAR_MS,pool.opensAt,claim,club,market.genesis);
@@ -129,7 +135,9 @@ export function rankedIntake(db,clock=Date.now) {
     if (matches.length!==1 || hold.club!==club || hold.wallet!==wallet || typeof hold.reference!=='string' || !hold.reference.trim() ||
         holds.filter(h=>h.reference===hold.reference).length!==1 || !Number.isSafeInteger(hold.bb) || hold.bb<0 ||
         choices.some(m=>pool.prospects.find(p=>p.mint===m).afterCredit>hold.bb)) throw new IneligibleRanking('Missing or insufficient dedicated succession hold.');
-    const message=rankingMessage(pool,request,wallet);
+    if (hold.reference!==hold.reference.trim() || db.prepare(`SELECT 1 FROM intake_rankings r
+      JOIN intake_draw_awards a USING(opensAt,claim) WHERE r.booking=? LIMIT 1`).get(hold.reference))
+      throw new IneligibleRanking('The booking must be dedicated to one award.');
     return {pool,wallet,hold,earnedIntake:credit.earnedIntake,message};
   }
   function submit(request,config) {

@@ -115,6 +115,8 @@ test('a funded miss keeps its original earned intake in the next draw; an awarde
   f.time(opensAt);
   const make=(club,claim)=>({club,claim,opensAt,revision:1,choices:[next.reserved[0]]});
   assert.throws(()=>f.desk.review(make('eastport',east),f.config),/Unavailable/);
+  const bookings=f.config.successionHolds.filter(h=>h.opensAt===opensAt).map(h=>h.claim===north?{...h,reference:'booking-'+east}:h);
+  assert.throws(()=>f.desk.review(make('northbank',north),{...f.config,successionHolds:bookings}),/dedicated/);
   for (const claim of [north,old]) {
     const req=make('northbank',claim);
     f.desk.submit({...req,signature:signText(f.desk.review(req,f.config),f.keys.northbank)},f.config);
@@ -123,6 +125,19 @@ test('a funded miss keeps its original earned intake in the next draw; an awarde
   const second=f.desk.allocate(opensAt,f.config);
   assert.deepEqual(second.picks.map(p=>[p.claim,p.earnedIntake]),[[old,f.previous]]);
   assert.deepEqual(second.carried.map(c=>[c.claim,c.earnedIntake]),[[north,f.opensAt]]);
+});
+
+test('the manager can withdraw during a funding interruption and restoring the booking cannot revive consent',t=>{
+  const f=rankingFixture(t),pool=f.publish(),claim=f.claims[0];
+  f.time(f.opensAt);
+  f.desk.submit(f.signed(claim,pool.reserved),f.config);
+  const paused={...f.config,successionHolds:[]};
+  const withdrawal={opensAt:f.opensAt,club:'northbank',claim,revision:2,choices:[]};
+  const message=f.desk.review(withdrawal,paused);
+  assert.throws(()=>f.desk.submit({...withdrawal,signature:signText(message,f.keys.eastport)},paused),/sign/);
+  f.desk.submit({...withdrawal,signature:signText(message,f.keys.northbank)},paused);
+  f.time(f.closesAt);
+  assert.deepEqual(f.desk.allocate(f.opensAt,f.config).picks,[]);
 });
 
 test('competing allocation workers commit the same single award after the deadline',async t=>{
