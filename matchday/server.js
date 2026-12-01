@@ -85,7 +85,7 @@ const server = http.createServer(async (req, res) => {
       const response = career ? (req.method==='GET' ?
         Response.json(db.careers.player(career[1]),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))
         : url.pathname==='/api/intake' ? (req.method==='GET' ?
-          Response.json(db.intake.next(),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))
+          Response.json(intakeView(),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))
         : url.pathname.startsWith('/api/listings')
         ? await listingApi(request,await getListingDesk())
         : url.pathname.startsWith('/api/buyer-reviews') ? await buyerReviewApi(request,loanDesk)
@@ -105,6 +105,11 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({error:'The fixture service encountered an error.'}));
   }
 });
+function intakeView() {
+  const supply=db.currentRankingSupply() ?? db.intake.next();
+  const ranking=supply && db.intakeDraw(supply.opensAt);
+  return ranking ? {...supply,ranking} : supply;
+}
 const port = Number(process.env.PORT || 4173), host = process.env.HOST || '127.0.0.1';
 {
   let running = false;
