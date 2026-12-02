@@ -100,6 +100,14 @@ The fixture uses a single starting formation per team with moving attacking and 
 
 ## Development
 
+### Role capacity playtest
+
+From **Match centre → Role planner**, choose a reference club and formation, select a player, and check a proposed role against the other promises in the tab. Regulars need 360 league minutes per six eligible fixtures, rotation players need 180, and development players need focused sessions in four distinct weeks out of six. The planner treats fixture and training-week numbers separately. A promise fits only if the plan has room within its own six-period window. Removing an entry releases that capacity.
+
+For the goalkeeper boundary, add Northbank’s Leon Farrow as a regular starting at fixture 1. Select Finn Aubry as a second regular to see the 180-minute shortfall. Both keepers would need 720 minutes across six fixtures with 540 available. Choose **Try Rotation** to preview a promise that uses the remaining 180, then **Add to draft** to keep it. For outfield commitments, the planner first looks for a formation that fits the proposed role.
+
+Open **Why these roles?** to see the three visible attributes used for the signing comparison and set an optional age for the scenario. A player below the peer median may take a development role. A player aged 21 or younger may also take it when below the leading peer. Every player may be offered regular or rotation. Drafts stay in the current tab and clear on reload. Verified player ages and abilities, signed terms at purchase or renewal, and existing live commitments still need integration before contract enforcement. [Role decisions and capacity examples](../docs/studio/founder-rules.md#role-transfers)
+
 ### Manager transfer listings (Devnet)
 
 Open **Transfer listings** in the match centre. The current owner of the trial winger connects a Solana wallet, enters a whole-BB price, reviews proceeds, wage reserve, restrictions and block expiry, then approves the exact listing transaction in their wallet. A replacement or cancellation needs its own approval. The public view follows the finalized title delegate. The original signed transaction is recoverable after a restart.
