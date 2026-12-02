@@ -12,6 +12,16 @@
 .planner select { width: 100%; }
 .planner input[type=number] { width: 6rem; }
 .planner-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; gap: 1rem; margin-top: 1rem; }
+.formation-sheet header { display: flex; align-items: center; justify-content: space-between; }
+.formation-sheet .hint { margin: .45rem 0 .8rem; }
+.formation-sheet .pitch { height: clamp(23rem, 42vw, 32rem); }
+.formation-sheet .footballer { width: 17%; min-height: 2.5rem; justify-content: center; }
+.formation-sheet .footballer[aria-pressed=true] .shirt { background: var(--green); }
+.formation-sheet h3 { margin: 1rem 0 .5rem; }
+#reserves { display: flex; flex-wrap: wrap; gap: .4rem; }
+#reserves button { border: 1px solid var(--line); background: var(--panel); border-radius: .4rem; padding: .45rem .6rem; font-size: .85rem; }
+#reserves button[aria-pressed=true] { background: var(--forest); color: white; }
+.draft { grid-column: 1 / -1; }
 .sheet { padding: clamp(1rem, 2.2vw, 1.6rem); border: 1px solid var(--line); border-radius: .65rem; background: var(--panel); min-width: 0; }
 .sheet form { margin-top: 1.25rem; }
 .sheet fieldset { margin: 1.1rem 0 .5rem; padding: 0; border: 0; min-width: 0; }

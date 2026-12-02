@@ -19,7 +19,7 @@ function totals(result) {
 try {
   const response=await fetch('/api/clubs');
   if (!response.ok) throw Error();
-  const {clubs,formations}=await response.json();
+  const {clubs,defaults,formations,formationCoordinates,formationSlots}=await response.json();
   const drafts=new Map(clubs.map(c=>[c.id,{shape:'4-4-2',rows:[]}]));
   fill(el('club'),clubs.map(c=>[c.id,c.name]));
   fill(el('formation'),Object.keys(formations).map(name=>[name,name]));
@@ -30,6 +30,56 @@ try {
   const role=()=>el('proposal').elements.role.value;
   const proposal=()=>({id:player().id,positions:[player().position],role:role(),start:el('start').valueAsNumber});
 
+  function renderPitch() {
+    const clubIndex=clubs.findIndex(club=>club.id===el('club').value);
+    const shape=draft().shape,players=squad();
+    const starters=defaults[clubIndex].xi.map(id=>players.find(p=>p.id===id));
+    const ordered=[...starters,...players.filter(p=>!starters.includes(p))];
+    const eleven=Object.keys(positionNames).flatMap(position=>
+      ordered.filter(p=>p.position===position).slice(0,formations[shape][position]));
+    const coordinates=formationCoordinates[shape],depths=coordinates.map(point=>point.x);
+    const back=Math.min(...depths),front=Math.max(...depths);
+    el('pitch-shape').textContent=shape;
+    el('pitch').classList.toggle('side-1',clubIndex===1);
+    el('shirts').replaceChildren();el('reserves').replaceChildren();
+    for (const p of players) {
+      const button=document.createElement('button');
+      button.type='button';button.dataset.player=p.id;
+      button.setAttribute('aria-controls','proposal');
+      const index=eleven.indexOf(p);
+      if (index===-1) {
+        button.textContent=p.name+' · '+p.position;
+        el('reserves').append(button);
+      } else {
+        const {x,y}=coordinates[index],slot=formationSlots[shape][index];
+        button.className='footballer editable';
+        button.classList.toggle('keeper',p.position==='GK');
+        button.style.left=(7+y/68*86)+'%';
+        button.style.bottom=(9+(x-back)/(front-back)*82)+'%';
+        const shirt=document.createElement('span'),caption=document.createElement('span');
+        shirt.className='shirt';shirt.textContent=p.number;
+        caption.className='surname';caption.textContent=slot+' · '+p.name.split(' ').at(-1);
+        button.append(shirt,caption);
+        el('shirts').append(button);
+      }
+      button.setAttribute('aria-label',p.name+', '+(index===-1?p.position:formationSlots[shape][index]));
+      button.onclick=()=>{
+        if (el('player').value!==p.id) {
+          el('player').value=p.id;
+          changePlayer();
+        }
+        el('role-heading').focus();
+      };
+    }
+    highlightPlayer();
+  }
+  function highlightPlayer() {
+    for (const button of document.querySelectorAll('.formation-sheet [data-player]')) {
+      const selected=button.dataset.player===el('player').value;
+      button.classList.toggle('selected-player',selected);
+      button.setAttribute('aria-pressed',String(selected));
+    }
+  }
   function evidence() {
     const {score,median,skills,roles}=roleOptions(player(),squad(),el('age').valueAsNumber);
     const previous=el('roles').querySelector(':checked')?.value;
@@ -75,7 +125,7 @@ try {
         const alternative=Object.keys(formations).find(shape=>shape!==draft().shape && fits(plan(proposed,shape)));
         if (alternative) {
           suggest('Try '+alternative,()=>{
-            draft().shape=alternative;el('formation').value=alternative;renderDraft();el('formation').focus();
+            el('formation').value=alternative;changeFormation();el('formation').focus();
           });
           return;
         }
@@ -121,13 +171,19 @@ try {
   function changeClub() {
     fill(el('player'),squad().map(p=>[p.id,p.name+' · '+positionNames[p.position]]));
     el('formation').value=draft().shape;el('age').value='';
-    evidence();renderDraft();preview();
+    renderPitch();evidence();renderDraft();preview();
+  }
+  function changePlayer() {
+    el('age').value='';highlightPlayer();evidence();preview();
+  }
+  function changeFormation() {
+    draft().shape=el('formation').value;renderPitch();renderDraft();preview();
   }
   el('club').onchange=changeClub;
-  el('player').onchange=()=>{el('age').value='';evidence();preview();};
+  el('player').onchange=changePlayer;
   el('age').oninput=()=>{evidence();preview();};
   el('roles').onchange=preview;el('start').oninput=preview;
-  el('formation').onchange=()=>{draft().shape=el('formation').value;renderDraft();preview();};
+  el('formation').onchange=changeFormation;
   el('proposal').onsubmit=event=>{
     event.preventDefault();preview();
     if (el('add').disabled) return;

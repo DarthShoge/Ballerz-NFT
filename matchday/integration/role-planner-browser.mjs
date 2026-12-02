@@ -19,11 +19,30 @@ test('a manager checks proposed keeper promises from Match centre and can revise
       await page.goto(origin);await page.getByRole('link',{name:'Role planner'}).click();
       const add=page.getByRole('button',{name:'Add to draft'});
       const players=page.getByLabel('Player',{exact:true});
-      await players.selectOption('northbank-1');
+      const pitch=page.getByRole('group',{name:'Reference eleven'});
+      const formation=page.getByLabel('Formation',{exact:true});
+      const shapes=await formation.locator('option').allTextContents();
+      const catalog=await (await page.request.get(origin+'/api/clubs')).json();
+      for (const shape of shapes) {
+        await formation.selectOption(shape);
+        assert.equal(await page.locator('#pitch-shape').innerText(),shape);
+        assert.equal(await pitch.getByRole('button').count(),11);
+        const slots=await pitch.locator('.surname').allTextContents();
+        assert.deepEqual(slots.map(text=>text.split(' · ')[0]).sort(),[...catalog.formationSlots[shape]].sort());
+        for (const marker of await pitch.getByRole('button').all()) await marker.click({trial:true});
+      }
+      await formation.selectOption('4-4-2');
+      const pitchBox=await pitch.boundingBox(),roleBox=await page.locator('.role-sheet').boundingBox();
+      if (width===1280) assert.ok(pitchBox.x+pitchBox.width<=roleBox.x);
+      else assert.ok(pitchBox.y+pitchBox.height<=roleBox.y);
+      await pitch.getByRole('button',{name:'Leon Farrow, GK'}).click();
+      assert.equal(await players.inputValue(),'northbank-1');
       await page.getByText('Fits your plan',{exact:true}).waitFor();
       await add.click();
       assert.equal(await add.isDisabled(),true);
-      await players.selectOption('northbank-12');
+      await page.getByRole('button',{name:'Finn Aubry, GK'}).click();
+      assert.equal(await players.inputValue(),'northbank-12');
+      assert.equal(await pitch.locator('[aria-pressed=true]').count(),0);
       await page.getByText('180 minutes short',{exact:true}).waitFor();
       assert.match(await page.locator('#explanation').textContent(),/540 of 720/);
       assert.equal(await add.isDisabled(),true);
@@ -37,6 +56,7 @@ test('a manager checks proposed keeper promises from Match centre and can revise
       assert.match(await page.locator('#summary').textContent(),/540 league minutes planned/);
       if (width===390) await page.getByRole('link',{name:'View planned promises'}).click();
       await page.getByLabel('Club',{exact:true}).selectOption('eastport');
+      assert.equal(await pitch.getByRole('button',{name:'Leon Farrow, GK'}).count(),0);
       await page.getByText('Choose a player and add an accepted role to start your draft.').waitFor();
       await page.getByLabel('Formation',{exact:true}).selectOption('3-5-2');
       await page.getByLabel('Club',{exact:true}).selectOption('northbank');
@@ -44,6 +64,7 @@ test('a manager checks proposed keeper promises from Match centre and can revise
       assert.equal(await page.locator('#promises li').count(),2);
       await page.getByRole('button',{name:'Remove Finn Aubry'}).click();
       await players.selectOption('northbank-12');
+      assert.equal(await page.getByRole('button',{name:'Finn Aubry, GK'}).getAttribute('aria-pressed'),'true');
       await page.getByRole('radio',{name:/Development/}).check();
       await page.getByLabel('First training week').fill('3');
       await page.getByText('Weeks 3–8',{exact:true}).waitFor();
@@ -52,6 +73,8 @@ test('a manager checks proposed keeper promises from Match centre and can revise
       await page.getByText('Why these roles?',{exact:true}).click();
       await page.getByLabel('Age for this scenario').fill('101');
       assert.equal(await add.isDisabled(),true);
+      await page.getByRole('button',{name:'Finn Aubry, GK'}).click();
+      assert.equal(await page.getByLabel('Age for this scenario').inputValue(),'101');
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.close();
     }

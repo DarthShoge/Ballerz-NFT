@@ -17,7 +17,16 @@
         <div><label for="formation">Formation</label><select id="formation"></select></div>
       </div>
       <div class="planner-grid">
-        <section class="sheet"><h2>Propose a role</h2>
+        <section class="sheet formation-sheet" aria-labelledby="pitch-heading">
+          <header><h2 id="pitch-heading">Formation pitch</h2><span class="label" id="pitch-shape"></span></header>
+          <p class="hint">Select a shirt to plan that player’s role.</p>
+          <div class="pitch formation-pitch" id="pitch" role="group" aria-label="Reference eleven">
+            <div class="pitch-art" aria-hidden="true"><i class="box top"></i><i class="box bottom"></i></div>
+            <div id="shirts"></div>
+          </div>
+          <h3>Rest of squad</h3><div id="reserves"></div>
+        </section>
+        <section class="sheet role-sheet" aria-labelledby="role-heading"><h2 id="role-heading" tabindex="-1">Player role</h2>
           <form id="proposal">
             <label for="player">Player</label><select id="player"></select>
             <fieldset><legend>Roles this player accepts</legend><div id="roles"></div></fieldset>
