@@ -113,6 +113,11 @@ try {
       return;
     }
     if (rows.some(p=>p.id===row.id && p.role===row.role && p.start===row.start)) {
+      const existing=plan(rows);
+      if (!fits(existing)) {
+        feedback('blocked','Draft exceeds capacity',totals(existing)+' Change formation or remove a promise.');
+        return;
+      }
       feedback('added',player().name+' is in your draft','Choose another player to plan the next promise.');
       return;
     }

@@ -5,6 +5,11 @@ import { formations } from '../src/match-formations.js';
 const shape=formations['4-4-2'];
 const player=(id,role='regular',start=1,positions=['GK'])=>({id,role,start,positions});
 
+test('malformed role or position values are rejected before assigning minutes or training',()=>{
+  assert.throws(()=>capacityPlan([player('a',['development'])],shape),/Choose a player/);
+  assert.throws(()=>capacityPlan([player('a','regular',1,Array(1))],shape),/Choose a player/);
+});
+
 test('six standard fixtures admit one regular and one rotation keeper, but cannot promise 720 minutes',()=>{
   assert.deepEqual(capacityPlan([player('a'),player('b')],shape).minutes,{required:720,assigned:540,tight:false});
   assert.deepEqual(capacityPlan([player('a'),player('b','rotation')],shape).minutes,{required:540,assigned:540,tight:true});

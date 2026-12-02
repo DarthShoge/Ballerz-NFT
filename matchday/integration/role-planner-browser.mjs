@@ -69,7 +69,17 @@ test('a manager checks proposed keeper promises from Match centre and can revise
       await page.getByLabel('Club',{exact:true}).selectOption('eastport');
       assert.equal(await pitch.getByRole('button',{name:'Leon Farrow, GK'}).count(),0);
       await page.getByText('Choose a player and add an accepted role to start your draft.').waitFor();
+      await page.getByRole('radio',{name:/Regular/}).check();
+      for (const id of catalog.defaults[1].xi.filter(id=>catalog.clubs[1].squad.find(p=>p.id===id).position==='FW')) {
+        await players.selectOption(id);
+        await add.click();
+      }
+      await formation.selectOption('4-2-3-1');
+      await page.getByText('Draft exceeds capacity',{exact:true}).waitFor();
+      assert.match(await page.locator('#explanation').innerText(),/540 of 720/);
+      assert.equal(await add.isDisabled(),true);
       await page.getByLabel('Formation',{exact:true}).selectOption('3-5-2');
+      await page.getByText(/is in your draft/).waitFor();
       await page.getByLabel('Club',{exact:true}).selectOption('northbank');
       assert.equal(await page.getByLabel('Formation',{exact:true}).inputValue(),'4-4-2');
       assert.equal(await page.locator('#promises li').count(),2);

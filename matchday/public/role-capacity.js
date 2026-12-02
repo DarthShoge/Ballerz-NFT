@@ -73,9 +73,10 @@ export function capacityPlan(rows,shape) {
     throw Error('Select a legal eleven-player formation and at most 48 promises.');
   const windows=new Map();
   for (const row of rows) {
-    if (!row || typeof row.id!=='string' || !row.id || !Object.hasOwn(roleTargets,row.role) ||
+    if (!row || typeof row.id!=='string' || !row.id || typeof row.role!=='string' || !Object.hasOwn(roleTargets,row.role) ||
         !Number.isInteger(row.start) || row.start<1 || row.start>52 || !Array.isArray(row.positions) ||
-        !row.positions.length || row.positions.some(pos=>!lines.includes(pos)) || new Set(row.positions).size!==row.positions.length)
+        !row.positions.length || row.positions.length>lines.length || !Array.from(row.positions).every(pos=>lines.includes(pos)) ||
+        new Set(row.positions).size!==row.positions.length)
       throw Error('Choose a player, role, position and starting period from 1 to 52.');
     const prior=windows.get(row.id) ?? [];
     // There is no fixture-to-week calendar in an unsigned reference plan.
