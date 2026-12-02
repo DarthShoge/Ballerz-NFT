@@ -1,91 +1,137 @@
-import {capacityPlan,roleOptions} from './role-capacity.js';
+import {capacityPlan,roleOptions,roleTargets} from './role-capacity.js';
 
 const el=id=>document.getElementById(id);
-const descriptions={regular:'360 eligible league minutes over six fixtures.',rotation:'180 eligible league minutes over six fixtures.',
-  development:'One relevant focused session in four distinct weeks of a six-week review.'};
 const labels={regular:'Regular',rotation:'Rotation',development:'Development'};
+const positionNames={GK:'Goalkeeper',DF:'Defender',MF:'Midfielder',FW:'Forward'};
+const cost=role=>role==='development'?'4 training weeks':roleTargets[role]+' minutes';
+const fits=result=>[result.minutes,result.training].every(r=>r.assigned===r.required);
 function fill(select,entries) {
   select.replaceChildren(...entries.map(([id,name])=>new Option(name,id)));
+}
+function windowText(row) {
+  return (row.role==='development'?'Weeks ':'Fixtures ')+row.start+'–'+(row.start+5);
+}
+function totals(result) {
+  return [[result.minutes,'league minutes'],[result.training,'sessions in distinct training weeks']]
+    .filter(([r])=>r.required).map(([r,unit])=>r.assigned<r.required?
+      r.assigned+' of '+r.required+' '+unit+' fit.':r.required+' '+unit+' planned.').join(' ');
 }
 try {
   const response=await fetch('/api/clubs');
   if (!response.ok) throw Error();
   const {clubs,formations}=await response.json();
-  const drafts=new Map(clubs.map(club=>[club.id,[]]));
-  const shapes=new Map(clubs.map(club=>[club.id,'4-4-2']));
+  const drafts=new Map(clubs.map(c=>[c.id,{shape:'4-4-2',rows:[]}]));
   fill(el('club'),clubs.map(c=>[c.id,c.name]));
   fill(el('formation'),Object.keys(formations).map(name=>[name,name]));
   const squad=()=>clubs.find(c=>c.id===el('club').value).squad;
   const player=()=>squad().find(p=>p.id===el('player').value);
   const draft=()=>drafts.get(el('club').value);
-  const plan=rows=>capacityPlan(rows,formations[el('formation').value]);
-  function term() {
-    const role=el('role').value;
-    el('terms').textContent=descriptions[role];
-    el('period').textContent=role==='development'?'First training week':'First eligible fixture';
-  }
+  const plan=(rows,shape=draft().shape)=>capacityPlan(rows,formations[shape]);
+  const role=()=>el('proposal').elements.role.value;
+  const proposal=()=>({id:player().id,positions:[player().position],role:role(),start:el('start').valueAsNumber});
+
   function evidence() {
-    const p=player(),{score,median,skills,roles}=roleOptions(p,squad(),el('age').valueAsNumber);
-    const previous=el('role').value;
-    fill(el('role'),roles.map(r=>[r,labels[r]]));
-    if (roles.includes(previous)) el('role').value=previous;
-    el('basis').textContent=p.name+' averages '+score.toFixed(1)+'/20 for '+skills.map(s=>s.replace(/([A-Z])/g,' $1').toLowerCase()).join(', ')+'. '+
-      (median===null?'There is no same-position teammate for comparison.':'Same-position teammate median: '+median.toFixed(1)+'/20.')+
-      ' The development option opens below the peer median, or at age 21 or younger below the leading peer.';
-    term();
-  }
-  function describe(result) {
-    const parts=[];
-    for (const [key,unit] of [['minutes','league minutes'],['training','focused sessions in distinct player-weeks']]) {
-      const {required,assigned,tight}=result[key];
-      if (required) {
-        parts.push(assigned+' of '+required+' '+unit+' fit.');
-        if (tight) parts.push(key==='training'?'There is too little room for every player to train in one additional week.':
-          'There is too little room for every player to receive one additional minute.');
-      }
+    const {score,median,skills,roles}=roleOptions(player(),squad(),el('age').valueAsNumber);
+    const previous=el('roles').querySelector(':checked')?.value;
+    const selected=roles.includes(previous)?previous:roles[0];
+    el('roles').replaceChildren();
+    for (const value of roles) {
+      const label=document.createElement('label'),input=document.createElement('input'),small=document.createElement('small');
+      input.type='radio';input.name='role';input.value=value;input.checked=value===selected;
+      small.textContent=cost(value);label.append(input,labels[value],small);el('roles').append(label);
     }
-    return parts.join(' ');
+    el('basis').textContent=player().name+' averages '+score.toFixed(1)+'/20 across '+
+      skills.map(s=>s.replace(/([A-Z])/g,' $1').toLowerCase()).join(', ')+'. '+
+      (median===null?'There are no same-position teammates to compare.':'The same-position teammate median is '+median.toFixed(1)+'/20.')+
+      ' A development role is available below the peer median, or at age 21 or younger below the leading peer.';
   }
-  function render() {
-    const rows=draft();
-    el('summary').textContent=rows.length?describe(plan(rows)):'No promises in this draft.';
+  function feedback(state,title,detail) {
+    el('capacity').dataset.state=state;el('fit').textContent=title;el('explanation').textContent=detail;
+    el('add').disabled=state==='blocked' || state==='added';
+  }
+  function suggest(text,action) {
+    const button=el('suggestion');
+    button.hidden=false;button.textContent=text;button.onclick=()=>{action();preview();};
+  }
+  function preview() {
+    const row=proposal(),rows=draft().rows,training=row.role==='development';
+    el('suggestion').hidden=true;el('suggestion').onclick=null;
+    el('period').textContent=training?'First training week':'First eligible fixture';
+    el('window-range').textContent=el('start').validity.valid?windowText(row):'';
+    if (!el('start').validity.valid || !el('age').validity.valid) {
+      feedback('blocked','Check the scenario','Enter a starting period from 1 to 52 and a valid age if supplied.');
+      return;
+    }
+    if (rows.some(p=>p.id===row.id && p.role===row.role && p.start===row.start)) {
+      feedback('added',player().name+' is in your draft','Choose another player to plan the next promise.');
+      return;
+    }
+    try {
+      const proposed=[...rows,row],result=plan(proposed);
+      if (!fits(result)) {
+        const gap=result.minutes.assigned<result.minutes.required?result.minutes:result.training;
+        const unit=gap===result.minutes?'minutes':'training sessions';
+        feedback('blocked',(gap.required-gap.assigned)+' '+unit+' short',gap.assigned+' of '+gap.required+' requested '+unit+' fit across the draft.');
+        const alternative=Object.keys(formations).find(shape=>shape!==draft().shape && fits(plan(proposed,shape)));
+        if (alternative) {
+          suggest('Try '+alternative,()=>{
+            draft().shape=alternative;el('formation').value=alternative;renderDraft();el('formation').focus();
+          });
+          return;
+        }
+        for (const option of el('roles').querySelectorAll('input')) {
+          if (option.checked) continue;
+          // A prior promise in another window can rule out switching between training and minutes.
+          let candidate;
+          try {candidate=plan([...rows,{...row,role:option.value}]);} catch {continue;}
+          if (fits(candidate)) {
+            suggest('Try '+labels[option.value]+' · '+cost(option.value),()=>{
+              option.checked=true;option.focus();
+            });
+            break;
+          }
+        }
+        return;
+      }
+      const tight=result.minutes.tight || result.training.tight;
+      const detail=training?'One focused session in four distinct weeks.':
+        roleTargets[row.role]+' league minutes over six eligible fixtures.';
+      const keeperMinutes=proposed.filter(p=>p.positions.includes('GK') && p.start===row.start && p.role!=='development')
+        .reduce((sum,p)=>sum+roleTargets[p.role],0);
+      const fullKeeperWindow=!training && player().position==='GK' && keeperMinutes===540;
+      feedback(tight?'tight':'fits',fullKeeperWindow?'Fits exactly':tight?'Fits with limited room':'Fits your plan',
+        fullKeeperWindow?'Your goalkeepers use all 540 minutes in fixtures '+row.start+'–'+(row.start+5)+'.':detail);
+    } catch(error) {feedback('blocked','Check the review window',error.message);}
+  }
+  function renderDraft() {
+    const {rows}=draft();
+    el('count').textContent=String(rows.length);el('empty').hidden=rows.length>0;
+    el('summary').textContent=rows.length?totals(plan(rows)):'';
     el('promises').replaceChildren();
     for (const [index,row] of rows.entries()) {
-      const li=document.createElement('li'),p=squad().find(p=>p.id===row.id),button=document.createElement('button');
-      li.append(p.name+' · '+labels[row.role]+' · '+(row.role==='development'?'weeks ':'fixtures ')+row.start+'–'+(row.start+5)+' ');
-      button.type='button';button.textContent='Remove';button.setAttribute('aria-label','Remove '+p.name);
-      button.onclick=()=>{rows.splice(index,1);el('feedback').textContent='';render();};
-      li.append(button);el('promises').append(li);
+      const p=squad().find(p=>p.id===row.id),li=document.createElement('li'),info=document.createElement('div');
+      const name=document.createElement('strong'),meta=document.createElement('small'),remove=document.createElement('button');
+      name.textContent=p.name;meta.textContent=labels[row.role]+' · '+cost(row.role)+' · '+windowText(row);
+      info.append(name,meta);
+      remove.type='button';remove.className='remove';remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+p.name);
+      remove.onclick=()=>{rows.splice(index,1);renderDraft();preview();el('player').focus();};
+      li.append(info,remove);el('promises').append(li);
     }
   }
   function changeClub() {
-    fill(el('player'),squad().map(p=>[p.id,p.name+' · '+p.position]));
-    el('formation').value=shapes.get(el('club').value);
-    el('age').value='';el('feedback').textContent='';evidence();render();
+    fill(el('player'),squad().map(p=>[p.id,p.name+' · '+positionNames[p.position]]));
+    el('formation').value=draft().shape;el('age').value='';
+    evidence();renderDraft();preview();
   }
   el('club').onchange=changeClub;
-  el('player').onchange=()=>{el('age').value='';evidence();};
-  el('age').oninput=evidence;el('role').onchange=term;
-  el('formation').onchange=()=>{
-    shapes.set(el('club').value,el('formation').value);
-    el('feedback').textContent='';render();
-  };
+  el('player').onchange=()=>{el('age').value='';evidence();preview();};
+  el('age').oninput=()=>{evidence();preview();};
+  el('roles').onchange=preview;el('start').oninput=preview;
+  el('formation').onchange=()=>{draft().shape=el('formation').value;renderDraft();preview();};
   el('proposal').onsubmit=event=>{
-    event.preventDefault();
-    try {
-      const p=player(),proposal={id:p.id,positions:[p.position],role:el('role').value,start:el('start').valueAsNumber};
-      const result=plan([...draft(),proposal]);
-      if ([result.minutes,result.training].some(r=>r.assigned<r.required)) {
-        const alternative=Object.entries(formations).find(([,shape])=>{
-          const {minutes,training}=capacityPlan([...draft(),proposal],shape);
-          return minutes.assigned===minutes.required && training.assigned===training.required;
-        });
-        el('feedback').textContent='This proposal does not fit the selected plan. '+describe(result)+
-          (alternative?' Try '+alternative[0]+', which has room for these promises.':'');
-        return;
-      }
-      draft().push(proposal);render();el('feedback').textContent='Added '+p.name+' to the draft.';
-    } catch(error) {el('feedback').textContent=error.message;}
+    event.preventDefault();preview();
+    if (el('add').disabled) return;
+    draft().rows.push(proposal());renderDraft();preview();
   };
   changeClub();el('load').hidden=true;el('planner').hidden=false;
 } catch {el('load').textContent='The role planner could not load the squads. Refresh to try again.';}

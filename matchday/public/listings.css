@@ -4,6 +4,3 @@
 .intake th,.intake td{padding:.6rem .3rem;text-align:right;border-bottom:1px solid var(--line)}
 .intake th:first-child{text-align:left}
 @media(max-width:30rem){.intake th,.intake td{font-size:.8rem;padding:.5rem .15rem}}
-.role-planner label{display:block;margin-top:.8rem;font-weight:600}
-.role-planner select{display:block;max-width:100%;margin:.35rem 0;padding:.45rem}
-.role-planner li{margin:.5rem 0}.role-planner li button{padding:.25rem .6rem}

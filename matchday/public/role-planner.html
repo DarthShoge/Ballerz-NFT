@@ -3,32 +3,43 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Role planner · Ballerz</title>
-  <link rel="stylesheet" href="/matchday.css"><link rel="stylesheet" href="/listings.css">
+  <link rel="stylesheet" href="/matchday.css"><link rel="stylesheet" href="/role-planner.css">
 </head>
 <body>
   <header class="mast"><div class="wrap mast-inner"><a class="brand" href="/">Ballerz<span>.</span></a>
     <nav class="club-nav" aria-label="Club management"><a href="/">Match centre</a></nav></div></header>
-  <main class="desk role-planner"><h1>Role planner</h1>
-    <p>Try role promises for the Matchday reference squads before offering terms. This draft stays in this tab.</p>
+  <main class="planner">
+    <h1>Role planner</h1><p class="intro">Plan the minutes and training you can promise each player in your reference squad.</p>
     <p id="load" role="status">Loading squads…</p>
     <div id="planner" hidden>
-      <section><h2>Propose a role</h2>
-        <form id="proposal">
-          <label for="club">Club</label><select id="club"></select>
-          <label for="formation">Formation for the review period</label><select id="formation"></select>
-          <label for="player">Player</label><select id="player"></select>
-          <label for="age">Player age for this scenario (optional)</label><input id="age" type="number" min="1" max="100" step="1">
-          <p id="basis"></p>
-          <label for="role">Acceptable role</label><select id="role"></select>
-          <p id="terms"></p>
-          <label for="start" id="period">First fixture</label><input id="start" type="number" min="1" max="52" value="1" required>
-          <button type="submit">Check and add promise</button>
-        </form>
-        <p id="feedback" role="status" aria-live="polite"></p>
-      </section>
-      <section><h2>Planned promises</h2><p id="summary"></p><ul id="promises"></ul>
-        <p>Two missed reviews can let a player decline renewal after the remedy period and at least 72 hours’ notice.</p>
-      </section>
+      <div class="team-bar">
+        <div><label for="club">Club</label><select id="club"></select></div>
+        <div><label for="formation">Formation</label><select id="formation"></select></div>
+      </div>
+      <div class="planner-grid">
+        <section class="sheet"><h2>Propose a role</h2>
+          <form id="proposal">
+            <label for="player">Player</label><select id="player"></select>
+            <fieldset><legend>Roles this player accepts</legend><div id="roles"></div></fieldset>
+            <details><summary>Why these roles?</summary><p id="basis"></p>
+              <label for="age">Age for this scenario (optional)</label><input id="age" type="number" min="1" max="100" step="1">
+            </details>
+            <div class="window"><label><span id="period">First eligible fixture</span><input id="start" type="number" min="1" max="52" value="1" required></label>
+              <span id="window-range"></span></div>
+            <div class="capacity" id="capacity"><div role="status" aria-live="polite"><strong id="fit"></strong><p id="explanation"></p></div>
+              <button type="button" id="suggestion" hidden></button></div>
+            <button id="add" type="submit">Add to draft</button>
+            <a id="view-draft" class="jump" href="#draft">View planned promises</a>
+          </form>
+        </section>
+        <section class="sheet draft" id="draft"><header><h2>Planned promises</h2><span id="count" aria-label="Promise count"></span></header>
+          <p class="draft-note">Draft for this tab only. Reloading clears it.</p>
+          <p id="empty">Choose a player and add an accepted role to start your draft.</p>
+          <ul id="promises"></ul><p id="summary"></p>
+          <details><summary>What happens if a promise is missed?</summary>
+            <p>After two missed reviews, the player can decline renewal following the remedy period and at least 72 hours’ notice.</p></details>
+        </section>
+      </div>
     </div>
   </main><script type="module" src="/role-planner.js"></script>
 </body></html>

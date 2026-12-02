@@ -14,27 +14,47 @@ test('a manager checks proposed keeper promises from Match centre and can revise
     const [line]=await Promise.race([once(server.stdout,'data'),stopped.then(()=>{throw Error('Matchday startup failed.');})]);
     const origin=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
     browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
-    const page=await browser.newPage({viewport:{width:390,height:844}});
-    await page.goto(origin);await page.getByRole('link',{name:'Role planner'}).click();
-    const add=page.getByRole('button',{name:'Check and add promise'});
-    await page.getByLabel('Player',{exact:true}).selectOption('northbank-1');
-    await add.click();
-    await page.getByText('Added Leon Farrow to the draft.').waitFor();
-    await page.getByLabel('Player',{exact:true}).selectOption('northbank-12');
-    await add.click();
-    await page.getByText(/540 of 720 league minutes/).waitFor();
-    assert.equal(await page.locator('#promises li').count(),1);
-    await page.getByLabel('Acceptable role').selectOption('rotation');await add.click();
-    assert.match(await page.locator('#summary').textContent(),/540 of 540 league minutes fit/,await page.locator('main').innerText());
-    await page.getByLabel('Club',{exact:true}).selectOption('eastport');
-    await page.getByText('No promises in this draft.').waitFor();
-    await page.getByLabel('Formation for the review period').selectOption('3-5-2');
-    await page.getByLabel('Club',{exact:true}).selectOption('northbank');
-    assert.equal(await page.getByLabel('Formation for the review period').inputValue(),'4-4-2');
-    assert.equal(await page.locator('#promises li').count(),2);
-    await page.getByRole('button',{name:'Remove Leon Farrow'}).click();
-    await page.getByText(/180 of 180 league minutes fit/).waitFor();
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    for (const width of [390,1280]) {
+      const page=await browser.newPage({viewport:{width,height:844}});
+      await page.goto(origin);await page.getByRole('link',{name:'Role planner'}).click();
+      const add=page.getByRole('button',{name:'Add to draft'});
+      const players=page.getByLabel('Player',{exact:true});
+      await players.selectOption('northbank-1');
+      await page.getByText('Fits your plan',{exact:true}).waitFor();
+      await add.click();
+      assert.equal(await add.isDisabled(),true);
+      await players.selectOption('northbank-12');
+      await page.getByText('180 minutes short',{exact:true}).waitFor();
+      assert.match(await page.locator('#explanation').textContent(),/540 of 720/);
+      assert.equal(await add.isDisabled(),true);
+      assert.equal(await page.locator('#promises li').count(),1);
+      await page.getByRole('button',{name:'Try Rotation · 180 minutes'}).click();
+      assert.equal(await page.getByRole('radio',{name:/Rotation/}).isChecked(),true);
+      await page.getByText('Fits exactly').waitFor();
+      await page.getByText('Your goalkeepers use all 540 minutes in fixtures 1–6.').waitFor();
+      assert.equal(await page.locator('#promises li').count(),1);
+      await add.click();
+      assert.match(await page.locator('#summary').textContent(),/540 league minutes planned/);
+      if (width===390) await page.getByRole('link',{name:'View planned promises'}).click();
+      await page.getByLabel('Club',{exact:true}).selectOption('eastport');
+      await page.getByText('Choose a player and add an accepted role to start your draft.').waitFor();
+      await page.getByLabel('Formation',{exact:true}).selectOption('3-5-2');
+      await page.getByLabel('Club',{exact:true}).selectOption('northbank');
+      assert.equal(await page.getByLabel('Formation',{exact:true}).inputValue(),'4-4-2');
+      assert.equal(await page.locator('#promises li').count(),2);
+      await page.getByRole('button',{name:'Remove Finn Aubry'}).click();
+      await players.selectOption('northbank-12');
+      await page.getByRole('radio',{name:/Development/}).check();
+      await page.getByLabel('First training week').fill('3');
+      await page.getByText('Weeks 3–8',{exact:true}).waitFor();
+      await add.click();
+      assert.match(await page.locator('#summary').textContent(),/4 sessions/);
+      await page.getByText('Why these roles?',{exact:true}).click();
+      await page.getByLabel('Age for this scenario').fill('101');
+      assert.equal(await add.isDisabled(),true);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await page.close();
+    }
   } finally {
     try {await browser?.close();} finally {server.kill();await stopped;}
   }
