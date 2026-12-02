@@ -37,6 +37,17 @@ test('a manager checks proposed keeper promises from Match centre and can revise
       else assert.ok(pitchBox.y+pitchBox.height<=roleBox.y);
       await pitch.getByRole('button',{name:'Leon Farrow, GK'}).click();
       assert.equal(await players.inputValue(),'northbank-1');
+      const start=page.getByLabel('Promise starts at fixture',{exact:true});
+      const range=page.locator('#window-range');
+      assert.equal(await range.innerText(),'Review window: fixtures 1–6');
+      await start.fill('3');
+      assert.equal(await range.innerText(),'Review window: fixtures 3–8');
+      const startBox=await start.boundingBox(),rangeBox=await range.boundingBox();
+      assert.ok(rangeBox.x>=startBox.x+startBox.width && rangeBox.y<startBox.y+startBox.height);
+      await start.fill('');
+      assert.equal(await range.innerText(),'');
+      assert.equal(await add.isDisabled(),true);
+      await start.fill('1');
       await page.getByText('Fits your plan',{exact:true}).waitFor();
       await add.click();
       assert.equal(await add.isDisabled(),true);
@@ -67,7 +78,7 @@ test('a manager checks proposed keeper promises from Match centre and can revise
       assert.equal(await page.getByRole('button',{name:'Finn Aubry, GK'}).getAttribute('aria-pressed'),'true');
       await page.getByRole('radio',{name:/Development/}).check();
       await page.getByLabel('First training week').fill('3');
-      await page.getByText('Weeks 3–8',{exact:true}).waitFor();
+      await page.getByText('Review window: weeks 3–8',{exact:true}).waitFor();
       await add.click();
       assert.match(await page.locator('#summary').textContent(),/4 sessions/);
       await page.getByText('Why these roles?',{exact:true}).click();

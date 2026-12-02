@@ -33,8 +33,11 @@
             <details><summary>Why these roles?</summary><p id="basis"></p>
               <label for="age">Age for this scenario (optional)</label><input id="age" type="number" min="1" max="100" step="1">
             </details>
-            <div class="window"><label><span id="period">First eligible fixture</span><input id="start" type="number" min="1" max="52" value="1" required></label>
-              <span id="window-range"></span></div>
+            <div class="window">
+              <label id="period" for="start">Promise starts at fixture</label>
+              <input id="start" type="number" min="1" max="52" value="1" required aria-describedby="window-range">
+              <output id="window-range" for="start"></output>
+            </div>
             <div class="capacity" id="capacity"><div role="status" aria-live="polite"><strong id="fit"></strong><p id="explanation"></p></div>
               <button type="button" id="suggestion" hidden></button></div>
             <button id="add" type="submit">Add to draft</button>

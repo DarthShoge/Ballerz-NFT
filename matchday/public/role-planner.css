@@ -34,8 +34,9 @@
 .planner details { font-size: .9rem; margin-top: .8rem; }
 .planner summary { color: var(--forest); text-decoration: underline; text-underline-offset: .18em; cursor: pointer; }
 .planner details p { color: var(--muted); margin: .55rem 0; }
-.window { display: flex; gap: .8rem; align-items: end; margin: 1rem 0; }
-#window-range { color: var(--muted); padding-bottom: .65rem; font-size: .9rem; }
+.window { display: grid; grid-template-columns: auto 1fr; column-gap: .8rem; align-items: center; margin: 1rem 0; }
+.window label { grid-column: 1 / -1; }
+#window-range { color: var(--muted); font-size: .9rem; }
 .capacity { background: #eef3e7; border-left: .25rem solid #588145; border-radius: .25rem; padding: .8rem 1rem; }
 .capacity[data-state=blocked] { background: #fff2e4; border-color: #a4531e; }
 .capacity[data-state=tight] { background: #fff8df; border-color: #9d7922; }

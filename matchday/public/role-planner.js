@@ -106,8 +106,8 @@ try {
   function preview() {
     const row=proposal(),rows=draft().rows,training=row.role==='development';
     el('suggestion').hidden=true;el('suggestion').onclick=null;
-    el('period').textContent=training?'First training week':'First eligible fixture';
-    el('window-range').textContent=el('start').validity.valid?windowText(row):'';
+    el('period').textContent=training?'First training week':'Promise starts at fixture';
+    el('window-range').textContent=el('start').validity.valid?'Review window: '+windowText(row).toLowerCase():'';
     if (!el('start').validity.valid || !el('age').validity.valid) {
       feedback('blocked','Check the scenario','Enter a starting period from 1 to 52 and a valid age if supplied.');
       return;
