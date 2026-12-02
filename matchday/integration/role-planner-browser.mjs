@@ -51,6 +51,20 @@ test('a manager checks proposed keeper promises from Match centre and can revise
       await page.getByText('Fits your plan',{exact:true}).waitFor();
       await add.click();
       assert.equal(await add.isDisabled(),true);
+      await page.getByRole('button',{name:'Review Leon Farrow · Fixtures 1–6'}).click();
+      const outcome=page.locator('#review-outcome');
+      const record=page.getByRole('button',{name:'Record fixture'});
+      const progress=page.locator('#review-progress');
+      await outcome.selectOption('injury');await record.click();
+      assert.match(await progress.innerText(),/after 6 more eligible fixtures/);
+      await outcome.selectOption('own-forfeit');
+      for (let i=0;i<6;i++) await record.click();
+      assert.match(await progress.innerText(),/Concern open. Remedy in progress/);
+      await outcome.selectOption('played');
+      for (let i=0;i<6;i++) {await page.getByLabel('Minutes played').fill('60');await record.click();}
+      assert.match(await progress.innerText(),/Concern cleared/);
+      await page.getByRole('button',{name:'Undo last entry'}).click();
+      assert.match(await progress.innerText(),/Concern open.*300 of 360.*1 more eligible fixture\./);
       await page.getByRole('button',{name:'Finn Aubry, GK'}).click();
       assert.equal(await players.inputValue(),'northbank-12');
       assert.equal(await pitch.locator('[aria-pressed=true]').count(),0);
@@ -67,6 +81,7 @@ test('a manager checks proposed keeper promises from Match centre and can revise
       assert.match(await page.locator('#summary').textContent(),/540 league minutes planned/);
       if (width===390) await page.getByRole('link',{name:'View planned promises'}).click();
       await page.getByLabel('Club',{exact:true}).selectOption('eastport');
+      assert.equal(await progress.isVisible(),false);
       assert.equal(await pitch.getByRole('button',{name:'Leon Farrow, GK'}).count(),0);
       await page.getByText('Choose a player and add an accepted role to start your draft.').waitFor();
       await page.getByRole('radio',{name:/Regular/}).check();
@@ -91,6 +106,10 @@ test('a manager checks proposed keeper promises from Match centre and can revise
       await page.getByText('Review window: weeks 3–8',{exact:true}).waitFor();
       await add.click();
       assert.match(await page.locator('#summary').textContent(),/4 sessions/);
+      await page.getByRole('button',{name:'Review Finn Aubry · Weeks 3–8'}).click();
+      await page.getByLabel('Week 3 outcome').selectOption('trained');
+      await page.getByRole('button',{name:'Record week'}).click();
+      assert.match(await progress.innerText(),/1 of 4 training weeks.*5 more eligible weeks/);
       await page.getByText('Why these roles?',{exact:true}).click();
       await page.getByLabel('Age for this scenario').fill('101');
       assert.equal(await add.isDisabled(),true);

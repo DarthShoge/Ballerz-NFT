@@ -48,6 +48,19 @@
           <p class="draft-note">Draft for this tab only. Reloading clears it.</p>
           <p id="empty">Choose a player and add an accepted role to start your draft.</p>
           <ul id="promises"></ul><p id="summary"></p>
+          <section id="promise-review" hidden aria-labelledby="review-heading">
+            <h3 id="review-heading" tabindex="-1"></h3>
+            <p class="draft-note">Try fixture or training outcomes in this tab. These are playtest entries.</p>
+            <form id="review-form">
+              <label for="review-outcome" id="review-period"></label><select id="review-outcome"></select>
+              <label id="minutes-field">Minutes played<input id="review-minutes" type="number" min="0" max="90" step="1" required></label>
+              <button class="secondary" type="submit" id="record-period"></button>
+            </form>
+            <p id="review-progress" role="status"></p>
+            <ol id="review-history" aria-label="Completed reviews"></ol>
+            <details><summary>Entered outcomes</summary><ol id="review-evidence"></ol></details>
+            <button id="undo-period" class="plain" type="button">Undo last entry</button>
+          </section>
           <details><summary>What happens if a promise is missed?</summary>
             <p>After two missed reviews, the player can decline renewal following the remedy period and at least 72 hours’ notice.</p></details>
         </section>
