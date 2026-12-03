@@ -193,7 +193,13 @@ try {
   }
   function renderReview() {
     el('promise-review').hidden=!reviewing;
-    if (!reviewing) return;
+    if (!reviewing) {
+      for (const id of ['review-heading','review-period','review-progress','review-history','review-evidence','review-outcome']) {
+        el(id).replaceChildren();
+      }
+      el('review-minutes').value='';
+      return;
+    }
     const {role,events,start,id}=reviewing,training=role==='development';
     const report=reviewPromise(role,events),unit=training?'training weeks':'minutes',period=training?'Week':'Fixture';
     const outcomes=training?trainingOutcomes:fixtureOutcomes;

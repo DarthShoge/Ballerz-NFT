@@ -82,6 +82,10 @@ test('a manager checks proposed keeper promises from Match centre and can revise
       if (width===390) await page.getByRole('link',{name:'View planned promises'}).click();
       await page.getByLabel('Club',{exact:true}).selectOption('eastport');
       assert.equal(await progress.isVisible(),false);
+      assert.equal(await progress.textContent(),'');
+      assert.equal(await page.locator('#review-evidence li').count(),0);
+      assert.equal(await page.locator('#review-history li').count(),0);
+      assert.equal(await page.locator('#review-heading').textContent(),'');
       assert.equal(await pitch.getByRole('button',{name:'Leon Farrow, GK'}).count(),0);
       await page.getByText('Choose a player and add an accepted role to start your draft.').waitFor();
       await page.getByRole('radio',{name:/Regular/}).check();
@@ -98,6 +102,8 @@ test('a manager checks proposed keeper promises from Match centre and can revise
       await page.getByLabel('Club',{exact:true}).selectOption('northbank');
       assert.equal(await page.getByLabel('Formation',{exact:true}).inputValue(),'4-4-2');
       assert.equal(await page.locator('#promises li').count(),2);
+      await page.getByRole('button',{name:'Review Leon Farrow · Fixtures 1–6'}).click();
+      assert.match(await progress.innerText(),/Concern open.*300 of 360/);
       await page.getByRole('button',{name:'Remove Finn Aubry'}).click();
       await players.selectOption('northbank-12');
       assert.equal(await page.getByRole('button',{name:'Finn Aubry, GK'}).getAttribute('aria-pressed'),'true');
