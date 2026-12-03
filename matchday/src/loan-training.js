@@ -22,7 +22,8 @@ export function loanTraining(db,loadConfig,clock=Date.now) {
     club TEXT NOT NULL, wallet TEXT NOT NULL, authority TEXT NOT NULL, skill TEXT NOT NULL,
     booking TEXT NOT NULL, status TEXT NOT NULL, weight INTEGER, createdAt INTEGER NOT NULL
   ) STRICT;
-  CREATE INDEX IF NOT EXISTS training_week ON focused_sessions(week,club,player);`);
+  CREATE INDEX IF NOT EXISTS training_week ON focused_sessions(week,club,player);
+  CREATE INDEX IF NOT EXISTS completed_loan_training ON focused_sessions(authority,mint,week) WHERE status='completed';`);
   const ownership=db.prepare(`SELECT s.reference,s.buyer AS club,json_extract(s.terms,'$.buyer') AS wallet,
     p.player,p.genesis,p.bb,p.sponsor FROM sporting_players p JOIN sporting_sales s USING(player)
     WHERE p.mint=? AND s.status='finalized' ORDER BY s.slot DESC,s.position DESC LIMIT 1`);
@@ -30,6 +31,11 @@ export function loanTraining(db,loadConfig,clock=Date.now) {
     AND endAt>? ORDER BY startAt LIMIT 1`);
   const wallets=clubWallets(db),proof=walletProof(trainingAccess,clock);
   const byId=db.prepare('SELECT * FROM focused_sessions WHERE id=?');
+  const loanPlay=db.prepare(`SELECT count(DISTINCT t.fixture) AS appearances,coalesce(sum(t.playedMs),0) AS playedMs
+    FROM sporting_loan_minutes m JOIN league_role_time t ON t.fixture=m.fixture
+    WHERE m.agreement=? AND t.mint=? AND t.club=?`);
+  const loanSessions=db.prepare(`SELECT count(*) AS sessions,count(DISTINCT week) AS trainingWeeks
+    FROM focused_sessions WHERE authority=? AND mint=? AND player=? AND club=? AND status='completed'`);
   const outcome=db.prepare(`SELECT r.beforeAbility,r.ability,c.beforeMilli,c.afterMilli FROM development_results r
     LEFT JOIN development_skill_changes c ON c.session=r.session AND c.mint=r.mint AND c.skill=?
     WHERE r.session=? AND r.mint=?`);
@@ -91,10 +97,16 @@ export function loanTraining(db,loadConfig,clock=Date.now) {
       if (!parent && !borrower) continue;
       const player=title.owner.player, ownRows=rows.filter(row=>row.player===player);
       const controlling=title.wallet===wallet && title.club===club;
+      let work;
+      if (title.term && title.term.startAt<=world.now &&
+          ((parent && title.terms.ownerWallet===wallet) || (borrower && controlling))) {
+        work={...loanPlay.get(title.term.id,mint,title.terms.borrower),
+          ...loanSessions.get(title.authority,mint,player,title.terms.borrower)};
+      }
       players.push({mint,player,name:squad.get(player).name,skills:technicalSkills(squad.get(player).position),
         controller:title.club,canBook:controlling,authority:title.authority,
         ...((parent || controlling) && {experience:experience.week(mint,world.week)}),
-        loan:title.term && {borrower:title.terms.borrower,startAt:title.term.startAt,endAt:title.term.endAt},
+        loan:title.term && {borrower:title.terms.borrower,startAt:title.term.startAt,endAt:title.term.endAt,...(work && {work})},
         available:playerLimit-ownRows.filter(counts).length,
         sessions:ownRows.filter(row=>row.mint===mint && (row.wallet===wallet || (row.status==='completed' && (parent || controlling))))
           .map(row=>({club:row.club,skill:row.skill,status:row.status,weight:row.weight,
