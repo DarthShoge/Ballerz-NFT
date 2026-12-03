@@ -87,7 +87,7 @@ test('a confirmed loan hands training to the borrower and returns it to the fina
 test('loan work is bound to the agreement, title, club and active managers',t=>{
   const w=world(t),{parent,borrower,epoch,db,read,order,submit,desk}=w;
   const player='northbank-7',mint='mint-'+player;
-  const terms={parent:'eastport',ownerWallet:w.key(parent),borrower:'northbank',borrowerWallet:w.key(borrower)};
+  const terms={parent:'eastport',ownerWallet:w.key(parent),ownershipReference:'sale-1',borrower:'northbank',borrowerWallet:w.key(borrower)};
   db.prepare(`INSERT INTO loan_agreements(id,mint,startAt,endAt,terms,checkedSlot,parentSignature,borrowerSignature,confirmedAt,ownershipSlot)
     VALUES('loan',?,?,?,?,1,'p','b',?,1)`).run(mint,epoch+100,epoch+5*GAME_WEEK_MS,JSON.stringify(terms),epoch+1);
   const parentSession=order(parent);submit(parent,parentSession);desk.finish(parentSession.id,'completed');
@@ -97,8 +97,11 @@ test('loan work is bound to the agreement, title, club and active managers',t=>{
   assert.deepEqual(work(parent),{appearances:0,playedMs:0,sessions:0,trainingWeeks:0});
   assert.throws(()=>read(w.buyer),/Verify this wallet/);
   const addTime=db.prepare('INSERT INTO league_role_time VALUES(?,?,?,?,?,?,?)');
-  const addLoan=db.prepare('INSERT INTO sporting_loan_minutes VALUES(?,?,?)');
-  addLoan.run('loan','league',20);addLoan.run('loan','friendly',90);addLoan.run('previous-loan','previous',90);
+  const fixture=db.prepare('INSERT INTO fixtures(id,version,state) VALUES(?,1,?)');
+  for (const [id,loan] of [['league','loan'],['cameo','loan'],['friendly','loan'],['previous','previous-loan']]) {
+    fixture.run(id,JSON.stringify({registrations:{[player]:{loan,club:'northbank'}}}));
+  }
+  addTime.run('cameo',mint,epoch,'northbank','wideForward','first',12000);
   addTime.run('league',mint,epoch,'northbank','wideForward','first',600000);
   addTime.run('league',mint,epoch,'northbank','wideForward','second',600000);
   addTime.run('league','other-title',epoch,'northbank','wideForward','first',600000);
@@ -111,12 +114,15 @@ test('loan work is bound to the agreement, title, club and active managers',t=>{
   for (let i=0;i<2;i++) {
     const session=order(borrower);submit(borrower,session);desk.finish(session.id,'completed');
   }
-  const expected={appearances:1,playedMs:1200000,sessions:3,trainingWeeks:2};
+  const expected={appearances:2,playedMs:1212000,sessions:3,trainingWeeks:2};
   assert.deepEqual(work(parent),expected);assert.deepEqual(work(borrower),expected);
   w.sale(player,w.buyer);w.config.loanManagers.eastport=w.key(w.buyer);
   assert.throws(()=>read(parent),/Verify this wallet/);
   assert.equal(work(w.buyer),undefined);
   assert.deepEqual(work(borrower),expected);
+  w.sale(player,parent);w.config.loanManagers.eastport=w.key(parent);
+  assert.equal(work(parent),undefined);
+  w.sale(player,w.buyer);w.config.loanManagers.eastport=w.key(w.buyer);
   w.tick(5*GAME_WEEK_MS);assert.deepEqual(read(borrower).players,[]);
   assert.equal(work(w.buyer),undefined);
   db.prepare(`INSERT INTO loan_agreements(id,mint,startAt,endAt,terms,checkedSlot,parentSignature,borrowerSignature,confirmedAt,ownershipSlot)
