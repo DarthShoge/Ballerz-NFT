@@ -224,8 +224,21 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
           const elapsed=(experience.playedMs/60000).toLocaleString('en-US',{maximumFractionDigits:1});
           await page.getByText(elapsed+' league minutes across 1 appearance.').waitFor();
           await page.getByText('0 completed sessions across 0 training weeks.').waitFor();
+          await page.getByText('Compare a playing-time remedy',{exact:true}).click();
+          await page.getByLabel('Minutes still owed when the loan started').fill('1');
+          const cutoff=page.getByLabel('Original review cutoff');
+          const fillCutoff=async ms=>cutoff.fill(await page.evaluate(value=>{
+            const input=document.createElement('input');input.type='datetime-local';input.valueAsNumber=value;
+            return input.value;
+          },ms));
+          await fillCutoff(kickoffAt-1);
+          assert.match(await page.locator('#remedy-result').textContent(),/^1 minute/);
+          await fillCutoff(kickoffAt);
+          await page.getByText('Recorded loan minutes cover the scenario target by this cutoff.').waitFor();
           await page.getByRole('button',{name:'Close report'}).click();
           assert.equal(await page.locator('#loan-play').textContent(),'');
+          assert.equal(await cutoff.inputValue(),'');
+          assert.equal(await page.locator('#remedy-result').textContent(),'');
         } finally {await page.close();}
       } finally {ledger.close();}
       const url=origin+'/api/loans/'+agreement.terms.id;
