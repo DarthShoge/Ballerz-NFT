@@ -10,7 +10,7 @@ const time=ms=>new Date(ms).toLocaleString(undefined,{dateStyle:'medium',timeSty
 let report,signer,unwatch,version=0,busy=false;
 function clearRemedy() {
   el('remedy').open=false;el('remedy-role').value='rotation';
-  el('remedy-owed').value='';el('remedy-cutoff').value='';el('remedy-result').textContent='';
+  el('remedy-owed').value='';el('remedy-seconds').value='';el('remedy-cutoff').value='';el('remedy-result').textContent='';
 }
 function showRemedy() {
   const role=el('remedy-role').value,owed=el('remedy-owed'),cutoff=el('remedy-cutoff');
@@ -19,7 +19,7 @@ function showRemedy() {
   const status=el('remedy-result');
   if (!work || !owed.value || !cutoff.value) {status.textContent='';return;}
   try {
-    const {remainingMs}=compareLoanMinutes(work.fixtures,role,owed.valueAsNumber,cutoff.valueAsNumber);
+    const {remainingMs}=compareLoanMinutes(work.fixtures,role,owed.valueAsNumber,cutoff.valueAsNumber,el('remedy-seconds').value);
     if (!remainingMs) status.textContent='Recorded loan minutes cover the scenario target by this cutoff.';
     else if (remainingMs<60000) status.textContent='Less than 1 minute remains at this cutoff.';
     else if (remainingMs===60000) status.textContent='1 minute remains at this cutoff.';

@@ -13,7 +13,8 @@
 <details id="remedy"><summary>Compare a playing-time remedy</summary>
 <p>Enter the original promise details for this scenario. It uses recorded loan appearances and stays in this tab.</p>
 <label for="remedy-role">Playing role</label><select id="remedy-role"><option value="rotation">Rotation</option><option value="regular">Regular</option></select>
-<label for="remedy-owed">Minutes still owed when the loan started</label><input type="number" min="1" step="1" id="remedy-owed">
+<label for="remedy-owed">Minutes still owed when the loan started</label><input type="number" min="0" step="1" id="remedy-owed">
+<label for="remedy-seconds">Additional seconds owed (optional, up to 59.999)</label><input type="text" inputmode="decimal" maxlength="6" id="remedy-seconds" placeholder="0">
 <label for="remedy-cutoff">Original review cutoff (UTC, inclusive of kickoff)</label><input type="datetime-local" step="any" id="remedy-cutoff">
 <p id="remedy-result" role="status"></p></details></section>
 <label for="skill">Technical skill</label><select id="skill"></select><button id="book">Reserve session</button>

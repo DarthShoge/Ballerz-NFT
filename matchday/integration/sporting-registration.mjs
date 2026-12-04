@@ -233,11 +233,15 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
           },ms));
           await fillCutoff(kickoffAt-1);
           assert.match(await page.locator('#remedy-result').textContent(),/^1 minute/);
+            await page.getByLabel('Minutes still owed when the loan started').fill('0');
+            await page.getByLabel('Additional seconds owed').fill('0.001');
+            await page.getByText('Less than 1 minute remains at this cutoff.').waitFor();
           await fillCutoff(kickoffAt);
           await page.getByText('Recorded loan minutes cover the scenario target by this cutoff.').waitFor();
           await page.getByRole('button',{name:'Close report'}).click();
           assert.equal(await page.locator('#loan-play').textContent(),'');
           assert.equal(await cutoff.inputValue(),'');
+            assert.equal(await page.getByLabel('Additional seconds owed').inputValue(),'');
           assert.equal(await page.locator('#remedy-result').textContent(),'');
         } finally {await page.close();}
       } finally {ledger.close();}
