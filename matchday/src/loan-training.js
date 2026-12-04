@@ -31,11 +31,11 @@ export function loanTraining(db,loadConfig,clock=Date.now) {
     AND endAt>? ORDER BY startAt LIMIT 1`);
   const wallets=clubWallets(db),proof=walletProof(trainingAccess,clock);
   const byId=db.prepare('SELECT * FROM focused_sessions WHERE id=?');
-  const loanPlay=db.prepare(`SELECT count(DISTINCT t.fixture) AS appearances,coalesce(sum(t.playedMs),0) AS playedMs
+  const loanPlay=db.prepare(`SELECT json_extract(f.state,'$.schedule.kickoffAt') AS kickoffAt,sum(t.playedMs) AS playedMs
     FROM league_role_time t JOIN fixtures f ON f.id=t.fixture
     JOIN json_each(f.state,'$.registrations') r ON r.key=?
     WHERE t.mint=? AND t.club=? AND json_extract(r.value,'$.loan')=?
-      AND json_extract(r.value,'$.club')=t.club`);
+      AND json_extract(r.value,'$.club')=t.club GROUP BY t.fixture ORDER BY kickoffAt,t.fixture`);
   const loanSessions=db.prepare(`SELECT count(*) AS sessions,count(DISTINCT week) AS trainingWeeks
     FROM focused_sessions WHERE authority=? AND mint=? AND player=? AND club=? AND status='completed'`);
   const outcome=db.prepare(`SELECT r.beforeAbility,r.ability,c.beforeMilli,c.afterMilli FROM development_results r
@@ -102,7 +102,9 @@ export function loanTraining(db,loadConfig,clock=Date.now) {
       let work;
       if (title.term && title.term.startAt<=world.now &&
           ((parent && title.terms.ownerWallet===wallet && title.terms.ownershipReference===title.owner.reference) || (borrower && controlling))) {
-        work={...loanPlay.get(player,mint,title.terms.borrower,title.term.id),
+        const fixtures=loanPlay.all(player,mint,title.terms.borrower,title.term.id)
+          .map(({kickoffAt,playedMs})=>({kickoffAt,playedMs}));
+        work={fixtures,appearances:fixtures.length,playedMs:fixtures.reduce((sum,f)=>sum+f.playedMs,0),
           ...loanSessions.get(title.authority,mint,player,title.terms.borrower)};
       }
       players.push({mint,player,name:squad.get(player).name,skills:technicalSkills(squad.get(player).position),

@@ -1,12 +1,34 @@
 import { connectLoanWallet } from './loan-wallet.js';
 import { trainingAccess,trainingOrder } from './training-message.js';
 import { describeResult,skillName } from './training-result.js';
+import {compareLoanMinutes} from './loan-remedy.js';
+import {roleTargets} from './role-capacity.js';
 
 const el=id=>document.getElementById(id);
 const club=id=>({northbank:'Northbank Athletic',eastport:'Eastport Rovers'})[id] ?? id;
 const time=ms=>new Date(ms).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'})+' UTC';
 let report,signer,unwatch,version=0,busy=false;
+function clearRemedy() {
+  el('remedy').open=false;el('remedy-role').value='rotation';
+  el('remedy-owed').value='';el('remedy-seconds').value='';el('remedy-cutoff').value='';el('remedy-result').textContent='';
+}
+function showRemedy() {
+  const role=el('remedy-role').value,owed=el('remedy-owed'),cutoff=el('remedy-cutoff');
+  owed.max=roleTargets[role];
+  const work=report?.players.find(p=>p.mint===el('players').value)?.loan?.work;
+  const status=el('remedy-result');
+  if (!work || !owed.value || !cutoff.value) {status.textContent='';return;}
+  try {
+    const {remainingMs}=compareLoanMinutes(work.fixtures,role,owed.valueAsNumber,cutoff.valueAsNumber,el('remedy-seconds').value);
+    if (!remainingMs) status.textContent='Recorded loan minutes cover the scenario target by this cutoff.';
+    else if (remainingMs<60000) status.textContent='Less than 1 minute remains at this cutoff.';
+    else if (remainingMs===60000) status.textContent='1 minute remains at this cutoff.';
+    else status.textContent=Math.ceil(remainingMs/60000)+' minutes remaining at this cutoff (rounded up).';
+  } catch(error) {status.textContent=error.message;}
+}
+el('remedy').oninput=showRemedy;
 function close() {
+  clearRemedy();
   version++; unwatch?.(); unwatch=undefined; signer=report=undefined; busy=false;
   el('report').hidden=el('close').hidden=true; el('open').disabled=false;
   el('players').replaceChildren();el('sessions').replaceChildren();el('notice').textContent='';
@@ -74,6 +96,7 @@ function render() {
   if (!player.sessions.length) {const item=document.createElement('li');item.textContent='No sessions to show.';el('sessions').append(item);}
 }
 function select() {
+  clearRemedy();showRemedy();
   const player=report.players.find(p=>p.mint===el('players').value);
   el('skill').replaceChildren(...(player?.skills ?? []).map(s=>new Option(skillName(s),s)));
   render();

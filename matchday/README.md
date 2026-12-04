@@ -243,6 +243,8 @@ Import outstanding manual payments from older builds before enabling the collect
 
 ### Focused training on loan
 
+For rotation and regular roles, open **Compare a playing-time remedy** in the authorised loan report. Enter the minutes outstanding at loan start and the original review cutoff in UTC. The comparison includes recorded playing time for fixtures kicking off at or before that cutoff. Input values stay in the tab and clear when the selected player or report changes. The cutoff and starting balance are scenario inputs pending signed role terms under #95.
+
 During an active loan, **Work during this loan** shows the signing parent (while still the registered owner) and the controlling borrower the player's actual league minutes and completed borrower training. Each appearance counts once across tactical roles, and two sessions in one week count as one training week. The report uses recorded work for that agreement. Applying it to a signed remedy still requires the promised target, relevant skills and remaining review window. [Loan remedy decision](../docs/studio/founder-rules.md#role-transfers) · [Task #97](https://github.com/DarthShoge/Ballerz-NFT/issues/97)
 
 Players can also be managed through **Match centre → Loans → Focused training**. Open the report with the designated club wallet. A confirmed borrower can see the start date before taking training control. During the term the borrower reserves sessions and the current parent can read the weekly report. At the exclusive end date control returns to the current registered owner. A sale during the term preserves the borrower's reservations.
