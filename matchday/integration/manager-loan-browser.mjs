@@ -55,7 +55,13 @@ export async function managerLoanJourney(browser,origin,agreement,managers,check
     await page.getByRole('button',{name:'Open my inbox'}).click();
     const response=await inbox;
     assert.equal(response.status(),200,'Manager inbox proof failed for '+role);
-    assert.ok((await response.json()).some(row=>row.id===agreement.terms.id && row.status==='Awaiting your approval'));
+    const row=(await response.json()).find(row=>row.id===agreement.terms.id && row.status==='Awaiting your approval');
+    assert.ok(row);
+    if (agreement.terms.developmentPromise) {
+      assert.equal(row.developmentPromise?.id,agreement.terms.developmentPromise);
+      assert.equal(row.developmentPromise.skill,'passing');
+      await page.getByText(new RegExp('Signed development promise '+row.developmentPromise.id)).waitFor();
+    }
     await page.getByRole('link',{name:/Awaiting your approval/}).click();
     assert.equal(page.url(),url);
     // Reopening a private invitation must reach the same review directly.
