@@ -94,7 +94,7 @@ test('loan work is bound to the agreement, title, club and active managers',t=>{
   const work=manager=>read(manager).players[0].loan?.work;
   assert.equal(work(borrower),undefined);
   w.tick(100);
-  assert.deepEqual(work(parent),{fixtures:[],appearances:0,playedMs:0,sessions:0,trainingWeeks:0});
+  assert.deepEqual(work(parent),{fixtures:[],appearances:0,playedMs:0,training:[],sessions:0,trainingWeeks:0});
   assert.throws(()=>read(w.buyer),/Verify this wallet/);
   const addTime=db.prepare('INSERT INTO league_role_time VALUES(?,?,?,?,?,?,?)');
   const fixture=db.prepare('INSERT INTO fixtures(id,version,state) VALUES(?,1,?)');
@@ -108,14 +108,18 @@ test('loan work is bound to the agreement, title, club and active managers',t=>{
   addTime.run('league',mint,epoch,'eastport','centralMidfield','other-club',600000);
   addTime.run('previous',mint,epoch,'northbank','wideForward','first',5400000);
   addTime.run('other-fixture',mint,epoch,'eastport','wideForward','first',5400000);
+  const skipped=order(borrower);submit(borrower,skipped);desk.finish(skipped.id,'skipped');
+  const cancelled=order(borrower);submit(borrower,cancelled);submit(borrower,{...cancelled,action:'cancel'});
   const first=order(borrower);submit(borrower,first);
   assert.equal(work(parent).sessions,0);desk.finish(first.id,'completed');desk.finish(first.id,'completed');
   w.tick(GAME_WEEK_MS);
   for (let i=0;i<2;i++) {
-    const session=order(borrower);submit(borrower,session);desk.finish(session.id,'completed');
+    const session={...order(borrower),skill:i?'crossing':'passing'};submit(borrower,session);desk.finish(session.id,'completed');
   }
   const expected={fixtures:[{kickoffAt:epoch+200,playedMs:1200000},{kickoffAt:epoch+300,playedMs:12000}],
-    appearances:2,playedMs:1212000,sessions:3,trainingWeeks:2};
+    appearances:2,playedMs:1212000,training:[{week:epoch,skill:'passing',sessions:1},
+      {week:epoch+GAME_WEEK_MS,skill:'crossing',sessions:1},{week:epoch+GAME_WEEK_MS,skill:'passing',sessions:1}],
+    sessions:3,trainingWeeks:2};
   assert.deepEqual(work(parent),expected);assert.deepEqual(work(borrower),expected);
   w.sale(player,w.buyer);w.config.loanManagers.eastport=w.key(w.buyer);
   assert.throws(()=>read(parent),/Verify this wallet/);
@@ -130,7 +134,7 @@ test('loan work is bound to the agreement, title, club and active managers',t=>{
     VALUES('next-loan',?,?,?,?,1,'p','b',?,2)`).run(mint,epoch+6*GAME_WEEK_MS,epoch+10*GAME_WEEK_MS,
       JSON.stringify({...terms,ownerWallet:w.key(w.buyer)}),epoch+5*GAME_WEEK_MS);
   w.tick(6*GAME_WEEK_MS);
-  assert.deepEqual(work(borrower),{fixtures:[],appearances:0,playedMs:0,sessions:0,trainingWeeks:0});
+  assert.deepEqual(work(borrower),{fixtures:[],appearances:0,playedMs:0,training:[],sessions:0,trainingWeeks:0});
 });
 
 test('weekly sampling follows settled training across a transfer without counting bookings or changing prior weeks',t=>{

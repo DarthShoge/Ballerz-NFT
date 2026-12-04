@@ -1,5 +1,17 @@
 import {roleTargets} from './role-capacity.js';
 
+export function compareLoanTraining(training,owed,weeks,skills) {
+  if (!Number.isInteger(owed) || owed<1 || owed>roleTargets.development)
+    throw Error('Enter 1 to 4 outstanding training weeks.');
+  const eligible=new Set(weeks);
+  if (eligible.size>6 || weeks.some(w=>!Number.isSafeInteger(w)))
+    throw Error('Select at most six eligible game weeks from the original review.');
+  if (!skills.length) throw Error('Select the skills that qualify for this promise.');
+  const credited=new Set(training.filter(row=>eligible.has(row.week) && skills.includes(row.skill) &&
+    Number.isSafeInteger(row.sessions) && row.sessions>0).map(row=>row.week)).size;
+  return {credited,remaining:Math.max(0,owed-credited)};
+}
+
 export function compareLoanMinutes(fixtures,role,owed,cutoff,extraSeconds='') {
   if (typeof extraSeconds!=='string' || (extraSeconds!=='' && !/^\d{1,2}(\.\d{1,3})?$/.test(extraSeconds)))
     throw Error('Enter additional seconds from 0 to 59.999.');

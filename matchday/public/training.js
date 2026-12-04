@@ -1,7 +1,7 @@
 import { connectLoanWallet } from './loan-wallet.js';
 import { trainingAccess,trainingOrder } from './training-message.js';
 import { describeResult,skillName } from './training-result.js';
-import {compareLoanMinutes} from './loan-remedy.js';
+import {compareLoanMinutes,compareLoanTraining} from './loan-remedy.js';
 import {roleTargets} from './role-capacity.js';
 
 const el=id=>document.getElementById(id);
@@ -9,6 +9,8 @@ const club=id=>({northbank:'Northbank Athletic',eastport:'Eastport Rovers'})[id]
 const time=ms=>new Date(ms).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'})+' UTC';
 let report,signer,unwatch,version=0,busy=false;
 function clearRemedy() {
+  el('training-remedy').open=false;el('weeks-owed').value='';el('weeks-result').textContent='';
+  el('qualifying-skills').replaceChildren();el('qualifying-weeks').replaceChildren();
   el('remedy').open=false;el('remedy-role').value='rotation';
   el('remedy-owed').value='';el('remedy-seconds').value='';el('remedy-cutoff').value='';el('remedy-result').textContent='';
 }
@@ -27,6 +29,34 @@ function showRemedy() {
   } catch(error) {status.textContent=error.message;}
 }
 el('remedy').oninput=showRemedy;
+function option(group,value,label) {
+  const wrap=document.createElement('label'),input=document.createElement('input');
+  input.type='checkbox';input.value=value;wrap.append(input,' '+label);el(group).append(wrap);
+}
+function trainingOptions(player) {
+  const work=player?.loan?.work;
+  if (!work) return;
+  for (const skill of player.skills) option('qualifying-skills',skill,skillName(skill));
+  const weeks=new Map();
+  for (const {week,skill,sessions} of work.training) {
+    if (!weeks.has(week)) weeks.set(week,[]);
+    weeks.get(week).push(skillName(skill)+' × '+sessions);
+  }
+  for (const [week,skills] of weeks) option('qualifying-weeks',week,'Week starting '+time(week)+' · '+skills.join(', '));
+  if (!weeks.size) el('qualifying-weeks').textContent='No completed borrower sessions in this loan.';
+}
+el('training-remedy').oninput=()=>{
+  const work=report?.players.find(p=>p.mint===el('players').value)?.loan?.work;
+  const owed=el('weeks-owed'),status=el('weeks-result');
+  if (!work || !owed.value) {status.textContent='';return;}
+  const selected=id=>Array.from(el(id).querySelectorAll('input:checked'),i=>i.value);
+  try {
+    const {credited,remaining}=compareLoanTraining(work.training,owed.valueAsNumber,
+      selected('qualifying-weeks').map(Number),selected('qualifying-skills'));
+    status.textContent=credited+' qualifying '+(credited===1?'week':'weeks')+' recorded. '+
+      (remaining===0?'The scenario target is covered.':remaining+' '+(remaining===1?'week remains.':'weeks remain.'));
+  } catch(error) {status.textContent=error.message;}
+};
 function close() {
   clearRemedy();
   version++; unwatch?.(); unwatch=undefined; signer=report=undefined; busy=false;
@@ -98,6 +128,7 @@ function render() {
 function select() {
   clearRemedy();showRemedy();
   const player=report.players.find(p=>p.mint===el('players').value);
+  trainingOptions(player);
   el('skill').replaceChildren(...(player?.skills ?? []).map(s=>new Option(skillName(s),s)));
   render();
 }

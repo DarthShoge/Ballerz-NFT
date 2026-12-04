@@ -16,7 +16,13 @@
 <label for="remedy-owed">Minutes still owed when the loan started</label><input type="number" min="0" step="1" id="remedy-owed">
 <label for="remedy-seconds">Additional seconds owed (optional, up to 59.999)</label><input type="text" inputmode="decimal" maxlength="6" id="remedy-seconds" placeholder="0">
 <label for="remedy-cutoff">Original review cutoff (UTC, inclusive of kickoff)</label><input type="datetime-local" step="any" id="remedy-cutoff">
-<p id="remedy-result" role="status"></p></details></section>
+<p id="remedy-result" role="status"></p></details>
+<details id="training-remedy"><summary>Compare a development remedy</summary>
+<p>A development promise needs qualifying work in four of six eligible game weeks. Use the original promise for this scenario. Your choices stay in this tab.</p>
+<label for="weeks-owed">Weeks still owed when the loan started</label><input type="number" min="1" max="4" step="1" id="weeks-owed">
+<fieldset><legend>Which skills qualify for the promise?</legend><div id="qualifying-skills"></div></fieldset>
+<fieldset><legend>Which recorded weeks fall within the remaining review?</legend><p>Leave out any week already credited before the loan. Each selected week counts once if the borrower completed a qualifying session.</p><div id="qualifying-weeks"></div></fieldset>
+<p id="weeks-result" role="status"></p></details></section>
 <label for="skill">Technical skill</label><select id="skill"></select><button id="book">Reserve session</button>
 <h3>Sessions this week</h3><ul id="sessions"></ul>
 <section id="experience" hidden><h3>League experience</h3><p id="minutes"></p><ul id="roles"></ul></section>

@@ -36,8 +36,8 @@ export function loanTraining(db,loadConfig,clock=Date.now) {
     JOIN json_each(f.state,'$.registrations') r ON r.key=?
     WHERE t.mint=? AND t.club=? AND json_extract(r.value,'$.loan')=?
       AND json_extract(r.value,'$.club')=t.club GROUP BY t.fixture ORDER BY kickoffAt,t.fixture`);
-  const loanSessions=db.prepare(`SELECT count(*) AS sessions,count(DISTINCT week) AS trainingWeeks
-    FROM focused_sessions WHERE authority=? AND mint=? AND player=? AND club=? AND status='completed'`);
+  const loanSessions=db.prepare(`SELECT week,skill,count(*) AS sessions FROM focused_sessions
+    WHERE authority=? AND mint=? AND player=? AND club=? AND status='completed' GROUP BY week,skill ORDER BY week,skill`);
   const outcome=db.prepare(`SELECT r.beforeAbility,r.ability,c.beforeMilli,c.afterMilli FROM development_results r
     LEFT JOIN development_skill_changes c ON c.session=r.session AND c.mint=r.mint AND c.skill=?
     WHERE r.session=? AND r.mint=?`);
@@ -104,8 +104,10 @@ export function loanTraining(db,loadConfig,clock=Date.now) {
           ((parent && title.terms.ownerWallet===wallet && title.terms.ownershipReference===title.owner.reference) || (borrower && controlling))) {
         const fixtures=loanPlay.all(player,mint,title.terms.borrower,title.term.id)
           .map(({kickoffAt,playedMs})=>({kickoffAt,playedMs}));
+        const training=loanSessions.all(title.authority,mint,player,title.terms.borrower)
+          .map(({week,skill,sessions})=>({week,skill,sessions}));
         work={fixtures,appearances:fixtures.length,playedMs:fixtures.reduce((sum,f)=>sum+f.playedMs,0),
-          ...loanSessions.get(title.authority,mint,player,title.terms.borrower)};
+          training,sessions:training.reduce((n,r)=>n+r.sessions,0),trainingWeeks:new Set(training.map(r=>r.week)).size};
       }
       players.push({mint,player,name:squad.get(player).name,skills:technicalSkills(squad.get(player).position),
         controller:title.club,canBook:controlling,authority:title.authority,
