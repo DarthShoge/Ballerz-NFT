@@ -26,7 +26,7 @@ export function openLoanDesk(file, expectedDb) {
   try {
     const rpc=new Connection(endpoint,'finalized');
     const agreements=loanAgreements(db,rpc,config),statements=clubLoanWages(db,config,Date.now,rpc);
-    return {...agreements,inbox:loanInbox(db,Date.now,config),training:loanTraining(db,config),
+    return {...agreements,inbox:loanInbox(db,Date.now,config),training:loanTraining(db,config,Date.now,rpc),
       statements,wageObservations:()=>wageObservations(db,config),
       settleRecall:id=>agreements.settleRecall(id,statements.settlement),close:()=>db.close()};
   } catch (error) { db.close(); throw error; }
@@ -38,7 +38,7 @@ export async function loanApi(request,desk) {
   const path=new URL(request.url).pathname;
   const match = /^\/api\/loans\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(\/approve|\/recall)?$/.exec(path);
   const inbox=path==='/api/loans/inbox' || path==='/api/loans/inbox/challenge';
-  const training=['/api/loans/training','/api/loans/training/challenge','/api/loans/training/order'].includes(path);
+  const training=['/api/loans/training','/api/loans/training/challenge','/api/loans/training/order','/api/loans/training/promise'].includes(path);
   const statements=path==='/api/loans/wages' || path==='/api/loans/wages/challenge';
   if (!match && !inbox && !training && !statements) return reply({error:'Unknown loan agreement.'},404);
   try {
@@ -59,6 +59,7 @@ export async function loanApi(request,desk) {
         new URL(origin).origin!==origin || new URL(origin).host!==request.headers.get('host'))
         return reply({error:'Open this page on the same matchday service.'},403);
       if (training && path.endsWith('/order')) return reply(desk.training.submit(body?.order,body?.signature,origin));
+      if (training && path.endsWith('/promise')) return reply(await desk.training.signPromise(body?.promise,body?.signature,origin));
       if (!body || typeof body.wallet!=='string') return reply({error:'Choose a manager wallet.'},400);
       if (statements) return reply(path.endsWith('/challenge') ? desk.statements.challenge(body.wallet,origin,body.year) : desk.statements.read(body,origin));
       if (training) return reply(path.endsWith('/challenge') ? desk.training.challenge(body.wallet,origin) : desk.training.read(body,origin));

@@ -36,6 +36,12 @@ el('open').onclick=async()=>{
       const item=document.createElement('li'), link=document.createElement('a'), detail=document.createElement('p');
       link.href='/loans.html#'+row.id; link.textContent=row.player+' · '+row.status;
       detail.textContent=row.from+' → '+row.to+' · '+row.role+' · Starts '+new Date(row.startAt).toLocaleString();
+      if (row.developmentPromise) {
+        const p=row.developmentPromise;
+        detail.textContent+=' · Signed development promise '+p.id+' · '+p.skill+' in 4 of 6 eligible weeks, from '+
+          new Date(p.startWeek).toISOString()+' to '+new Date(p.endWeek).toISOString()+' before verified pauses. '+
+          'A missed review allows the next six eligible weeks on the same terms.';
+      }
       item.append(link,detail); el('agreements').append(item);
     }
     el('close-inbox').hidden=false;

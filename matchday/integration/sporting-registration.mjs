@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { GAME_WEEK_MS } from '../src/world-clock.js';
 import { managerLoanJourney } from './manager-loan-browser.mjs';
+import {signDevelopmentPromise} from './sign-development-promise.mjs';
 import { playDueFixtures } from '../src/fixtures.js';
 import { openStore } from '../src/local-store.js';
 import { approveFixture } from '../src/fixture-appearance.js';
@@ -103,9 +104,12 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     config.loanManagers={eastport:String(managers.parent.publicKey),northbank:String(managers.borrower.publicKey)};
     config.wallets=Object.fromEntries(Object.entries(config.loanManagers).map(([club,wallet])=>[wallet,club]));
     write();
+    const promiseId=await signDevelopmentPromise(browser,origin,managers.parent,receipt.signature);
     const issue=()=>promisify(execFile)(process.execPath,
       [fileURLToPath(new URL('../scripts/propose-loan.mjs',import.meta.url)),configFile,proposalFile],{env});
     const agreement=JSON.parse((await issue()).stdout);
+    assert.equal(agreement.terms.developmentPromise,promiseId);
+    assert.equal(JSON.stringify(agreement).includes('Qualifying focused skill'),false);
     const rateFile=join(world,'winger-rate.json');
     const assessmentFile=join(world,'wage-assessment.json');
     writeFileSync(assessmentFile,JSON.stringify({mint:trial.listing.playerMint,ability:250,reference:'validator-mint-assessment'}));
@@ -237,6 +241,8 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
           const elapsed=(experience.playedMs/60000).toLocaleString('en-US',{maximumFractionDigits:1});
           await page.getByText(elapsed+' league minutes across 1 appearance.').waitFor();
           await page.getByText('1 completed session across 1 training week.').waitFor();
+          // This session is before the signed window opens next game week.
+          await page.getByText(/Passing · 0 qualifying weeks recorded towards 4/).waitFor();
           await page.getByText('Compare a development remedy',{exact:true}).click();
           await page.getByLabel('Weeks still owed when the loan started').fill('1');
           await page.getByRole('checkbox',{name:'Passing',exact:true}).check();
