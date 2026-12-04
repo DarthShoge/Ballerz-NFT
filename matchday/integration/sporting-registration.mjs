@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
 import { execFile,spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { writeFileSync } from 'node:fs';
@@ -19,6 +20,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { loanAgreements } from '../src/loan-agreements.js';
 import { loanApi } from '../src/loan-desk.js';
 import { loanTraining } from '../src/loan-training.js';
+import {trainingAccess,trainingOrder} from '../public/training-message.js';
 import { recallMessage } from '../public/loan-message.js';
 
 export async function registrationJourney(rpc,world,trial,journal,settle,managers) {
@@ -214,6 +216,17 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
           // SQLite report after that final whistle, while the loan is active.
           const settings={...JSON.parse(JSON.stringify(config)),genesis:await rpc.getGenesisHash()};
           const training=loanTraining(ledger,()=>settings,()=>kickoffAt+900000);
+          const borrowingWallet=String(managers.borrower.publicKey);
+          const sign=text=>Buffer.from(ed25519.sign(Buffer.from(text),managers.borrower.secretKey.slice(0,32))).toString('base64');
+          const ticket=training.challenge(borrowingWallet,origin);
+          const borrowingReport=training.read({wallet:borrowingWallet,nonce:ticket.nonce,
+            signature:sign(trainingAccess(origin,borrowingWallet,ticket))},origin);
+          const player=borrowingReport.players.find(p=>p.mint===String(trial.listing.playerMint));
+          const order={action:'book',id:randomUUID(),wallet:borrowingWallet,club:borrowingReport.club,
+            genesis:borrowingReport.genesis,sponsor:borrowingReport.sponsor,week:borrowingReport.week,
+            player:player.player,mint:player.mint,authority:player.authority,skill:'passing'};
+          training.submit(order,sign(trainingOrder(origin,order)),origin);
+          assert.equal(training.finish(order.id,'completed').status,'completed');
           await page.route('**/api/loans/training**',async route=>{
             const req=route.request();
             const response=await loanApi(new Request(req.url(),{method:req.method(),headers:{...await req.allHeaders(),host:new URL(origin).host},
@@ -223,7 +236,13 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
           await page.getByRole('button',{name:'Open training report with Solflare'}).click();
           const elapsed=(experience.playedMs/60000).toLocaleString('en-US',{maximumFractionDigits:1});
           await page.getByText(elapsed+' league minutes across 1 appearance.').waitFor();
-          await page.getByText('0 completed sessions across 0 training weeks.').waitFor();
+          await page.getByText('1 completed session across 1 training week.').waitFor();
+          await page.getByText('Compare a development remedy',{exact:true}).click();
+          await page.getByLabel('Weeks still owed when the loan started').fill('1');
+          await page.getByRole('checkbox',{name:'Passing',exact:true}).check();
+          await page.getByText('0 qualifying weeks recorded. 1 week remains.').waitFor();
+          await page.getByRole('checkbox',{name:/Week starting .*Passing/}).check();
+          await page.getByText('1 qualifying week recorded. The scenario target is covered.').waitFor();
           await page.getByText('Compare a playing-time remedy',{exact:true}).click();
           await page.getByLabel('Minutes still owed when the loan started').fill('1');
           const cutoff=page.getByLabel('Original review cutoff');
@@ -241,6 +260,8 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
           await page.getByRole('button',{name:'Close report'}).click();
           assert.equal(await page.locator('#loan-play').textContent(),'');
           assert.equal(await cutoff.inputValue(),'');
+          assert.equal(await page.locator('#qualifying-weeks').textContent(),'');
+          assert.equal(await page.locator('#weeks-result').textContent(),'');
             assert.equal(await page.getByLabel('Additional seconds owed').inputValue(),'');
           assert.equal(await page.locator('#remedy-result').textContent(),'');
         } finally {await page.close();}
