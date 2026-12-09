@@ -9,12 +9,16 @@ import { walletProof } from './loan-inbox.js';
 import { trainingAccess,trainingOrder } from '../public/training-message.js';
 import { developmentAbility } from './development-ability.js';
 import { leagueExperience } from './league-experience.js';
+import { verifiedLoanTitle } from './loan-review.js';
+import { developmentPromises } from './development-promises.js';
+import { developmentPromiseMessage } from '../public/development-promise.js';
 
 const squad=new Map(clubs.flatMap(c=>c.squad.map(player=>[player.id,player])));
 const playerLimit=2, clubLimit=6;
 const technicalSkills=position=>position==='GK'?['handling','reflexes','passing']:['crossing','firstTouch','passing','finishing','dribbling','tackling'];
 
-export function loanTraining(db,loadConfig,clock=Date.now) {
+export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
+  const promises=developmentPromises(db);
   const development=developmentAbility(db);
   const experience=leagueExperience(db);
   db.exec(`CREATE TABLE IF NOT EXISTS focused_sessions (
@@ -79,6 +83,47 @@ export function loanTraining(db,loadConfig,clock=Date.now) {
     return row.week===world.week && title?.authority===row.authority && title.wallet===row.wallet &&
       title.club===row.club && designated(world.config,row.wallet,row.club);
   }
+  const openLoan=db.prepare(`SELECT 1 FROM loan_agreements WHERE mint=? AND superseded=0 AND
+    ((confirmedAt IS NOT NULL AND endAt>?) OR (confirmedAt IS NULL AND startAt>?
+      AND json_extract(terms,'$.ownershipReference')=?)) LIMIT 1`);
+  function offer(world,wallet,mint) {
+    const t=world.titles.get(mint),c=world.config;
+    if (!t || t.owner.wallet!==wallet || !designated(c,wallet,t.owner.club) || openLoan.get(mint,world.now,world.now,t.owner.reference)) return;
+    return {mint,wallet,player:t.owner.player,club:t.owner.club,reference:t.owner.reference,
+      genesis:c.genesis,bbMint:c.bbMint,sponsor:c.sponsor,startWeek:world.week+GAME_WEEK_MS,endWeek:world.week+7*GAME_WEEK_MS};
+  }
+  async function signPromise(p,signature,origin) {
+    if (!p || typeof p!=='object' || typeof signature!=='string' || !/^[A-Za-z0-9+/]{86}==$/.test(signature) ||
+        Buffer.from(signature,'base64').toString('base64')!==signature ||
+        Object.keys(p).length!==11 || !Number.isSafeInteger(p.startWeek) || !Number.isSafeInteger(p.endWeek))
+      throw new LoanError('Submit the exact signed development promise.',400);
+    function check(world) {
+      const t=world.titles.get(p.mint);
+      if (!t || t.owner.reference!==p.reference || t.owner.wallet!==p.wallet || !designated(world.config,p.wallet,t.owner.club))
+        throw new LoanError('Only the current designated title holder may sign this promise.',403);
+      const saved=promises.find(p.mint,p.reference);
+      if (saved && saved.origin===origin && saved.signature===signature &&
+          Object.entries(JSON.parse(saved.terms)).every(([k,v])=>p[k]===v)) return saved.id;
+      if (saved) throw new LoanError('This title already has a signed pilot promise.');
+      const expected=offer(world,p.wallet,p.mint);
+      if (!expected || !Object.entries(expected).every(([k,v])=>p[k]===v) ||
+          !technicalSkills(squad.get(t.owner.player).position).includes(p.skill))
+        throw new LoanError('The promise terms, game week or loan status changed. Reopen the report.');
+    }
+    let verified=false;
+    try {verified=ed25519.verify(Buffer.from(signature,'base64'),Buffer.from(developmentPromiseMessage(origin,p)),
+      new PublicKey(p.wallet).toBytes(),{zip215:false});} catch { /* Invalid terms or wallet. */ }
+    if (!verified) throw new LoanError('Sign the exact promise with the title holder wallet.',403);
+    const existing=check(snapshot());
+    if (existing) return {id:existing};
+    if (!rpc) throw new LoanError('Finalized title verification is unavailable.',503);
+    const title=await verifiedLoanTitle(db,rpc,loadConfig(),p.player);
+    if (title.reference!==p.reference || title.wallet!==p.wallet || title.mint!==p.mint) throw new LoanError('Title evidence changed.');
+    return transaction('IMMEDIATE',()=>{
+      const world=snapshot();
+      return {id:check(world) ?? promises.save(p,origin,signature,world.now,title.checkedSlot)};
+    });
+  }
   function sessions(world) {
     return db.prepare('SELECT * FROM focused_sessions WHERE week=? ORDER BY createdAt,rowid').all(world.week)
       .map(row=>({...row,status:row.status==='reserved' && !valid(row,world)?'released':row.status}));
@@ -109,7 +154,12 @@ export function loanTraining(db,loadConfig,clock=Date.now) {
         work={fixtures,appearances:fixtures.length,playedMs:fixtures.reduce((sum,f)=>sum+f.playedMs,0),
           training,sessions:training.reduce((n,r)=>n+r.sessions,0),trainingWeeks:new Set(training.map(r=>r.week)).size};
       }
+      const original=parent && promises.find(mint,title.owner.reference);
+      const linked=work && title.terms.developmentPromise && promises.find(mint,title.terms.ownershipReference);
+      const signed=original || (linked && linked.id===title.terms.developmentPromise && linked);
+      const draft=parent && !signed && offer(world,wallet,mint);
       players.push({mint,player,name:squad.get(player).name,skills:technicalSkills(squad.get(player).position),
+        ...(signed && {developmentPromise:promises.progress(signed,world.now)}),...(draft && {promiseOffer:draft}),
         controller:title.club,canBook:controlling,authority:title.authority,
         ...((parent || controlling) && {experience:experience.week(mint,world.week)}),
         loan:title.term && {borrower:title.terms.borrower,startAt:title.term.startAt,endAt:title.term.endAt,...(work && {work})},
@@ -186,5 +236,5 @@ export function loanTraining(db,loadConfig,clock=Date.now) {
   },read(input,origin) {
     proof.verify(input,origin);
     return transaction('DEFERRED',()=>report(input.wallet,snapshot()));
-  },submit,finish};
+  },submit,finish,signPromise};
 }

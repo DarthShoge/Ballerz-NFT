@@ -3,12 +3,15 @@ import { trainingAccess,trainingOrder } from './training-message.js';
 import { describeResult,skillName } from './training-result.js';
 import {compareLoanMinutes,compareLoanTraining} from './loan-remedy.js';
 import {roleTargets} from './role-capacity.js';
+import {developmentPromiseMessage} from './development-promise.js';
 
 const el=id=>document.getElementById(id);
 const club=id=>({northbank:'Northbank Athletic',eastport:'Eastport Rovers'})[id] ?? id;
 const time=ms=>new Date(ms).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'})+' UTC';
 let report,signer,unwatch,version=0,busy=false;
 function clearRemedy() {
+  el('signed-role').hidden=el('promise-editor').hidden=true;el('promise-editor').open=false;
+  el('signed-progress').textContent=el('promise-text').textContent='';el('promise-skill').replaceChildren();
   el('training-remedy').open=false;el('weeks-owed').value='';el('weeks-result').textContent='';
   el('qualifying-skills').replaceChildren();el('qualifying-weeks').replaceChildren();
   el('remedy').open=false;el('remedy-role').value='rotation';
@@ -77,6 +80,7 @@ async function sign(wallet,text) {
 }
 function render() {
   el('open').disabled=busy;
+  el('promise-skill').disabled=el('sign-promise').disabled=busy;
   if (!report) return;
   el('report').hidden=el('close').hidden=false;
   el('allowance').textContent=report.club?club(report.club)+' · '+report.available+' of 6 sessions available · Week starting '+time(report.week):
@@ -129,9 +133,41 @@ function select() {
   clearRemedy();showRemedy();
   const player=report.players.find(p=>p.mint===el('players').value);
   trainingOptions(player);
+  const signed=player?.developmentPromise,draft=player?.promiseOffer;
+  el('signed-role').hidden=!signed && !draft;
+  if (signed) {
+    el('signed-progress').textContent=skillName(signed.skill)+' · '+signed.creditedWeeks+' qualifying weeks recorded towards 4. '+
+      'Original six-week window: '+time(signed.startWeek)+' to '+time(signed.endWeek)+' (exclusive). '+
+      'Parent and linked borrower work in the same week counts once. Verified pauses and renewal are reviewed separately.';
+    if (signed.remedy) el('signed-progress').textContent+=' If no weeks paused the review, the following six-week remedy has '+
+      signed.remedy.creditedWeeks+' qualifying weeks recorded towards 4, through '+time(signed.remedy.endWeek)+' (exclusive).';
+  } else if (draft) {
+    el('promise-editor').hidden=false;
+    el('promise-skill').replaceChildren(...player.skills.map(s=>new Option(skillName(s),s)));
+    previewPromise();
+  }
   el('skill').replaceChildren(...(player?.skills ?? []).map(s=>new Option(skillName(s),s)));
   render();
 }
+function currentPromise() {
+  const draft=report?.players.find(p=>p.mint===el('players').value)?.promiseOffer;
+  return draft && {...draft,skill:el('promise-skill').value};
+}
+function previewPromise() {
+  const promise=currentPromise();
+  el('promise-text').textContent=promise?developmentPromiseMessage(location.origin,promise):'';
+}
+el('promise-skill').onchange=previewPromise;
+el('sign-promise').onclick=async()=>{
+  const promise=currentPromise();if (busy || !promise) return;
+  const attempt=version;busy=true;render();
+  try {
+    const signature=await sign(signer,developmentPromiseMessage(location.origin,promise));if (attempt!==version) return;
+    await post('/promise',{promise,signature});if (attempt!==version) return;
+    close();el('notice').textContent='Development promise recorded. Reopen the report to see the signed terms.';
+  } catch(error) {if (attempt===version) {close();el('notice').textContent=error.message+' Reopen the report to verify the promise.';}}
+  finally {if (attempt===version) {busy=false;render();}}
+};
 el('open').onclick=async()=>{
   close();const attempt=version;busy=true;render();
   try {

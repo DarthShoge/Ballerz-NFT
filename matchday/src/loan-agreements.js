@@ -9,6 +9,7 @@ import { loanWages,wagePeriods } from './loan-wages.js';
 import { buyerReviews,loanSaleBinding } from './buyer-review.js';
 import { incomingStatus,requireIncoming,IncomingTransferError } from './incoming-transfers.js';
 import { loanRecalls } from './loan-recalls.js';
+import { developmentPromises } from './development-promises.js';
 
 export class LoanError extends Error {
   constructor(message, status = 409) { super(message); this.status = status; }
@@ -25,6 +26,7 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
     );
     CREATE INDEX IF NOT EXISTS loan_periods ON loan_agreements(mint,startAt,endAt);`);
   const find = db.prepare('SELECT * FROM loan_agreements WHERE id=?');
+  const promises=developmentPromises(db);
   const registration = sportingRegister(db,clock);
   const wages = loanWages(db,clock);
   const bindSale=loanSaleBinding(db,loadConfig()?.saleLedger);
@@ -86,6 +88,8 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
     const fields = {...quote, borrowerWallet, sponsor:config.sponsor, bbMint:config.bbMint};
     return write(()=>{
       checkAuthority(fields,clock());
+      const commitment=promises.binding(fields);
+      if (commitment) fields.developmentPromise=commitment;
       bindSale(fields);
       const rows = overlapping.all(quote.mint,quote.endAt,quote.startAt);
       for (const row of rows) {

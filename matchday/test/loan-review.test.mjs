@@ -13,6 +13,11 @@ import { sportingRegister } from '../src/sporting-register.js';
 import { loanNetwork, loanTerms, reviewLoan } from '../src/loan-review.js';
 import { DEVNET_GENESIS } from '../src/devnet-settlement.js';
 import { GAME_WEEK_MS,GAME_YEAR_MS } from '../src/world-clock.js';
+import { openStore } from '../src/local-store.js';
+import { loanTraining } from '../src/loan-training.js';
+import { trainingAccess,trainingOrder } from '../public/training-message.js';
+import { developmentPromiseMessage } from '../public/development-promise.js';
+import { randomUUID } from 'node:crypto';
 
 const startAt=Date.UTC(2027,0,1);
 const request={player:'northbank-7',borrower:'northbank',startAt,endAt:startAt+4*GAME_WEEK_MS};
@@ -39,7 +44,7 @@ test('ordinary loan quotes use the published clock and conserve the wage split',
 });
 
 function pilotTitle(db) {
-  db.exec('CREATE TABLE fixtures (id TEXT, state TEXT, version INTEGER)');
+  db.exec('CREATE TABLE IF NOT EXISTS fixtures (id TEXT, state TEXT, version INTEGER)');
   const register=sportingRegister(db);
   const [parent,borrower]=[Keypair.generate(),Keypair.generate()];
   const mint=Keypair.generate().publicKey, owner=parent.publicKey;
@@ -68,6 +73,68 @@ function pilotTitle(db) {
   }};
   return {rpc,register,sale,pilot,holding,parent,borrower};
 }
+
+test('the original signed promise follows the loan and return with one credit per week across both clubs',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'promise-')),file=join(dir,'world.sqlite');
+  const store=openStore(file),db=new DatabaseSync(file);
+  t.after(()=>{db.close();store.close();rmSync(dir,{recursive:true,force:true});});
+  const {rpc,register,sale,pilot,holding,parent,borrower}=pilotTitle(db);
+  const epoch=startAt,origin='http://localhost:4173',w=GAME_WEEK_MS;let now=epoch+10;
+  store.worldStart(epoch);register.finalize(sale.reference,{slot:25,position:0,effectiveAt:epoch},()=>now);
+  const loans=loanAgreements(db,rpc,()=>pilot,()=>now);
+  const desk=()=>loanTraining(db,()=>pilot,()=>now,rpc);
+  const training=desk(),sign=(key,text)=>Buffer.from(ed25519.sign(Buffer.from(text),key.secretKey.slice(0,32))).toString('base64');
+  function report(k,d=training) {
+    const wallet=String(k.publicKey),ticket=d.challenge(wallet,origin);
+    return d.read({wallet,nonce:ticket.nonce,signature:sign(k,trainingAccess(origin,wallet,ticket))},origin);
+  }
+  function complete(k,skill='passing') {
+    const r=report(k),p=r.players[0],order={id:randomUUID(),action:'book',wallet:String(k.publicKey),club:r.club,
+      week:r.week,skill,player:p.player,mint:p.mint,authority:p.authority,genesis:r.genesis,sponsor:r.sponsor};
+    training.submit(order,sign(k,trainingOrder(origin,order)),origin);training.finish(order.id,'completed');
+  }
+  const p={...report(parent).players[0].promiseOffer,skill:'passing'};
+  const sig=sign(parent,developmentPromiseMessage(origin,p));
+  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const alias=sig.slice(0,85)+alphabet[alphabet.indexOf(sig[85])+1]+'==';
+  assert.deepEqual(Buffer.from(alias,'base64'),Buffer.from(sig,'base64'));
+  await assert.rejects(training.signPromise(p,alias,origin),/exact signed development promise/);
+  await assert.rejects(training.signPromise({...p,skill:'crossing'},sig,origin),/exact promise/);
+  await assert.rejects(training.signPromise(p,sig,'https://elsewhere.example'),/exact promise/);
+  await assert.rejects(training.signPromise(p,sign(borrower,developmentPromiseMessage(origin,p)),origin),/exact promise/);
+  holding.balance=0n;await assert.rejects(training.signPromise(p,sig,origin),/registered owner/);holding.balance=1n;
+  const fetch=rpc.getMultipleAccountsInfoAndContext;
+  rpc.getMultipleAccountsInfoAndContext=async(...args)=>{const rows=await fetch(...args);now+=w;return rows;};
+  await assert.rejects(training.signPromise(p,sig,origin),/terms, game week/);
+  now=epoch+10;rpc.getMultipleAccountsInfoAndContext=fetch;
+  const [a,b]=await Promise.all([training.signPromise(p,sig,origin),desk().signPromise(p,sig,origin)]);
+  assert.deepEqual(a,b);assert.match(a.id,/^[0-9a-f]{64}$/);
+  const changed={...p,skill:'crossing'};
+  await assert.rejects(training.signPromise(changed,sign(parent,developmentPromiseMessage(origin,changed)),origin),/already has/);
+  const terms=(await loans.propose({...request,startAt:epoch+2*w+100,endAt:epoch+9*w})).terms;
+  assert.equal(terms.developmentPromise,a.id);
+  await assert.rejects(loans.approve(terms.id,String(parent.publicKey),sign(parent,loanMessage({...terms,developmentPromise:undefined}))),/signature/);
+  for (const key of [parent,borrower]) await loans.approve(terms.id,String(key.publicKey),sign(key,loanMessage(terms)));
+  now=epoch+2*w;complete(parent);
+  now=terms.startAt;complete(borrower);
+  const progress=(k)=>report(k,desk()).players[0].developmentPromise;
+  assert.equal(progress(parent).creditedWeeks,1);assert.deepEqual(progress(borrower),progress(parent));
+  now=epoch+3*w;complete(borrower,'crossing');assert.equal(progress(parent).creditedWeeks,1);
+  now=p.endWeek;complete(borrower);assert.equal(progress(parent).creditedWeeks,1);
+  assert.equal(progress(parent).remedy.remainingWeeks,3);
+  now=terms.endAt;assert.equal(report(borrower).players.length,0);
+  complete(parent);assert.equal(progress(parent).remedy.remainingWeeks,2);
+  const late=(await loans.propose({...request,startAt:epoch+14*w,endAt:epoch+19*w})).terms;
+  assert.equal(late.developmentPromise,a.id,'a calendar estimate cannot extinguish a signed promise');
+  register.observe({...sale,reference:'later-purchase'});register.finalize('later-purchase',{slot:27,position:0,effectiveAt:now},()=>now);
+  assert.equal(progress(parent),undefined);
+  await assert.rejects(training.signPromise(p,sig,origin),/current designated/);
+  const next={...report(parent).players[0].promiseOffer,skill:'passing'};
+  assert.equal(next.reference,'later-purchase');
+  await loans.propose({...request,startAt:now+1000,endAt:now+5*w});
+  assert.equal(report(parent).players[0].promiseOffer,undefined);
+  await assert.rejects(training.signPromise(next,sign(parent,developmentPromiseMessage(origin,next)),origin),/loan status/);
+});
 
 test('a free incoming loan waits for full repayment and rechecks the borrower at the last approval',async t=>{
   const db=new DatabaseSync(':memory:');t.after(()=>db.close());
