@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
+import { demoKey } from './devnet-demo-key.mjs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Connection, Keypair } from '@solana/web3.js';
+import { Connection } from '@solana/web3.js';
 import { fixtureApi } from '../src/fixtures.js';
 import { openStore } from '../src/local-store.js';
 import { DEVNET_GENESIS, fundTreasury, treasuryAddresses } from '../src/devnet-settlement.js';
@@ -17,16 +18,8 @@ if (!['setup','play','approve','settle','wallet'].includes(command)
 }
 const keyDir = process.env.BALLERZ_DEVNET_KEYS || join(process.env.LOCALAPPDATA || join(homedir(),'.local','share'),'Ballerz','matchday-devnet');
 mkdirSync(keyDir, {recursive:true, mode:0o700});
-function demoKey(name) {
-  const file = join(keyDir, name + '.json');
-  if (!existsSync(file)) {
-    try { writeFileSync(file, JSON.stringify([...Keypair.generate().secretKey]), {flag:'wx', mode:0o600}); }
-    catch (error) { if (error.code !== 'EEXIST') throw error; }
-  }
-  return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(file, 'utf8'))));
-}
-const payer = demoKey('payer');
-const accounts = await treasuryAddresses(payer.publicKey, ['northbank','eastport'].map(name => demoKey(name).publicKey));
+const payer = demoKey(keyDir,'payer');
+const accounts = await treasuryAddresses(payer.publicKey, ['northbank','eastport'].map(name => demoKey(keyDir,name).publicKey));
 const connection = new Connection(process.env.BALLERZ_DEVNET_RPC || 'https://api.devnet.solana.com', 'finalized');
 if (await connection.getGenesisHash() !== DEVNET_GENESIS) throw new Error('RPC is not Solana Devnet.');
 if (command === 'wallet') {
