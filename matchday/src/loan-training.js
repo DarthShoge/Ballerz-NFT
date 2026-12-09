@@ -35,6 +35,7 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
     AND endAt>? ORDER BY startAt LIMIT 1`);
   const wallets=clubWallets(db),proof=walletProof(trainingAccess,clock);
   const byId=db.prepare('SELECT * FROM focused_sessions WHERE id=?');
+  const unusedBench=db.prepare('SELECT count(*) AS n FROM loan_unused_bench WHERE agreement=? AND mint=? AND club=?');
   const loanPlay=db.prepare(`SELECT json_extract(f.state,'$.schedule.kickoffAt') AS kickoffAt,sum(t.playedMs) AS playedMs
     FROM league_role_time t JOIN fixtures f ON f.id=t.fixture
     JOIN json_each(f.state,'$.registrations') r ON r.key=?
@@ -151,7 +152,8 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
           .map(({kickoffAt,playedMs})=>({kickoffAt,playedMs}));
         const training=loanSessions.all(title.authority,mint,player,title.terms.borrower)
           .map(({week,skill,sessions})=>({week,skill,sessions}));
-        work={fixtures,appearances:fixtures.length,playedMs:fixtures.reduce((sum,f)=>sum+f.playedMs,0),
+        work={fixtures,unusedBench:unusedBench.get(title.term.id,mint,title.terms.borrower).n,
+          appearances:fixtures.length,playedMs:fixtures.reduce((sum,f)=>sum+f.playedMs,0),
           training,sessions:training.reduce((n,r)=>n+r.sessions,0),trainingWeeks:new Set(training.map(r=>r.week)).size};
       }
       const original=parent && promises.find(mint,title.owner.reference);

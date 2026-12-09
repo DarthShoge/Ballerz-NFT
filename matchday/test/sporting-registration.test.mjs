@@ -82,6 +82,25 @@ async function submitBoth(pilot,game,time) {
     assert.equal((await call(pilot.db,'/'+game.id+'/ready',time,key,view.defaults[side])).status,200);
 }
 
+test('unused bench evidence requires the complete league report and locked loan registration',t=>{
+  const p=persistedLoan(t);p.setWorld();const journal=leagueExperience(p.ledger);
+  const xi=[0,1].map(side=>Array.from({length:11},(_,i)=>side+'-'+i));
+  const state={appearanceApproval:{},schedule:{competition:'league',kickoffAt:first+100,deadlineAt:first+1},
+    plans:xi.map(players=>({xi:players})),receivedAt:[start,start],registrations:{[sale.player]:{club:'northbank',reference:sale.reference,loan:'private-review-link'}},
+    result:{engineVersion:7,score:[1,0],unusedBench:[[sale.player],[]],performances:xi.map(team=>team.map(playerId=>({playerId})))}};
+  for (const [i,change] of [
+    s=>delete s.result.unusedBench,s=>s.result.performances[0].pop(),s=>s.result.performances[1].push({playerId:sale.player}),
+    s=>s.registrations[sale.player].reference='unknown',s=>s.registrations[sale.player].returnPending=true,
+    s=>s.registrations[sale.player].suspended=true,s=>s.registrations[sale.player].disciplinePending=true,
+    s=>s.schedule.competition='friendly',s=>s.schedule.playtestKickoffAt=first,s=>s.result.kind='abandoned',
+    s=>s.schedule.deadlineAt=start,s=>s.result.unusedBench.reverse(),s=>s.receivedAt[1]=first+1,s=>delete s.result.score,
+    s=>s.registrations[sale.player].loan='other-agreement',s=>s.schedule.deadlineAt=first,s=>s.schedule.deadlineAt=p.ends+1
+  ].entries()) {const candidate=structuredClone(state);change(candidate);journal.record('excluded-'+i,candidate);}
+  journal.record('complete',state);journal.record('complete',state);
+  assert.deepEqual(p.ledger.prepare('SELECT * FROM loan_unused_bench').all().map(row=>({...row})),
+    [{fixture:'complete',mint:sale.mint,agreement:'private-review-link',club:'northbank',kickoffAt:first+100}]);
+});
+
 test('only designated league appearances credit the same title across a loan return, once per fixture',async t=>{
   const p=persistedLoan(t);p.setWorld();p.restart(start);
   const end=p.ends,week=start+4*GAME_WEEK_MS;

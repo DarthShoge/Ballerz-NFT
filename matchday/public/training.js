@@ -66,7 +66,7 @@ function close() {
   el('report').hidden=el('close').hidden=true; el('open').disabled=false;
   el('players').replaceChildren();el('sessions').replaceChildren();el('notice').textContent='';
   el('skill').replaceChildren();
-  for (const field of ['allowance','control','dates','workload','minutes','loan-play','loan-sessions']) el(field).textContent='';
+  for (const field of ['allowance','control','dates','workload','minutes','loan-play','loan-bench','loan-sessions']) el(field).textContent='';
   el('loan-work').hidden=true;
   el('roles').replaceChildren();el('experience').hidden=true;
 }
@@ -88,6 +88,8 @@ function render() {
   const player=report.players.find(p=>p.mint===el('players').value);
   const work=player?.loan?.work;
   el('loan-work').hidden=!work;
+  el('loan-bench').textContent=work?'Unused substitute in '+work.unusedBench+' recorded league '+
+    (work.unusedBench===1?'fixture.':'fixtures.')+' Older reports may lack bench evidence.':'';
   el('loan-play').textContent=work?(work.playedMs/60000).toLocaleString(undefined,{maximumFractionDigits:1})+
     ' league minutes across '+work.appearances+' '+(work.appearances===1?'appearance':'appearances')+'.':'';
   el('loan-sessions').textContent=work?work.sessions+' completed '+(work.sessions===1?'session':'sessions')+' across '+

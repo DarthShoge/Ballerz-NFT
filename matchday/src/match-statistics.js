@@ -43,6 +43,9 @@ export function matchStatistics(game) {
 }
 
 export function recordedMatchReport(report) {
+  if (report && Object.hasOwn(report,'unusedBench')) {
+    const {unusedBench,...visible}=report;report=visible;
+  }
   if (Array.isArray(report?.performances) && report.performances.every(Array.isArray) &&
       report.performances.some(team=>team.some(player=>player && Object.hasOwn(player,'roleTimeMs')))) {
     report={...report,performances:report.performances.map(team=>team.map(({roleTimeMs,...visible})=>visible))};

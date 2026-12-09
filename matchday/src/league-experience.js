@@ -1,6 +1,7 @@
 import {clubs} from './football.js';
 import {GAME_WEEK_MS} from './world-clock.js';
 import {roleCatalog} from './match-roles.js';
+import {appearanceSides} from './appearance-rewards.js';
 
 const weeklyLimitMs=90*60000;
 const skills={
@@ -32,10 +33,15 @@ export function leagueExperience(db) {
     fixture TEXT NOT NULL,mint TEXT NOT NULL,weekStart INTEGER NOT NULL,club TEXT NOT NULL,
     family TEXT NOT NULL,role TEXT NOT NULL,playedMs INTEGER NOT NULL CHECK(playedMs>0),
     PRIMARY KEY(fixture,mint,family,role)) STRICT;
-    CREATE INDEX IF NOT EXISTS league_experience_week ON league_role_time(mint,weekStart);`);
+    CREATE INDEX IF NOT EXISTS league_experience_week ON league_role_time(mint,weekStart);
+    CREATE TABLE IF NOT EXISTS loan_unused_bench(
+      fixture TEXT NOT NULL,mint TEXT NOT NULL,agreement TEXT NOT NULL,club TEXT NOT NULL,kickoffAt INTEGER NOT NULL,
+      PRIMARY KEY(fixture,mint)) STRICT;
+    CREATE INDEX IF NOT EXISTS loan_unused_agreement ON loan_unused_bench(agreement,mint,club);`);
   const title=db.prepare(`SELECT p.mint FROM sporting_players p JOIN sporting_sales s USING(player)
     WHERE p.player=? AND s.reference=? AND s.status='finalized' AND s.effectiveAt<? AND s.observedAt<?`);
   const save=db.prepare('INSERT INTO league_role_time VALUES(?,?,?,?,?,?,?)');
+  let saveUnused;
   const durations=db.prepare(`SELECT family,role,sum(playedMs) AS playedMs FROM league_role_time
     WHERE mint=? AND weekStart=? GROUP BY family,role`);
   function record(id,state) {
@@ -45,10 +51,21 @@ export function leagueExperience(db) {
     const epoch=db.prepare('SELECT start_at FROM world_clock WHERE id=1').get()?.start_at;
     if (!Number.isSafeInteger(epoch) || schedule.kickoffAt<epoch) throw Error('Missing league game clock.');
     const weekStart=epoch+Math.floor((schedule.kickoffAt-epoch)/GAME_WEEK_MS)*GAME_WEEK_MS;
+    const bench=confirmedBench(state);
     for (const [player,registration] of Object.entries(state.registrations ?? {})) {
       if (!registration.reference || registration.returnPending || registration.suspended) continue;
       const side=clubs.findIndex(c=>c.id===registration.club);
       const appearance=result.performances[side]?.find(p=>p.playerId===player);
+      if (registration.loan && !registration.disciplinePending && bench?.[side]?.includes(player)) {
+        const binding=title.get(player,registration.reference,schedule.deadlineAt,schedule.deadlineAt);
+        if (binding && db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='loan_agreements'").get()) {
+          saveUnused??=db.prepare(`INSERT INTO loan_unused_bench SELECT ?,mint,id,?,? FROM loan_agreements
+            WHERE id=? AND mint=? AND json_extract(terms,'$.player')=? AND json_extract(terms,'$.borrower')=?
+            AND confirmedAt<? AND startAt<? AND endAt>=? ON CONFLICT(fixture,mint) DO NOTHING`);
+          const lock=schedule.deadlineAt;
+          saveUnused.run(id,registration.club,schedule.kickoffAt,registration.loan,binding.mint,player,registration.club,lock,lock,lock);
+        }
+      }
       if (!appearance?.roleTimeMs) continue;
       const binding=title.get(player,registration.reference,schedule.deadlineAt,schedule.deadlineAt);
       if (!binding) continue;
@@ -68,4 +85,24 @@ export function leagueExperience(db) {
     }
   }
   return {record,week:(mint,start)=>weeklyExperience(durations.all(mint,start))};
+}
+
+// A missing appearance alone cannot establish an unused substitute.
+function confirmedBench(state) {
+  const {result,plans}=state;
+  if (result.kind || !Array.isArray(plans) || plans.length!==2 || !Array.isArray(result.unusedBench) ||
+      result.unusedBench.length!==2 || result.performances?.length!==2) return;
+  try {if (appearanceSides(state).length!==2) return;} catch {return;}
+  const seen=new Set();
+  for (let i=0;i<2;i++) {
+    const rows=result.performances[i],xi=plans[i]?.xi,bench=result.unusedBench[i];
+    if (!Array.isArray(rows) || !Array.isArray(xi) || xi.length!==11 || new Set(xi).size!==11 || !Array.isArray(bench)) return;
+    const played=rows.map(p=>p?.playerId);
+    if (!xi.every(id=>played.includes(id))) return;
+    for (const id of [...played,...bench]) {
+      if (typeof id!=='string' || !id || seen.has(id)) return;
+      seen.add(id);
+    }
+  }
+  return result.unusedBench;
 }

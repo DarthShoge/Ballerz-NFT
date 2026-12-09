@@ -788,6 +788,7 @@ export function matchResult(game) {
   return {
     engineVersion: ENGINE_VERSION, durationSeconds: round(game.second), ballInPlaySeconds: round(ballInPlay),
     score, stats, events, timeline, actions, analysis, performances, ...(game.abandoned ?? {}),
+    ...(game.recordLeagueRoles && !game.abandoned && {unusedBench:game.teams.map(team=>team.bench.map(p=>p.id))}),
     ...(game.abandoned ? {abandonmentEligible: game.teams.map(keepsAppearanceOnAbandonment)} : {})
   };
 }

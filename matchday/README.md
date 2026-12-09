@@ -243,6 +243,8 @@ Import outstanding manual payments from older builds before enabling the collect
 
 ### Focused training on loan
 
+The private loan report also counts completed league fixtures in which the match engine recorded the player as an unused substitute. A missing appearance alone earns no such record. Older fixtures without final bench evidence remain unknown. An unused substitute earns zero playing time. This observation does not establish fitness or a missed contractual promise.
+
 For rotation and regular roles, open **Compare a playing-time remedy** in the authorised loan report. Enter the minutes and optional seconds outstanding at loan start and the original review cutoff in UTC. The comparison includes recorded playing time for fixtures kicking off at or before that cutoff. Input values stay in the tab and clear when the selected player or report changes. The cutoff and starting balance are scenario inputs pending signed role terms under #95.
 
 Before proposing a loan, the designated title holder can open **Focused training → Review a development promise**, choose a skill, review the exact terms and sign with Solflare. The pilot accepts one original promise per finalized purchase. The next shared game week begins its four-of-six-week review. The server verifies the finalized title on the configured Solana cluster before storing the signature. Both subsequent loan approvals cover the promise reference. Invited managers can check the matching skill and dates in their authenticated inbox.

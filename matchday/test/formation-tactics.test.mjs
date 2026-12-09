@@ -9,6 +9,7 @@ import {tacticalPreview} from '../src/tactical-preview.js';
 import {applyRequestedSubstitutions,swapPositions} from '../src/match-rules.js';
 import {advanceMatch,checkpointMatch,matchResult,restoreMatch,startMatch} from '../src/match-engine.js';
 import {weeklyExperience} from '../src/league-experience.js';
+import {recordedMatchReport} from '../src/match-statistics.js';
 import {fixtureApi} from '../src/fixtures.js';
 import {openStore} from '../src/local-store.js';
 
@@ -53,6 +54,10 @@ test('the league clock follows actual roles through a checkpoint, a position swa
   const at=Math.round(game.second*1000);
   advanceMatch(game,1500);
   const totals=Object.fromEntries(matchResult(game).performances[0].map(p=>[p.playerId,Object.values(p.roleTimeMs).reduce((a,b)=>a+b,0)]));
+  const report=matchResult(game);
+  assert.deepEqual(report.unusedBench[0],home.bench.map(p=>p.id));
+  assert.ok(!report.unusedBench[0].includes(reserve.id) && report.unusedBench[0].length>0);
+  assert.equal(recordedMatchReport(report).unusedBench,undefined);
   assert.equal(totals[wide.id],at);
   assert.equal(totals[reserve.id],Math.round(game.second*1000)-at);
   assert.equal(totals[keeper.id],Math.round(game.second*1000));
