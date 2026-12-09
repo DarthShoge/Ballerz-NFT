@@ -2,7 +2,8 @@ import { existsSync, linkSync, readFileSync, unlinkSync, writeFileSync } from 'n
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { Connection, Keypair, Transaction } from '@solana/web3.js';
+import { Connection, Transaction } from '@solana/web3.js';
+import {readDemoKey} from './devnet-demo-key.mjs';
 import bs58 from 'bs58';
 import { DEVNET_GENESIS } from '../src/devnet-settlement.js';
 import { recoverSponsoredPurchase } from '../src/purchase-sponsorship.js';
@@ -17,7 +18,7 @@ if (await rpc.getGenesisHash() !== DEVNET_GENESIS) throw new Error('Expected Sol
 
 if (!existsSync(journal) && action === 'play') {
   function key(name) {
-    return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(join(keyDir,name+'.json'),'utf8'))));
+    return readDemoKey(keyDir,name);
   }
   const sponsor=key('payer'), seller=key('northbank'), buyer=key('eastport');
   const assets = await setupTransferTrial(rpc,sponsor,seller.publicKey,[buyer.publicKey]);
