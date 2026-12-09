@@ -41,7 +41,7 @@ export function leagueExperience(db) {
   const title=db.prepare(`SELECT p.mint FROM sporting_players p JOIN sporting_sales s USING(player)
     WHERE p.player=? AND s.reference=? AND s.status='finalized' AND s.effectiveAt<? AND s.observedAt<?`);
   const save=db.prepare('INSERT INTO league_role_time VALUES(?,?,?,?,?,?,?)');
-  const unused=db.prepare('INSERT INTO loan_unused_bench VALUES(?,?,?,?,?) ON CONFLICT(fixture,mint) DO NOTHING');
+  let saveUnused;
   const durations=db.prepare(`SELECT family,role,sum(playedMs) AS playedMs FROM league_role_time
     WHERE mint=? AND weekStart=? GROUP BY family,role`);
   function record(id,state) {
@@ -58,7 +58,13 @@ export function leagueExperience(db) {
       const appearance=result.performances[side]?.find(p=>p.playerId===player);
       if (registration.loan && !registration.disciplinePending && bench?.[side]?.includes(player)) {
         const binding=title.get(player,registration.reference,schedule.deadlineAt,schedule.deadlineAt);
-        if (binding) unused.run(id,binding.mint,registration.loan,registration.club,schedule.kickoffAt);
+        if (binding && db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='loan_agreements'").get()) {
+          saveUnused??=db.prepare(`INSERT INTO loan_unused_bench SELECT ?,mint,id,?,? FROM loan_agreements
+            WHERE id=? AND mint=? AND json_extract(terms,'$.player')=? AND json_extract(terms,'$.borrower')=?
+            AND confirmedAt<? AND startAt<? AND endAt>=? ON CONFLICT(fixture,mint) DO NOTHING`);
+          const lock=schedule.deadlineAt;
+          saveUnused.run(id,registration.club,schedule.kickoffAt,registration.loan,binding.mint,player,registration.club,lock,lock,lock);
+        }
       }
       if (!appearance?.roleTimeMs) continue;
       const binding=title.get(player,registration.reference,schedule.deadlineAt,schedule.deadlineAt);

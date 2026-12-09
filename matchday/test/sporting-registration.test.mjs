@@ -85,7 +85,7 @@ async function submitBoth(pilot,game,time) {
 test('unused bench evidence requires the complete league report and locked loan registration',t=>{
   const p=persistedLoan(t);p.setWorld();const journal=leagueExperience(p.ledger);
   const xi=[0,1].map(side=>Array.from({length:11},(_,i)=>side+'-'+i));
-  const state={appearanceApproval:{},schedule:{competition:'league',kickoffAt:first+100,deadlineAt:first},
+  const state={appearanceApproval:{},schedule:{competition:'league',kickoffAt:first+100,deadlineAt:first+1},
     plans:xi.map(players=>({xi:players})),receivedAt:[start,start],registrations:{[sale.player]:{club:'northbank',reference:sale.reference,loan:'private-review-link'}},
     result:{engineVersion:7,score:[1,0],unusedBench:[[sale.player],[]],performances:xi.map(team=>team.map(playerId=>({playerId})))}};
   for (const [i,change] of [
@@ -93,7 +93,8 @@ test('unused bench evidence requires the complete league report and locked loan 
     s=>s.registrations[sale.player].reference='unknown',s=>s.registrations[sale.player].returnPending=true,
     s=>s.registrations[sale.player].suspended=true,s=>s.registrations[sale.player].disciplinePending=true,
     s=>s.schedule.competition='friendly',s=>s.schedule.playtestKickoffAt=first,s=>s.result.kind='abandoned',
-    s=>s.schedule.deadlineAt=start,s=>s.result.unusedBench.reverse(),s=>s.receivedAt[1]=first,s=>delete s.result.score
+    s=>s.schedule.deadlineAt=start,s=>s.result.unusedBench.reverse(),s=>s.receivedAt[1]=first+1,s=>delete s.result.score,
+    s=>s.registrations[sale.player].loan='other-agreement',s=>s.schedule.deadlineAt=first,s=>s.schedule.deadlineAt=p.ends+1
   ].entries()) {const candidate=structuredClone(state);change(candidate);journal.record('excluded-'+i,candidate);}
   journal.record('complete',state);journal.record('complete',state);
   assert.deepEqual(p.ledger.prepare('SELECT * FROM loan_unused_bench').all().map(row=>({...row})),
