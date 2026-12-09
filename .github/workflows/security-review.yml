@@ -1,0 +1,32 @@
+name: Record security review
+on:
+  issue_comment:
+    types: [created, edited, deleted]
+permissions: {}
+jobs:
+  record:
+    if: >-
+      github.event.issue.pull_request &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+      (startsWith(github.event.comment.body, 'Security review: ') ||
+      startsWith(github.event.changes.body.from, 'Security review: '))
+    concurrency:
+      group: security-review-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      statuses: write
+    steps:
+      # issue_comment runs the default branch workflow. Never load PR code in this job.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/security
+      - run: node .github/security/review-gate.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

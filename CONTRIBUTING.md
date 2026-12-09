@@ -8,6 +8,19 @@ Link the feature to its [backlog ID](docs/studio/backlog.md) and source decision
 
 ## Security review
 
+Every PR to main gets a security review after implementation. Check the final commit for access control, signature scope, private data, recovery, and any new trust boundary relevant to its diff. Record what was checked, link the evidence and identify remaining findings. Fix blockers and review the updated commit before merging.
+
+To record the decision, a repository admin or maintainer posts a new PR conversation comment with the following format. Replace the example fields with actual evidence. Use BLOCK if a blocking finding remains. Use a fresh comment for corrections. Edited comments cannot grant approval.
+
+```text
+Security review: PASS <full PR head SHA>
+Scope: <boundaries and code reviewed>
+Evidence: <tests or CI evidence for that revision>
+Findings: <fixes and remaining issues>
+```
+
+GitHub Actions verifies the current commit, the reviewer's repository permission and the recorded evidence fields before publishing **Ballerz security review**. A push needs a new review. The newest valid decision for that commit takes precedence. The gate permits a maintainer to document a self-review during the pilot. The independent reviewer requirement for funded releases still applies. CodeQL separately scans JavaScript/TypeScript and Actions and blocks newly introduced medium-or-higher security alerts and error-level findings on main. Both existing test checks remain required.
+
 At issue triage, apply `security` when acceptance depends on who may act, which assets or private data they can reach, or how the system preserves financial or competitive integrity. Include signing interfaces, custody and recovery, fee sponsorship, delegated agents, sensitive data, build credentials and releases. Keep the gameplay and engineering labels alongside it.
 
 For each affected boundary, record the protected asset or data, the authorised actor, the component that enforces the rule and the consequence of failure. Link an executable rejection test to the PR. For transactions, demonstrate exactly which terms a signature covers, who pays, and what happens to balances, title and authority after cancellation, replay, concurrent requests or an uncertain RPC response. For private data, exercise the public response and the unauthorised viewer. Keep keys, signed live transactions and private reports out of public issues and CI artifacts.
