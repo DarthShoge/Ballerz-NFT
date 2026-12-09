@@ -240,6 +240,7 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
           await page.getByRole('button',{name:'Open training report with Solflare'}).click();
           const elapsed=(experience.playedMs/60000).toLocaleString('en-US',{maximumFractionDigits:1});
           await page.getByText(elapsed+' league minutes across 1 appearance.').waitFor();
+          await page.getByText(/Unused substitute in 0 recorded league fixtures/).waitFor();
           await page.getByText('1 completed session across 1 training week.').waitFor();
           // This session is before the signed window opens next game week.
           await page.getByText(/Passing · 0 qualifying weeks recorded towards 4/).waitFor();
