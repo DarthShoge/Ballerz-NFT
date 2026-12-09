@@ -95,6 +95,10 @@ test('the original signed promise follows the loan and return with one credit pe
   }
   const p={...report(parent).players[0].promiseOffer,skill:'passing'};
   const sig=sign(parent,developmentPromiseMessage(origin,p));
+  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const alias=sig.slice(0,85)+alphabet[alphabet.indexOf(sig[85])+1]+'==';
+  assert.deepEqual(Buffer.from(alias,'base64'),Buffer.from(sig,'base64'));
+  await assert.rejects(training.signPromise(p,alias,origin),/exact signed development promise/);
   await assert.rejects(training.signPromise({...p,skill:'crossing'},sig,origin),/exact promise/);
   await assert.rejects(training.signPromise(p,sig,'https://elsewhere.example'),/exact promise/);
   await assert.rejects(training.signPromise(p,sign(borrower,developmentPromiseMessage(origin,p)),origin),/exact promise/);

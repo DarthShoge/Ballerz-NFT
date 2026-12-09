@@ -94,6 +94,7 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
   }
   async function signPromise(p,signature,origin) {
     if (!p || typeof p!=='object' || typeof signature!=='string' || !/^[A-Za-z0-9+/]{86}==$/.test(signature) ||
+        Buffer.from(signature,'base64').toString('base64')!==signature ||
         Object.keys(p).length!==11 || !Number.isSafeInteger(p.startWeek) || !Number.isSafeInteger(p.endWeek))
       throw new LoanError('Submit the exact signed development promise.',400);
     function check(world) {
