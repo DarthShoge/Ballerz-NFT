@@ -12,7 +12,7 @@ import {getAssociatedTokenAddressSync as ata} from '@solana/spl-token';
 import {termWorld} from './term-world.mjs';
 import {DAY,decodeTerm} from '../src/paid-term.js';
 
-// Seed accounts by executing the same SBF in LiteSVM in the past. No time
+// Seed accounts by executing the same source in LiteSVM in the past. No time
 // override, secret test instruction or shortened deadline in the binary.
 test('Agave finalizes renewal, expiry and draw once across a worker restart',{timeout:135000},async t=>{
  const port=randomInt(32000,41000);
@@ -25,7 +25,7 @@ test('Agave finalizes renewal, expiry and draw once across a worker restart',{ti
  const dir=mkdtempSync(join(tmpdir(),'ballerz-contract-'));
  const args=['--ledger',join(dir,'chain'),'--bind-address','127.0.0.1','--rpc-port',String(port),
   '--faucet-port',String(port+2),'--gossip-port',String(port+3),'--dynamic-port-range',(port+4)+'-'+(port+45),'--quiet'];
- for(const [id,path] of world.programs)args.push('--bpf-program',String(id),path);
+ for(const [id,path] of world.programs)args.push('--bpf-program',String(id),id===world.program?process.env.PAID_DEPLOY??path:path);
  for(const [id,pk] of world.touched){
   const account=svm.getAccount(pk);if(!account)continue;
   const file=join(dir,id+'.json');

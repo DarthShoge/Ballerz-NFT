@@ -9,13 +9,14 @@ import { attachSaleLedger } from './incoming-transfers.js';
 import { officialResults } from './fixture-suspensions.js';
 import { retirementView } from './retirement.js';
 import {purchaseDigest} from './role-register.js';
+import {paid,pending,rights} from './paid-records.js';
 
 function initialise(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS transfer_acknowledgements(
     digest TEXT NOT NULL, buyer TEXT NOT NULL, signature TEXT NOT NULL, PRIMARY KEY(digest,buyer)) STRICT;`);
 }
 
-function disclosure(db,mint,now) {
+export function disclosure(db,mint,now) {
   const sale=db.prepare(`SELECT p.genesis,p.bb AS bbMint,p.sponsor,p.mint,p.player,s.buyer AS parent,
     json_extract(s.terms,'$.buyer') AS owner,s.reference FROM sporting_players p JOIN sporting_sales s USING(player)
     WHERE p.mint=? AND s.status='finalized' ORDER BY s.slot DESC,s.position DESC LIMIT 1`).get(mint);
@@ -67,6 +68,7 @@ export function buyerReviews(db,config,clock,bindSale,refreshOpen) {
   }
   return {
     list:()=>transaction(db,'DEFERRED',()=>Object.keys(config().players ?? {}).flatMap(mint=>{
+      if(!rights(paid(db,mint)?.s,clock()).move)return [];
       if (!db.prepare("SELECT 1 FROM sporting_players p JOIN sporting_sales s USING(player) WHERE p.mint=? AND s.status='finalized'").get(mint)) return [];
       const view=report(mint);
       const name=clubs.flatMap(c=>c.squad).find(p=>p.id===view.player)?.name ?? view.player;
@@ -89,6 +91,7 @@ export function buyerReviews(db,config,clock,bindSale,refreshOpen) {
     },
     acknowledge({mint,wallet,signature}) {
       return transaction(db,'IMMEDIATE',()=>{
+        if(!rights(paid(db,mint)?.s,clock()).move)throw Error('Paid title is currently unavailable for sale.');
         const view=report(mint);
         if (!view.suspension) throw Error('The remaining suspension needs verification before acknowledgement.');
         let key;
@@ -112,6 +115,8 @@ export function reviewedSportingTerms(filename,terms,buyer,genesis) {
   const db=new DatabaseSync(filename,{readOnly:true});
   try {
     return transaction(db,'DEFERRED',()=>{
+      if(paid(db,String(terms.playerMint)) || pending(db,String(terms.playerMint)))
+        throw Error('This title requires paid-program settlement.');
       const view=disclosure(db,String(terms.playerMint),Date.now());
       if (!view || view.genesis!==genesis || view.sponsor!==String(terms.sponsor) || view.bbMint!==String(terms.bbMint) ||
         view.owner!==String(terms.seller)) throw Error('Reconcile the sporting owner and network before this sale.');

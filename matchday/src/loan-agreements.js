@@ -12,6 +12,8 @@ import { loanRecalls } from './loan-recalls.js';
 import { developmentPromises } from './development-promises.js';
 import {roleDesk,loanPlan} from './role-desk.js';
 import {digest} from './role-register.js';
+import {paid,pending,rights} from './paid-records.js';
+import {paidDesk} from './paid-desk.js';
 
 export class LoanError extends Error {
   constructor(message, status = 409) { super(message); this.status = status; }
@@ -72,6 +74,9 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
       borrowerApproved: !!row.borrowerSignature, confirmedAt: row.confirmedAt, ownershipSlot: row.ownershipSlot};
   }
   function checkAuthority(terms,now) {
+    const state=paid(db,terms.mint)?.s;
+    if(pending(db,terms.mint) || !rights(state,now).move || (state && terms.endAt>state.end*1000))
+      throw new LoanError('The paid term is locked, ending or awaiting settlement.');
     const config = loadConfig();
     if (config.genesis !== terms.genesis || config.sponsor !== terms.sponsor || config.bbMint !== terms.bbMint ||
         config.loanManagers?.[terms.parent] !== terms.ownerWallet || config.loanManagers?.[terms.borrower] !== terms.borrowerWallet ||
@@ -158,6 +163,7 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
     });
   }
   return {propose, approve, roles:roleDesk(db,loadConfig,clock,rpc,promises,write,bindSale),
+    paid:paidDesk(db,loadConfig,clock,rpc,promises,write,bindSale,registration.refreshOpen),
     requestRecall:async(id,input)=>{await recalls.request(id,input);return view(get(id));},
     captureRecallCutoff:recalls.captureCutoff,settleRecall:recalls.settle,
     get:id=>view(get(id)), buyers:buyerReviews(db,loadConfig,clock,bindSale,registration.refreshOpen),

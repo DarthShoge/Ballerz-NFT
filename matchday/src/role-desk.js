@@ -8,6 +8,8 @@ import {incomingStatus,requireIncoming} from './incoming-transfers.js';
 import {GAME_WEEK_MS as day,GAME_YEAR_MS as year} from './world-clock.js';
 import {registeredTitle,verifiedLoanTitle} from './loan-review.js';
 import {assessment,players,skillsFor,loanOpportunity,canClaim,renewalOutcome} from './role-policy.js';
+import {paid,openPool,pending,rights} from './paid-records.js';
+import {retirementView} from './retirement.js';
 import {summary,inherited,activate,capacity,contract,digest,group,held,promiseById} from './role-register.js';
 
 function manager(db,cfg,club) {
@@ -49,7 +51,9 @@ function choices(db,c,g,action,now,progress,cfg) {
   const notice=c.notice && JSON.parse(c.notice);
   const carry=action==='purchase'?inherited(db,c,g,now):null;
   const prior=carry && JSON.parse(promiseById(db,carry).terms);
-  const evidence=action==='renew'?notice.assessment:assessment(db,c.player,g.club,action==='claim'?c.round:now);
+  const bound=paid(db,c.mint),pool=openPool(bound,now);
+  const evidence=action==='renew'?notice.assessment:assessment(db,c.player,g.club,
+    action!=='claim' || pool?.waiting?now:bound?bound.s.start*1000:c.round);
   const roleList=prior?[prior.role??'development']:evidence.roles;
   const invitation=action==='purchase'?db.prepare('SELECT nonce FROM role_invitations WHERE reference=? AND club=?').get(c.reference,g.club).nonce:null;
   const result=[];
@@ -60,7 +64,9 @@ function choices(db,c,g,action,now,progress,cfg) {
     for (const skill of skills) result.push({action,wallet:g.wallet,club:g.club,player:c.player,mint:c.mint,
       reference:c.reference,genesis:cfg.genesis,bbMint:cfg.bbMint,sponsor:cfg.sponsor,role,skill,carry,assessment:evidence,
       expires:c.expires,round:action==='claim'?c.round:null,room,invitation,
-      ...(action==='claim' && {annualBB:claimWage(db,c),closes:c.round+day}),
+      ...(action==='claim' && (pool?{annualBB:pool.amount,closes:pool.closes,waiting:pool.waiting,revision:bound.s.rev}:
+        {annualBB:claimWage(db,c),closes:c.round+day})),
+      ...(action==='renew' && bound && {annualBB:bound.s.price}),
       notice:action==='renew'?digest(notice):null,history:action==='purchase'?summary(progress):null});
   }
   return result;
@@ -82,7 +88,9 @@ export function roleReport(db,promises,cfg,club,now) {
     check(db,cfg,c);
     const progress=c.root && promises.progress(promiseById(db,c.root),Math.min(now,c.expires));
     let action;
-    if (claim && now>=c.round && now<c.round+day && canClaim(c.state,group(db,c.club).control===g.control,c.expires,now))
+    const bound=paid(db,c.mint),pool=openPool(bound,now);
+    if(pool && retirementView(db,c.mint,now)?.status!=='active')continue;
+    if (claim && now>=c.round && (pool?pool.waiting || now<pool.closes:now<c.round+day) && canClaim(c.state,group(db,c.club).control===g.control,c.expires,now))
       action='claim';
     if (c.state==='active' && now<c.expires) {
       if (!owner && c.root && !c.notice && !progress.pending) action='purchase';
@@ -93,7 +101,9 @@ export function roleReport(db,promises,cfg,club,now) {
     const offers=action && !accepted?choices(db,c,g,action,now,progress,cfg):[];
     rows.push({name:players.get(c.player).name,mint:c.mint,expires:c.expires,offers,ownHistory,
       state:owner?c.state:claim?'claim window':'purchase',action,accepted:accepted && JSON.parse(accepted.terms).role,
-      ...(claim && {closes:c.round+day}),...(owner && {notice,decision:c.decision && JSON.parse(c.decision)})});
+      ...(claim && {closes:pool?.closes??c.round+day,waiting:pool?.waiting}),
+      ...(bound && owner && {paid:{annualBB:bound.s.price,held:bound.s.held,lockedUntil:bound.s.lockedUntil*1000}}),
+      ...(owner && {notice,decision:c.decision && JSON.parse(c.decision)})});
   }
   return rows;
 }
@@ -141,6 +151,7 @@ export function roleDesk(db,load,clock,rpc,promises,write,bindSale) {
     return write(()=>{
       if (existing()) return {id};
       const now=clock(),current=contract(db,offer.mint),pilot=load();
+      if(pending(db,offer.mint))throw Error('Finish the pending payment before changing roles.');
       const title=check(db,pilot,current);
       if (proof.reference!==title.reference) throw Error('Stale title.');
       pin(title);
@@ -151,7 +162,7 @@ export function roleDesk(db,load,clock,rpc,promises,write,bindSale) {
         const g=group(db,offer.club);
         if (db.prepare(`SELECT 1 FROM role_holds h JOIN role_groups g USING(club)
           WHERE mint=? AND action='claim' AND control=?`).get(offer.mint,g.control)) throw Error('One claim per group.');
-        if (!db.prepare(`SELECT 1 FROM role_reserves WHERE mint=? AND club=? AND round=? AND status='held'`)
+        if (!paid(db,offer.mint) && !db.prepare(`SELECT 1 FROM role_reserves WHERE mint=? AND club=? AND round=? AND status='held'`)
           .get(offer.mint,offer.club,current.round)) throw Error('Reserve wages before claiming.');
       }
       db.prepare('INSERT INTO role_acceptances VALUES(?,?,?,?,?,?,?,?,?,?)')
@@ -167,6 +178,9 @@ export function roleDesk(db,load,clock,rpc,promises,write,bindSale) {
     const c=contract(db,mint);
     if (!c) throw Error('Unknown role term.');
     const title=check(db,cfg,c);pin(title);
+    const bound=paid(db,mint);
+    if(pending(db,mint) || (bound && (!['invite','release'].includes(action) || !rights(bound.s,now).move)))
+      throw Error('Use the paid desk for financial settlement or await the transfer unlock.');
     if (action==='invite' && c.state==='active' && c.root && !c.notice && now<c.expires && input.club!==c.club) {
       manager(db,cfg,input.club);
       db.prepare('INSERT OR IGNORE INTO role_invitations VALUES(?,?,?)').run(c.reference,input.club,randomUUID());

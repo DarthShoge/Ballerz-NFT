@@ -3,6 +3,7 @@ import { computerPlan } from './computer-manager.js';
 import { clubWallets } from './club-wallets.js';
 import { fixtureLoans } from './fixture-loans.js';
 import {transferRole} from './role-register.js';
+import {projectPaid} from './paid-records.js';
 import { leagueExperience } from './league-experience.js';
 import { fixtureSuspensions } from './fixture-suspensions.js';
 import { TEAM_SHEET_LOCK_MS, worldDate } from './world-clock.js';
@@ -36,6 +37,7 @@ export function sportingRegister(db,clock=Date.now) {
       WHERE ord=1 ORDER BY player`).all(deadline,deadline);
     const assignments=Object.fromEntries(rows.map(r=>[r.player,{club:r.buyer,reference:r.reference}]));
     loans.apply(assignments,deadline);
+    projectPaid(db,assignments,deadline);
     return assignments;
   }
   function project(state) {

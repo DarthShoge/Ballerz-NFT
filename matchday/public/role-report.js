@@ -25,6 +25,9 @@ export function showContracts(node,rows,approve) {
     add(card,'small',actions[row.action]??title(row.state));
     add(card,'h3',row.name);
     if (row.expires) add(card,'p','Term ends '+date(row.expires));
+    if(row.paid?.annualBB)add(card,'p','Binding annual wage · '+row.paid.annualBB.toLocaleString('en-GB')+' BB. Reserved · '+row.paid.held.toLocaleString('en-GB')+' BB.');
+    if(row.paid?.lockedUntil)add(card,'p','Eligible for transfer or loan from '+date(row.paid.lockedUntil)+'.');
+    if(row.waiting)add(card,'p','The next funded claim opens a new 24-hour window.');
     for (const h of row.ownHistory) add(card,'p','Sold '+date(h.ended)+' · '+history(h));
     if (row.notice) {
       add(card,'h4','Notice issued '+date(row.notice.at));
@@ -42,7 +45,7 @@ export function showContracts(node,rows,approve) {
       continue;
     }
     if (row.action!=='renew') add(card,'p',evidence(row.offers[0].assessment));
-    if (row.action==='claim') add(card,'p','Reserve '+row.offers[0].annualBB.toLocaleString('en-GB')+' test BB for wages before signing.');
+    if (row.action==='claim') add(card,'p','Wage reserve · '+row.offers[0].annualBB.toLocaleString('en-GB')+' test BB. The role signature alone does not fund a claim.');
     if (row.offers[0].history) add(card,'p','Current promise · '+history(row.offers[0].history));
     const label=add(card,'label','Offered role');
     const select=add(label,'select');

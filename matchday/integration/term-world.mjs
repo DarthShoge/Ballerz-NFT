@@ -44,13 +44,13 @@ export function termWorld(epoch=1700000000){
  const cash=k=>amount(ata(bb,k.publicKey));
  function club(k){const id=k===a?'eastport':'northbank';return {manager:k.publicKey,
   club:identity('club',id),group:identity('group',id),role:hash(id)};}
- function title(){
+ function title(enrol=true){
   const nft=mint([[a,1]]);
   const market={mint:nft,program,league:payer,bb,payroll:payroll.publicKey,recovery:caller.publicKey};
   const api=paidTerm(market),seed=hash(String(nft)),commit=hash(seed);
   send(api.setup(payer));
   const end=epoch+5*DAY;
-  send(api.instruction('enrol',{}, {...club(a),grant:5000,end}),[a]);
+  if(enrol)send(api.instruction('enrol',{}, {...club(a),grant:5000,end}),[a]);
   const read=()=>decodeTerm(svm.getAccount(api.term).data);
   const ix=(action,p)=>api.instruction(action,read(),p);
   const quote=(price=5200)=>send(ix('quote',{price,proof:hash('eight weeks'),commit}));

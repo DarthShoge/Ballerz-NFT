@@ -6,6 +6,7 @@ import {roleTargets} from './role-capacity.js';
 import {rolePromiseMessage} from './development-promise.js';
 import {termsMessage} from './role-terms.js';
 import {showContracts} from './role-report.js';
+import {payments} from './term-payment.js';
 
 const el=id=>document.getElementById(id);
 const club=id=>({northbank:'Northbank Athletic',eastport:'Eastport Rovers'})[id] ?? id;
@@ -65,6 +66,7 @@ el('training-remedy').oninput=()=>{
 };
 function close() {
   el('contracts').replaceChildren();
+  el('payments').replaceChildren();
   clearRemedy();
   version++; unwatch?.(); unwatch=undefined; signer=report=undefined; busy=false;
   el('report').hidden=el('close').hidden=true; el('open').disabled=false;
@@ -235,6 +237,11 @@ el('open').onclick=async()=>{
     const next=await post('',{wallet:wallet.address,nonce:ticket.nonce,signature});if (attempt!==version) return;
     report=next;el('players').replaceChildren(...next.players.map(p=>new Option(p.name,p.mint)));select();
     showContracts(el('contracts'),next.contracts??[],approveRole);
+    payments(el('payments'),next.payments??[],wallet,async data=>{
+      if(attempt!==version)throw Error('Reopen your report.');
+      await post('/payment',data);
+      if(attempt===version){close();el('notice').textContent='Manager approval recorded. Awaiting league submission and Solana finality.';}
+    });
     if (!next.players.length && !next.contracts?.length) el('notice').textContent='No registered players or confirmed loans for this manager.';
   } catch(error) {if (attempt===version) el('notice').textContent=error.message;}
   finally {if (attempt===version) {busy=false;render();}}
@@ -257,3 +264,5 @@ async function order(action,id,skill) {
 el('book').onclick=()=>order('book',crypto.randomUUID(),el('skill').value);
 el('players').onchange=select;el('close').onclick=close;
 window.addEventListener('pagehide',close);
+// A fast click during module loading must not silently lose a wallet request.
+el('open').disabled=false;
