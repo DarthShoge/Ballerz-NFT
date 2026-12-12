@@ -99,6 +99,7 @@ function render() {
   el('loan-sessions').textContent=work?work.sessions+' completed '+(work.sessions===1?'session':'sessions')+' across '+
     work.trainingWeeks+' training '+(work.trainingWeeks===1?'week':'weeks')+'.':'';
   el('details').hidden=!player;
+  el('players').hidden=document.querySelector('label[for="players"]').hidden=!player;
   el('players').disabled=busy || !player;
   if (!player) return;
   el('control').textContent='Training controlled by '+club(player.controller)+'.';

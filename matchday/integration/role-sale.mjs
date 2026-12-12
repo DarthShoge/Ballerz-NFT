@@ -59,7 +59,7 @@ export async function roleSale(rpc,payer,world) {
     const [output]=await once(server.stdout,'data'),origin=String(output).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
     browser=await chromium.launch();
     async function signRole(key,action) {
-      const page=await browser.newPage(),wallet=String(key.publicKey);
+      const page=await browser.newPage({viewport:{width:390,height:850}}),wallet=String(key.publicKey);
       let expected;
       try {
         await page.exposeFunction('approveRoleMessage',bytes=>{
@@ -74,7 +74,9 @@ export async function roleSale(rpc,payer,world) {
         },wallet);
         await page.goto(origin+'/training.html');
         await page.getByRole('button',{name:'Open training report with Solflare'}).click();
-        await page.getByLabel('Choose a role for '+action).selectOption({label:'regular'});
+        await page.getByLabel('Offered role').selectOption({label:'regular'});
+        await page.getByText('360 minutes in 6 eligible fixtures',{exact:true}).waitFor();
+        assert.ok(await page.locator('body').evaluate(body=>body.scrollWidth<=window.innerWidth));
         await page.getByText('Check exact role terms',{exact:true}).click();
         expected=await page.locator('#contracts pre').textContent();
         assert.ok(expected.includes('Action: '+action+'\n') && expected.includes('360 minutes'));
