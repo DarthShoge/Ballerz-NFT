@@ -247,10 +247,15 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
   }
   return {challenge(wallet,origin) {
     const config=loadConfig(),club=config.wallets?.[wallet];
-    return proof.challenge(wallet,origin,Boolean(club && designated(config,wallet,club)));
+    return proof.challenge(wallet,origin,Boolean(club && designated(config,wallet,club)),
+      db.prepare('SELECT 1 FROM role_contracts LIMIT 1').get()?'contracts':undefined);
   },read(input,origin) {
-    proof.verify(input,origin);
-    return transaction('DEFERRED',()=>report(input.wallet,snapshot()));
+    const scope=proof.verify(input,origin);
+    return transaction('DEFERRED',()=>{
+      if (scope!=='contracts' && db.prepare('SELECT 1 FROM role_contracts LIMIT 1').get())
+        throw new LoanError('Sign again to include private role terms.',403);
+      return report(input.wallet,snapshot());
+    });
   },submit,finish,signPromise,availability:input=>transaction('IMMEDIATE',()=>recordAvailability(db,input,clock())),
     rule:input=>transaction('IMMEDIATE',()=>ruleOnEvidence(db,input,clock()))};
 }

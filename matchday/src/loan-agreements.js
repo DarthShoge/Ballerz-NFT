@@ -29,6 +29,13 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
     CREATE INDEX IF NOT EXISTS loan_periods ON loan_agreements(mint,startAt,endAt);`);
   const find = db.prepare('SELECT * FROM loan_agreements WHERE id=?');
   const promises=developmentPromises(db);
+  const privatePlan=db.prepare('SELECT plan FROM role_loan_plans WHERE id=?');
+  function boundPlan(id,plan) {
+    if (!plan) return;
+    const saved=privatePlan.get(id);
+    if (!saved) throw new LoanError('Missing signed loan plan.');
+    return digest({...plan,nonce:JSON.parse(saved.plan).nonce});
+  }
   const registration = sportingRegister(db,clock);
   const wages = loanWages(db,clock);
   const bindSale=loanSaleBinding(db,loadConfig()?.saleLedger);
@@ -93,15 +100,21 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
       const commitment=promises.binding(fields);
       if (commitment) Object.assign(fields,commitment);
       const plan=loanPlan(db,promises,fields,clock());
-      if (plan) fields.rolePlan=digest(plan);
       bindSale(fields);
       const rows = overlapping.all(quote.mint,quote.endAt,quote.startAt);
       for (const row of rows) {
-        if (loanMessage({...fields,id:row.id}) === loanMessage(JSON.parse(row.terms))) return view(row);
+        const prior=JSON.parse(row.terms);
+        if (Boolean(plan)===Boolean(prior.rolePlan) &&
+            loanMessage({...fields,id:row.id,rolePlan:boundPlan(row.id,plan)})===loanMessage(prior)) return view(row);
         if (row.confirmedAt !== null) throw new LoanError('This player already has an agreement for these dates.');
       }
       const id = randomUUID();
-      if (plan) db.prepare('INSERT INTO role_loan_plans VALUES(?,?)').run(id,JSON.stringify(plan));
+      if (plan) {
+        // Keep the random nonce private. A public digest must not reveal a low-entropy minute balance.
+        plan.nonce=randomUUID();
+        fields.rolePlan=digest(plan);
+        db.prepare('INSERT INTO role_loan_plans VALUES(?,?)').run(id,JSON.stringify(plan));
+      }
       db.prepare(`UPDATE loan_agreements SET superseded=1 WHERE mint=? AND startAt<? AND endAt>?
         AND confirmedAt IS NULL AND superseded=0`).run(quote.mint,quote.endAt,quote.startAt);
       db.prepare('INSERT INTO loan_agreements(id,mint,startAt,endAt,terms,checkedSlot) VALUES(?,?,?,?,?,?)')
@@ -131,7 +144,7 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
       const now=clock();
       checkAuthority(terms,now);
       const plan=loanPlan(db,promises,terms,now);
-      if ((plan && digest(plan))!==terms.rolePlan) throw new LoanError('Borrower capacity or remaining opportunity changed. Request a new loan.');
+      if (boundPlan(id,plan)!==terms.rolePlan) throw new LoanError('Borrower capacity or remaining opportunity changed. Request a new loan.');
       bindSale(terms);
       if (row.superseded) throw new LoanError('A newer agreement replaced these terms.');
       if (evidence.checkedSlot < row.checkedSlot) throw new LoanError('Newer title evidence arrived. Retry this approval.');

@@ -1,6 +1,8 @@
-export function trainingAccess(origin,wallet,{nonce,expiresAt}) {
+export function trainingAccess(origin,wallet,{nonce,expiresAt,scope}) {
   return ['View my Ballerz training report',origin,'Wallet: '+wallet,'Request: '+nonce,
-    'Expires: '+new Date(expiresAt).toISOString(),'Read-only access to training, skill changes and credited league minutes.'].join('\n');
+    'Expires: '+new Date(expiresAt).toISOString(),
+    ...(scope==='contracts'?['Includes private role offers, renewal notices and claim decisions.']:[]),
+    'Read-only access to training, skill changes and credited league minutes.'].join('\n');
 }
 
 export function trainingOrder(origin,order) {

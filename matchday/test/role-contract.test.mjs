@@ -14,7 +14,7 @@ import {retirementPilot} from '../src/retirement.js';
 import {trainingAccess} from '../public/training-message.js';
 import {termsMessage} from '../public/role-terms.js';
 import {loanMessage} from '../public/loan-message.js';
-import {contract,purchaseDigest} from '../src/role-register.js';
+import {contract,purchaseDigest,digest} from '../src/role-register.js';
 import {minimumRole,median,opportunity,renewalOutcome,canClaim} from '../src/role-policy.js';
 import {GAME_WEEK_MS as day} from '../src/world-clock.js';
 
@@ -86,7 +86,10 @@ test('position peers, exact goalkeeper limit and notice boundaries',()=>{
 });
 
 test('role offers are private, immutable and checked at both loan signatures',async t=>{
-  const {desk,report,parent,borrower,options,approve,pilot,clock,play,training}=setup(t);
+  const {desk,report,parent,borrower,options,approve,pilot,clock,play,training,db}=setup(t);
+  const wallet=String(parent.publicKey),ticket=training.challenge(wallet,origin);
+  assert.equal(ticket.scope,'contracts');
+  assert.throws(()=>training.read({wallet,nonce:ticket.nonce,signature:sign(parent,trainingAccess(origin,wallet,{...ticket,scope:undefined}))},origin),/Verify/);
   assert.equal(report(borrower).contracts.length,0);
   const o=options(parent)[0];
   assert.equal(o.assessment.ability,211);
@@ -100,6 +103,11 @@ test('role offers are private, immutable and checked at both loan signatures',as
   assert.equal(report(parent).players[0].promiseOffer,undefined);
   const {terms}=await desk.propose({player:o.player,borrower:'northbank',startAt:clock()+2*day,endAt:clock()+8*day});
   assert.match(terms.rolePlan,/^[0-9a-f]{64}$/);
+  const privatePlan=JSON.parse(db.prepare('SELECT plan FROM role_loan_plans WHERE id=?').get(terms.id).plan);
+  assert.equal(digest(privatePlan),terms.rolePlan);
+  assert.ok(!JSON.stringify(terms).includes(privatePlan.nonce));
+  const retry=await desk.propose({player:o.player,borrower:'northbank',startAt:terms.startAt,endAt:terms.endAt});
+  assert.equal(retry.terms.id,terms.id);
   assert.ok(!JSON.stringify(terms).includes('remainingMs'));
   const approveLoan=k=>desk.approve(terms.id,String(k.publicKey),sign(k,loanMessage(terms)));
   await approveLoan(parent);play(1);
@@ -138,6 +146,14 @@ for(const connected of [false,true]) test('finalized purchase checks the exact c
   const back=report(parent).contracts[0];
   assert.equal(back.ownHistory.length,1);
   assert.equal(back.offers[0].carry,original.id);
+  await approve(parent,back.offers[0]);
+  const destination=String(parent.publicKey);
+  const restored=purchaseDigest(db,{mint,reference:'new'},destination,relationship,'ack-return',clock());
+  db.prepare('INSERT INTO transfer_acknowledgements VALUES(?,?,?)').run('ack-return',destination,'signed');
+  register.observe({...sale,reference:'returned',terms:{buyer:destination,listing:{seller:wallet,grant:{relationship},disclosures:restored}}});
+  register.finalize('returned',{slot:28,position:0,effectiveAt:clock()+1},clock);
+  assert.equal(contract(db,mint).root,original.id);
+  assert.equal(report(parent).players[0].playingTimePromise.fixtures,1);
 });
 
 test('notice uses eight verified weeks, double miss blocks former group and draw is once only',async t=>{
@@ -188,18 +204,38 @@ test('late notice extends the deadline and one group cannot claim twice after or
   set(round+day);assert.equal(operate('draw',{round}).entries,1);
 });
 
-test('a stale invitation cannot be replayed and missing peer readings withhold renewal',async t=>{
+test('a stale invitation cannot be replayed and missing readings withhold renewal',async t=>{
   const {operate,parent,borrower,options,approve,set,expires,db,mint}=setup(t);
   await approve(parent,options(parent)[0]);
   operate('invite',{club:'northbank'});
   const stale=options(borrower)[0];
-  operate('release');assert.equal(optionsOrEmpty().length,0);
-  function optionsOrEmpty() {return db.prepare('SELECT * FROM role_invitations').all();}
+  operate('release');assert.equal(db.prepare('SELECT * FROM role_invitations').all().length,0);
   operate('invite',{club:'northbank'});
   await assert.rejects(approve(borrower,stale),/Stale/);
   set(expires-3*day);
   db.prepare('DELETE FROM wage_weekly_ability WHERE mint=? AND week=25').run(mint);
   assert.throws(()=>operate('notice'),/Eight consecutive/);
+});
+
+test('a developing player who catches the positional peer can insist on rotation at renewal',async t=>{
+  const {operate,parent,options,approve,set,expires,db,mint,register,sale,clock,pilot}=setup(t);
+  const peer={...sale,reference:'other',mint:'same-position',player:'eastport-8'};
+  pilot.players[peer.mint]=peer.player;
+  register.observe(peer);
+  register.finalize(peer.reference,{slot:20,position:0,effectiveAt:epoch},clock);
+  const read=db.prepare('INSERT INTO wage_weekly_ability VALUES(?,?,?,?)');
+  read.run(peer.mint,11,300,epoch+10*day);
+  const offer=options(parent).find(o=>o.role==='development' && o.skill==='passing');
+  assert.equal(offer.assessment.comparison,300);
+  await approve(parent,offer);
+  set(expires-3*day);
+  assert.throws(()=>operate('notice'),/Eight consecutive/);
+  for(let i=21;i<=28;i++) read.run(peer.mint,i,200+i,epoch+(i-1)*day);
+  const notice=operate('notice');
+  assert.equal(notice.assessment.comparison,notice.assessment.ability);
+  assert.deepEqual(notice.assessment.roles,['rotation','regular']);
+  assert.equal(options(parent).some(o=>o.role==='development'),false);
+  assert.equal(contract(db,mint).state,'active');
 });
 
 test('a short first term cannot refuse a signed renewal, even if the first review missed',async t=>{
