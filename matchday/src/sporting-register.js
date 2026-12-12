@@ -2,6 +2,7 @@ import { fixtureClubs, validatePlan } from './football.js';
 import { computerPlan } from './computer-manager.js';
 import { clubWallets } from './club-wallets.js';
 import { fixtureLoans } from './fixture-loans.js';
+import {transferRole} from './role-register.js';
 import { leagueExperience } from './league-experience.js';
 import { fixtureSuspensions } from './fixture-suspensions.js';
 import { TEAM_SHEET_LOCK_MS, worldDate } from './world-clock.js';
@@ -170,6 +171,7 @@ export function sportingRegister(db,clock=Date.now) {
         const changed=db.prepare(`UPDATE sporting_sales SET status='finalized',slot=?,position=?,effectiveAt=?,observedAt=?
           WHERE reference=? AND status IN ('approved','pending','expired')`).run(slot,position,effectiveAt,observedAt,reference);
         if (!changed.changes) return;
+        transferRole(db,reference,effectiveAt);
         // The registration and all still-editable squads change in the same
         // write transaction. An in-flight sheet then retries its version check.
         advance(observedAt);

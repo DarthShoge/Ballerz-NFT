@@ -77,15 +77,18 @@ export function loanInbox(db,clock=Date.now,loadConfig=()=>({})) {
           config.wallets?.[wallet]===side && config.genesis===terms.genesis && config.bbMint===terms.bbMint &&
           config.sponsor===terms.sponsor && config.players?.[terms.mint]===terms.player &&
           registeredTitle(db,terms.player)?.reference===terms.ownershipReference) {
-        const saved=db.prepare('SELECT terms,recordedAt FROM signed_development_promises WHERE id=? AND mint=? AND reference=?')
-          .get(commitment,terms.mint,terms.ownershipReference);
+        const saved=db.prepare(`SELECT terms,recordedAt FROM signed_development_promises WHERE id=? AND mint=? AND
+          (reference=? OR EXISTS(SELECT 1 FROM role_spells WHERE root=? AND reference=?))`)
+          .get(commitment,terms.mint,terms.ownershipReference,commitment,terms.ownershipReference);
         if (saved) {
           const {role,skill,startWeek,endWeek}=JSON.parse(saved.terms);
           promised=role?{id:commitment,role,target:roleTargets[role],acceptedAt:saved.recordedAt}:
             {id:commitment,skill,startWeek,endWeek};
         }
       }
+      const plan=promised && terms.rolePlan && db.prepare('SELECT plan FROM role_loan_plans WHERE id=?').get(row.id);
       return {id:row.id,player:player?.name ?? terms.player,from:clubName(row.currentParent??terms.parent),to:clubName(terms.borrower),
+        ...(plan && {rolePlan:JSON.parse(plan.plan),planReference:terms.rolePlan}),
         ...(promised && (promised.role?{playingTimePromise:promised}:{developmentPromise:promised})),
         role:row.currentWallet && row.currentWallet!==wallet && terms.ownerWallet===wallet?'Original parent club':
           parent?'Parent club':'Borrowing club',startAt:row.startAt,status};

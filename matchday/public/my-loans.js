@@ -48,6 +48,11 @@ el('open').onclick=async()=>{
           'A missed review allows the next six eligible weeks on the same terms.';
       }
       item.append(link,detail); el('agreements').append(item);
+      if (row.rolePlan) {
+        const p=row.rolePlan,work=p.role==='development'?p.remainingWeeks+' qualifying weeks':p.remainingMs/60000+' minutes';
+        detail.textContent+=' · Borrower offers '+p.role+' · '+work+' due in '+p.periods+' periods. '+p.formation+
+          ' leaves '+p.minutesLeft+' minutes and '+p.slotsLeft+' training slots. '+(p.tight?'Tight capacity. ':'')+'Plan '+row.planReference;
+      }
     }
     el('close-inbox').hidden=false;
   } catch (error) { if (attempt===version) el('notice').textContent=error.message; }

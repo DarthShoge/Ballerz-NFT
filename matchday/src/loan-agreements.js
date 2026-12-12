@@ -10,6 +10,8 @@ import { buyerReviews,loanSaleBinding } from './buyer-review.js';
 import { incomingStatus,requireIncoming,IncomingTransferError } from './incoming-transfers.js';
 import { loanRecalls } from './loan-recalls.js';
 import { developmentPromises } from './development-promises.js';
+import {roleDesk,loanPlan} from './role-desk.js';
+import {digest} from './role-register.js';
 
 export class LoanError extends Error {
   constructor(message, status = 409) { super(message); this.status = status; }
@@ -90,6 +92,8 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
       checkAuthority(fields,clock());
       const commitment=promises.binding(fields);
       if (commitment) Object.assign(fields,commitment);
+      const plan=loanPlan(db,promises,fields,clock());
+      if (plan) fields.rolePlan=digest(plan);
       bindSale(fields);
       const rows = overlapping.all(quote.mint,quote.endAt,quote.startAt);
       for (const row of rows) {
@@ -97,6 +101,7 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
         if (row.confirmedAt !== null) throw new LoanError('This player already has an agreement for these dates.');
       }
       const id = randomUUID();
+      if (plan) db.prepare('INSERT INTO role_loan_plans VALUES(?,?)').run(id,JSON.stringify(plan));
       db.prepare(`UPDATE loan_agreements SET superseded=1 WHERE mint=? AND startAt<? AND endAt>?
         AND confirmedAt IS NULL AND superseded=0`).run(quote.mint,quote.endAt,quote.startAt);
       db.prepare('INSERT INTO loan_agreements(id,mint,startAt,endAt,terms,checkedSlot) VALUES(?,?,?,?,?,?)')
@@ -125,6 +130,8 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
       if (row[column]) return view(row);
       const now=clock();
       checkAuthority(terms,now);
+      const plan=loanPlan(db,promises,terms,now);
+      if ((plan && digest(plan))!==terms.rolePlan) throw new LoanError('Borrower capacity or remaining opportunity changed. Request a new loan.');
       bindSale(terms);
       if (row.superseded) throw new LoanError('A newer agreement replaced these terms.');
       if (evidence.checkedSlot < row.checkedSlot) throw new LoanError('Newer title evidence arrived. Retry this approval.');
@@ -137,7 +144,8 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
       return view(get(id));
     });
   }
-  return {propose, approve, requestRecall:async(id,input)=>{await recalls.request(id,input);return view(get(id));},
+  return {propose, approve, roles:roleDesk(db,loadConfig,clock,rpc,promises,write,bindSale),
+    requestRecall:async(id,input)=>{await recalls.request(id,input);return view(get(id));},
     captureRecallCutoff:recalls.captureCutoff,settleRecall:recalls.settle,
     get:id=>view(get(id)), buyers:buyerReviews(db,loadConfig,clock,bindSale,registration.refreshOpen),
     publishRate:input=>wages.publish(loadConfig(),input)};

@@ -38,7 +38,7 @@ export async function loanApi(request,desk) {
   const path=new URL(request.url).pathname;
   const match = /^\/api\/loans\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(\/approve|\/recall)?$/.exec(path);
   const inbox=path==='/api/loans/inbox' || path==='/api/loans/inbox/challenge';
-  const training=['/api/loans/training','/api/loans/training/challenge','/api/loans/training/order','/api/loans/training/promise'].includes(path);
+  const training=['/api/loans/training','/api/loans/training/challenge','/api/loans/training/order','/api/loans/training/promise','/api/loans/training/role'].includes(path);
   const statements=path==='/api/loans/wages' || path==='/api/loans/wages/challenge';
   if (!match && !inbox && !training && !statements) return reply({error:'Unknown loan agreement.'},404);
   try {
@@ -60,6 +60,10 @@ export async function loanApi(request,desk) {
         return reply({error:'Open this page on the same matchday service.'},403);
       if (training && path.endsWith('/order')) return reply(desk.training.submit(body?.order,body?.signature,origin));
       if (training && path.endsWith('/promise')) return reply(await desk.training.signPromise(body?.promise,body?.signature,origin));
+      if (training && path.endsWith('/role')) {
+        try {return reply(await desk.roles.sign(body,origin));}
+        catch {return reply({error:'Could not verify the role, capacity or eligibility. Refresh the report and check any wage hold.'},409);}
+      }
       if (!body || typeof body.wallet!=='string') return reply({error:'Choose a manager wallet.'},400);
       if (statements) return reply(path.endsWith('/challenge') ? desk.statements.challenge(body.wallet,origin,body.year) : desk.statements.read(body,origin));
       if (training) return reply(path.endsWith('/challenge') ? desk.training.challenge(body.wallet,origin) : desk.training.read(body,origin));

@@ -16,6 +16,7 @@ export function loanMessage(terms) {
     'Parent wage share: ' + (terms.parentWageBps / 100).toFixed(2) + '%',
     'Borrower wage share: ' + (terms.borrowerWageBps / 100).toFixed(2) + '%',
     'Training club during the loan: ' + terms.trainingClubDuringLoan,
+    ...(terms.rolePlan?['Borrower role and capacity approval: '+terms.rolePlan,'Review the private plan in My loans before signing.']:[]),
     ...(terms.playingTimePromise ? ['Original signed playing-time promise: '+terms.playingTimePromise,
       'Check the role and target in My loans. The original six-fixture review and any remedy continue through the loan.'] : []),
     ...(terms.developmentPromise ? ['Original signed development promise: '+terms.developmentPromise,

@@ -9,9 +9,8 @@ import { join } from 'node:path';
 import { ed25519 } from '@noble/curves/ed25519';
 import { loanMessage,recallMessage } from '../public/loan-message.js';
 import { loanAgreements } from '../src/loan-agreements.js';
-import { Keypair, PublicKey } from '@solana/web3.js';
-import { AccountLayout, MintLayout, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from '@solana/spl-token';
-import { sportingRegister } from '../src/sporting-register.js';
+import { Keypair } from '@solana/web3.js';
+import {pilotTitle} from '../test-support/pilot-title.mjs';
 import { loanNetwork, loanTerms, reviewLoan } from '../src/loan-review.js';
 import { DEVNET_GENESIS } from '../src/devnet-settlement.js';
 import { GAME_WEEK_MS,GAME_YEAR_MS } from '../src/world-clock.js';
@@ -48,37 +47,6 @@ test('ordinary loan quotes use the published clock and conserve the wage split',
   assert.throws(()=>quote({endAt:request.endAt-1}),/four in-game weeks/);
   assert.throws(()=>quote({endAt:Infinity}),/epoch milliseconds/);
 });
-
-function pilotTitle(db) {
-  db.exec('CREATE TABLE IF NOT EXISTS fixtures (id TEXT, state TEXT, version INTEGER)');
-  const register=sportingRegister(db);
-  const [parent,borrower]=[Keypair.generate(),Keypair.generate()];
-  const mint=Keypair.generate().publicKey, owner=parent.publicKey;
-  const pilot={genesis:'validator',bbMint:'game-bb',sponsor:'operator',players:{[mint]:request.player},
-    wallets:{[owner]:'eastport',[borrower.publicKey]:'northbank'},
-    loanManagers:{eastport:String(owner),northbank:String(borrower.publicKey)}};
-  const sale={...pilot,bb:pilot.bbMint,player:request.player,mint:String(mint),reference:'settled',
-    seller:'northbank',buyer:'eastport',terms:{buyer:String(owner)}};
-  register.observe(sale);
-  const holding={balance:1n,slot:27};
-  const zero=PublicKey.default;
-  function account(layout,fields) {
-    const data=Buffer.alloc(layout.span);
-    layout.encode(fields,data);
-    return {owner:TOKEN_PROGRAM_ID,data};
-  }
-  const rpc={getGenesisHash:async()=>pilot.genesis,getMultipleAccountsInfoAndContext:async(keys,options)=>{
-    assert.deepEqual(keys,[mint,getAssociatedTokenAddressSync(mint,owner)]);
-    assert.equal(options.commitment,'finalized');
-    assert.ok([25,27].includes(options.minContextSlot));
-    return {context:{slot:holding.slot},value:[
-      account(MintLayout,{mintAuthorityOption:0,mintAuthority:zero,supply:1n,decimals:0,isInitialized:true,
-        freezeAuthorityOption:0,freezeAuthority:zero}),
-      account(AccountLayout,{mint,owner,amount:holding.balance,delegateOption:0,delegate:zero,state:1,
-        isNativeOption:0,isNative:0n,delegatedAmount:0n,closeAuthorityOption:0,closeAuthority:zero})]};
-  }};
-  return {rpc,register,sale,pilot,holding,parent,borrower};
-}
 
 test('signed playing minutes follow the locked title through a loan, missed review and return',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'minutes-')),file=join(dir,'world.sqlite');

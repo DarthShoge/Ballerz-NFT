@@ -96,7 +96,7 @@ export function openGrantLedger(filename, {genesis, treasury, controlGroups, rev
       reserveFunding({grant,sponsor,seller,bbMint,playerMint,wages},buyer);
     }
     const file=source.get(row.mint)?.filename;
-    const sporting=file && reviewedSportingTerms(file,{playerMint,bbMint,sponsor,seller},buyer,genesis);
+    const sporting=file && reviewedSportingTerms(file,{playerMint,bbMint,sponsor,seller,relationship},buyer,genesis);
     return {...sporting,playerMint:row.mint,bbMint:row.bb,sponsor:row.sponsor,seller:row.owner,originalPurchaseGrant:row.funded,
       ...transferTerms({price,wages}),...(grant.wageBursary && {buyerDebitBB:price+wages-grant.wageBursary.bb}),
       ...(signing?.credit && {youthCredit:signing.credit,disclosures:signingDisclosure(signing.credit,sporting?.disclosures)}),

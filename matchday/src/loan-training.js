@@ -14,6 +14,8 @@ import { developmentPromises } from './development-promises.js';
 import { rolePromiseMessage } from '../public/development-promise.js';
 import {recordAvailability} from './playing-time-progress.js';
 import {ruleOnEvidence} from './role-evidence.js';
+import {roleReport} from './role-desk.js';
+import {contract} from './role-register.js';
 
 const squad=new Map(clubs.flatMap(c=>c.squad.map(player=>[player.id,player])));
 const playerLimit=2, clubLimit=6;
@@ -91,7 +93,7 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
       AND json_extract(terms,'$.ownershipReference')=?)) LIMIT 1`);
   function offer(world,wallet,mint) {
     const t=world.titles.get(mint),c=world.config;
-    if (!t || t.owner.wallet!==wallet || !designated(c,wallet,t.owner.club) || openLoan.get(mint,world.now,world.now,t.owner.reference)) return;
+    if (!t || contract(db,mint) || t.owner.wallet!==wallet || !designated(c,wallet,t.owner.club) || openLoan.get(mint,world.now,world.now,t.owner.reference)) return;
     return {mint,wallet,player:t.owner.player,club:t.owner.club,reference:t.owner.reference,
       genesis:c.genesis,bbMint:c.bbMint,sponsor:c.sponsor,startWeek:world.week+GAME_WEEK_MS,endWeek:world.week+7*GAME_WEEK_MS};
   }
@@ -182,6 +184,7 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
             ...(row.wallet===wallet && row.status==='reserved' ? {id:row.id} : {})}))});
     }
     return {wallet,club:club ?? null,genesis:world.config.genesis,sponsor:world.config.sponsor,week:world.week,
+      contracts:roleReport(db,promises,world.config,club,world.now),
       available:clubLimit-rows.filter(row=>counts(row) && row.club===club).length,players};
   }
   function submit(order,signature,origin) {

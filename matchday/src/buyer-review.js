@@ -8,6 +8,7 @@ import { clubs } from './football.js';
 import { attachSaleLedger } from './incoming-transfers.js';
 import { officialResults } from './fixture-suspensions.js';
 import { retirementView } from './retirement.js';
+import {purchaseDigest} from './role-register.js';
 
 function initialise(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS transfer_acknowledgements(
@@ -117,7 +118,7 @@ export function reviewedSportingTerms(filename,terms,buyer,genesis) {
       const digest=digestOf(view,String(buyer));
       if (!view.suspension || !db.prepare('SELECT 1 FROM transfer_acknowledgements WHERE digest=? AND buyer=?').get(digest,String(buyer)))
         throw Error('The buyer must review and acknowledge the current sporting terms before purchase.');
-      return {sportingReview:view,disclosures:digest};
+      return {sportingReview:view,disclosures:purchaseDigest(db,view,String(buyer),terms.relationship,digest,Date.now())};
     });
   } finally { db.close(); }
 }
