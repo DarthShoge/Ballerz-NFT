@@ -36,6 +36,11 @@ el('open').onclick=async()=>{
       const item=document.createElement('li'), link=document.createElement('a'), detail=document.createElement('p');
       link.href='/loans.html#'+row.id; link.textContent=row.player+' · '+row.status;
       detail.textContent=row.from+' → '+row.to+' · '+row.role+' · Starts '+new Date(row.startAt).toLocaleString();
+      if (row.playingTimePromise) {
+        const p=row.playingTimePromise;
+        detail.textContent+=' · Signed '+p.role+' promise · '+p.target+' minutes over six eligible fixtures, starting with the first lock after '+
+          new Date(p.acceptedAt).toISOString()+'. A missed target gives six more eligible fixtures. Reference '+p.id;
+      }
       if (row.developmentPromise) {
         const p=row.developmentPromise;
         detail.textContent+=' · Signed development promise '+p.id+' · '+p.skill+' in 4 of 6 eligible weeks, from '+

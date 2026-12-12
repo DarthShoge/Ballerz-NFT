@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ed25519 } from '@noble/curves/ed25519';
@@ -16,7 +18,11 @@ import { GAME_WEEK_MS,GAME_YEAR_MS } from '../src/world-clock.js';
 import { openStore } from '../src/local-store.js';
 import { loanTraining } from '../src/loan-training.js';
 import { trainingAccess,trainingOrder } from '../public/training-message.js';
-import { developmentPromiseMessage } from '../public/development-promise.js';
+import { developmentPromiseMessage,rolePromiseMessage } from '../public/development-promise.js';
+import { leagueExperience } from '../src/league-experience.js';
+import { loanApi } from '../src/loan-desk.js';
+import { loanInbox } from '../src/loan-inbox.js';
+import { inboxMessage } from '../public/inbox-message.js';
 import { randomUUID } from 'node:crypto';
 
 const startAt=Date.UTC(2027,0,1);
@@ -73,6 +79,84 @@ function pilotTitle(db) {
   }};
   return {rpc,register,sale,pilot,holding,parent,borrower};
 }
+
+test('signed playing minutes follow the locked title through a loan, missed review and return',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'minutes-')),file=join(dir,'world.sqlite');
+  const store=openStore(file),db=new DatabaseSync(file);
+  t.after(()=>{db.close();store.close();rmSync(dir,{recursive:true,force:true});});
+  const {rpc,register,sale,pilot,parent,borrower}=pilotTitle(db);
+  const epoch=startAt,origin='http://localhost:4173',w=GAME_WEEK_MS;let now=epoch+10;
+  store.worldStart(epoch);register.finalize(sale.reference,{slot:25,position:0,effectiveAt:epoch},()=>now);
+  const loans=loanAgreements(db,rpc,()=>pilot,()=>now),training=loanTraining(db,()=>pilot,()=>now,rpc);
+  const sign=(key,text)=>Buffer.from(ed25519.sign(Buffer.from(text),key.secretKey.slice(0,32))).toString('base64');
+  function report(key) {
+    const wallet=String(key.publicKey),ticket=training.challenge(wallet,origin);
+    return training.read({wallet,nonce:ticket.nonce,signature:sign(key,trainingAccess(origin,wallet,ticket))},origin).players[0];
+  }
+  const draft=report(parent).promiseOffer,{startWeek,endWeek,...base}=draft;
+  const p={...base,role:'rotation',validUntil:startWeek},sig=sign(parent,rolePromiseMessage(origin,p));
+  await assert.rejects(training.signPromise({...p,role:'regular'},sig,origin),/exact promise/);
+  await assert.rejects(training.signPromise({...p,validUntil:startWeek+1},sig,origin),/exact promise/);
+  await assert.rejects(training.signPromise({...p,target:1},sig,origin),/exact signed/);
+  await assert.rejects(training.signPromise(p,sign(borrower,rolePromiseMessage(origin,p)),origin),/exact promise/);
+  now=startWeek;await assert.rejects(training.signPromise(p,sig,origin),/game week/);now=epoch+10;
+  const {id}=await training.signPromise(p,sig,origin);
+  assert.deepEqual(await training.signPromise(p,sig,origin),{id});
+  const replacement={...draft,skill:'passing'};
+  await assert.rejects(training.signPromise(replacement,sign(parent,rolePromiseMessage(origin,replacement)),origin),/already has/);
+  const terms=(await loans.propose({...request,startAt:epoch+w,endAt:epoch+6*w})).terms;
+  assert.equal(terms.playingTimePromise,id);
+  assert.equal(terms.developmentPromise,undefined);
+  const inbox=loanInbox(db,()=>now,()=>pilot),wallet=String(borrower.publicKey),ticket=inbox.challenge(wallet,origin);
+  const [item]=inbox.list({wallet,nonce:ticket.nonce,signature:sign(borrower,inboxMessage(origin,wallet,ticket))},origin);
+  assert.deepEqual(item.playingTimePromise,{id,role:'rotation',target:180,acceptedAt:now});
+  await assert.rejects(loans.approve(terms.id,wallet,sign(borrower,loanMessage({...terms,playingTimePromise:undefined}))),/signature/);
+  for (const key of [parent,borrower]) await loans.approve(terms.id,String(key.publicKey),sign(key,loanMessage(terms)));
+  const experience=leagueExperience(db);
+  function fixture(key,offset,minutes,overrides={}) {
+    const during=offset>=w && offset<6*w,side=during?0:1;
+    const registration={reference:sale.reference,...(during?{loan:terms.id,club:'northbank'}:{club:'eastport'}),...overrides};
+    const plans=[0,1].map(i=>({xi:Array.from({length:11},(_,j)=>i+'-'+j)}));
+    const state={registrations:{[sale.player]:registration},plans,receivedAt:[epoch,epoch],appearanceApproval:{},
+      schedule:{competition:'league',deadlineAt:epoch+offset,kickoffAt:epoch+offset+1},
+      result:{score:[1,0],engineVersion:7,performances:plans.map(team=>team.xi.map(playerId=>({playerId}))),unusedBench:[[],[]]}};
+    if (minutes==='forfeit') {plans[side]=null;state.result={kind:'forfeit'};}
+    else if (minutes===0) state.result.unusedBench[side].push(sale.player);
+    else if (minutes) state.result.performances[side].push({playerId:sale.player,minutes,roleTimeMs:{'wideMidfield/winger':minutes*60000}});
+    db.prepare('INSERT INTO fixtures(id,version,state) VALUES(?,1,?)').run(key,JSON.stringify(state));
+    experience.record(key,state);
+  }
+  fixture('prior',10,90);fixture('other',15,90,{reference:'different'});fixture('parent',20,60);
+  fixture('unlinked',w+5,90,{loan:'unrelated'});
+  fixture('later',w+40,60);fixture('bench',w+10,0);fixture('injury',w+20,0);fixture('missed',w+30,'forfeit');
+  const progress=key=>report(key).playingTimePromise;
+  now=epoch+w+100;
+  assert.equal(progress(parent).fixtures,1);assert.equal(progress(parent).pending,true);
+  const ruling={fixture:'bench',mint:p.mint,verdict:'fit',source:'evidence_1'};
+  assert.equal((await loanApi(new Request(origin+'/api/loans/training/availability',{method:'POST'}),{training})).status,404);
+  assert.throws(()=>training.availability({...ruling,fixture:'parent'}),/zero-minute/);
+  const config=join(dir,'operator.json');
+  writeFileSync(config,JSON.stringify({...pilot,fixtureDb:file,validatorGenesis:pilot.genesis}));
+  const recorded=execFileSync(process.execPath,[fileURLToPath(new URL('../scripts/record-availability.mjs',import.meta.url)),
+    config,ruling.fixture,ruling.mint,ruling.verdict,ruling.source],{env:{...process.env,BALLERZ_DEVNET_RPC:'http://127.0.0.1:8899'}});
+  assert.deepEqual(JSON.parse(recorded),training.availability(ruling));
+  assert.throws(()=>training.availability({...ruling,verdict:'injured'}),/Conflicting/);
+  assert.throws(()=>training.availability({...ruling,fixture:'injury'}),/reused/);
+  training.availability({...ruling,fixture:'injury',verdict:'injured',source:'evidence_2'});
+  training.availability({...ruling,fixture:'missed',source:'evidence_3'});
+  const mid=progress(parent);assert.deepEqual(progress(borrower),mid);
+  assert.equal(mid.fixtures,4);assert.equal(mid.playedMs,120*60000);assert.equal(mid.paused,1);
+  assert.equal(JSON.stringify(mid).includes('evidence_'),false);
+  fixture('five',2*w,10);fixture('six',3*w,10);fixture('remedy',4*w,60);
+  now=epoch+5*w;assert.equal(progress(borrower).misses,1);
+  now=terms.endAt+100;fixture('returned',6*w+10,90);
+  assert.equal(report(borrower),undefined);
+  const after=progress(parent);assert.equal(after.remainingMs,30*60000);assert.equal(after.fixtures,2);
+  assert.deepEqual(after.windows,[{playedMs:140*60000,met:false,remedy:false}]);
+  fixture('unknown',6*w+20,null);fixture('after-gap',6*w+30,30);
+  assert.equal(progress(parent).pending,true);assert.equal(progress(parent).fixtures,2);
+  assert.throws(()=>training.availability({...ruling,fixture:'unknown'}),/zero-minute/);
+});
 
 test('the original signed promise follows the loan and return with one credit per week across both clubs',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'promise-')),file=join(dir,'world.sqlite');

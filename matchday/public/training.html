@@ -9,10 +9,12 @@
 <section id="report" hidden><h2>This game week</h2><p id="allowance"></p>
 <label for="players">Registered player</label><select id="players"></select>
 <div id="details" hidden><p id="control"></p><p id="dates"></p><p id="workload"></p>
-<section id="signed-role" hidden><h3>Signed development promise</h3><p id="signed-progress"></p>
-<details id="promise-editor" hidden><summary>Review a development promise</summary>
-<p>This pilot records one promise for this purchase. Once signed, its skill and review window cannot be replaced.</p>
-<label for="promise-skill">Promised training skill</label><select id="promise-skill"></select>
+<section id="signed-role" hidden><h3>Role promise</h3><p id="signed-progress"></p>
+<details id="promise-editor" hidden><summary>Review a role promise</summary>
+<p>This pilot records one promise per purchase. Once signed, the role and target cannot be replaced.</p>
+<label for="promise-role">Promised role</label><select id="promise-role"><option value="development">Development · 4 of 6 weeks</option>
+<option value="rotation">Rotation · 180 minutes</option><option value="regular">Regular · 360 minutes</option></select>
+<div id="skill-choice"><label for="promise-skill">Promised training skill</label><select id="promise-skill"></select></div>
 <pre class="loan-terms" id="promise-text"></pre><button id="sign-promise">Sign development promise with Solflare</button></details></section>
 <section id="loan-work" hidden><h3>Work during this loan</h3><p id="loan-play"></p><p id="loan-bench"></p><p id="loan-sessions"></p>
 <details id="remedy"><summary>Compare a playing-time remedy</summary>

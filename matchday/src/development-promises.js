@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {playingTimeProgress} from './playing-time-progress.js';
 
 const authority=(kind,id)=>createHash('sha256').update(JSON.stringify([kind,id])).digest('hex');
 
@@ -15,10 +16,12 @@ export function developmentPromises(db) {
     if (!row) return;
     const p=JSON.parse(row.terms);
     if (p.wallet===terms.ownerWallet && p.club===terms.parent && p.player===terms.player && p.genesis===terms.genesis &&
-        p.sponsor===terms.sponsor && p.bbMint===terms.bbMint) return row.id;
+        p.sponsor===terms.sponsor && p.bbMint===terms.bbMint)
+      return p.role ? {playingTimePromise:row.id} : {developmentPromise:row.id};
   }
   function progress(row,now) {
     const p=JSON.parse(row.terms);
+    if (p.role) return playingTimeProgress(db,row,p,now);
     const authorities=[authority('title',p.reference),...db.prepare(`SELECT id FROM loan_agreements
       WHERE confirmedAt IS NOT NULL AND mint=? AND json_extract(terms,'$.developmentPromise')=?`).all(p.mint,row.id)
       .map(a=>authority('loan',a.id))];

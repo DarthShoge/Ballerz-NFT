@@ -89,7 +89,7 @@ export function loanAgreements(db, rpc, loadConfig, clock = Date.now) {
     return write(()=>{
       checkAuthority(fields,clock());
       const commitment=promises.binding(fields);
-      if (commitment) fields.developmentPromise=commitment;
+      if (commitment) Object.assign(fields,commitment);
       bindSale(fields);
       const rows = overlapping.all(quote.mint,quote.endAt,quote.startAt);
       for (const row of rows) {

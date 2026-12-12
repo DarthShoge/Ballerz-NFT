@@ -2,6 +2,7 @@ import {clubs} from './football.js';
 import {GAME_WEEK_MS} from './world-clock.js';
 import {roleCatalog} from './match-roles.js';
 import {appearanceSides} from './appearance-rewards.js';
+import {initPlayingTime,recordPlayingTime} from './playing-time-progress.js';
 
 const weeklyLimitMs=90*60000;
 const skills={
@@ -29,6 +30,7 @@ export function weeklyExperience(rows) {
 }
 
 export function leagueExperience(db) {
+  initPlayingTime(db);
   db.exec(`CREATE TABLE IF NOT EXISTS league_role_time(
     fixture TEXT NOT NULL,mint TEXT NOT NULL,weekStart INTEGER NOT NULL,club TEXT NOT NULL,
     family TEXT NOT NULL,role TEXT NOT NULL,playedMs INTEGER NOT NULL CHECK(playedMs>0),
@@ -44,14 +46,13 @@ export function leagueExperience(db) {
   let saveUnused;
   const durations=db.prepare(`SELECT family,role,sum(playedMs) AS playedMs FROM league_role_time
     WHERE mint=? AND weekStart=? GROUP BY family,role`);
-  function record(id,state) {
+  function recordRoles(id,state,bench) {
     const {schedule,result}=state;
     if (!state.appearanceApproval || schedule?.competition!=='league' || schedule.playtestKickoffAt!==undefined || state.computerAway ||
         !result?.engineVersion || !result.performances || (result.kind && !['abandoned','double-abandonment'].includes(result.kind))) return;
     const epoch=db.prepare('SELECT start_at FROM world_clock WHERE id=1').get()?.start_at;
     if (!Number.isSafeInteger(epoch) || schedule.kickoffAt<epoch) throw Error('Missing league game clock.');
     const weekStart=epoch+Math.floor((schedule.kickoffAt-epoch)/GAME_WEEK_MS)*GAME_WEEK_MS;
-    const bench=confirmedBench(state);
     for (const [player,registration] of Object.entries(state.registrations ?? {})) {
       if (!registration.reference || registration.returnPending || registration.suspended) continue;
       const side=clubs.findIndex(c=>c.id===registration.club);
@@ -83,6 +84,11 @@ export function leagueExperience(db) {
         save.run(id,binding.mint,weekStart,registration.club,family,role,ms);
       }
     }
+  }
+  function record(id,state) {
+    const bench=state.result && confirmedBench(state);
+    recordRoles(id,state,bench);
+    recordPlayingTime(db,id,state,bench);
   }
   return {record,week:(mint,start)=>weeklyExperience(durations.all(mint,start))};
 }

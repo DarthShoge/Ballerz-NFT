@@ -3,7 +3,7 @@ import { trainingAccess,trainingOrder } from './training-message.js';
 import { describeResult,skillName } from './training-result.js';
 import {compareLoanMinutes,compareLoanTraining} from './loan-remedy.js';
 import {roleTargets} from './role-capacity.js';
-import {developmentPromiseMessage} from './development-promise.js';
+import {rolePromiseMessage} from './development-promise.js';
 
 const el=id=>document.getElementById(id);
 const club=id=>({northbank:'Northbank Athletic',eastport:'Eastport Rovers'})[id] ?? id;
@@ -11,6 +11,7 @@ const time=ms=>new Date(ms).toLocaleString(undefined,{dateStyle:'medium',timeSty
 let report,signer,unwatch,version=0,busy=false;
 function clearRemedy() {
   el('signed-role').hidden=el('promise-editor').hidden=true;el('promise-editor').open=false;
+  el('promise-role').value='development';
   el('signed-progress').textContent=el('promise-text').textContent='';el('promise-skill').replaceChildren();
   el('training-remedy').open=false;el('weeks-owed').value='';el('weeks-result').textContent='';
   el('qualifying-skills').replaceChildren();el('qualifying-weeks').replaceChildren();
@@ -80,7 +81,7 @@ async function sign(wallet,text) {
 }
 function render() {
   el('open').disabled=busy;
-  el('promise-skill').disabled=el('sign-promise').disabled=busy;
+  el('promise-role').disabled=el('promise-skill').disabled=el('sign-promise').disabled=busy;
   if (!report) return;
   el('report').hidden=el('close').hidden=false;
   el('allowance').textContent=report.club?club(report.club)+' · '+report.available+' of 6 sessions available · Week starting '+time(report.week):
@@ -135,9 +136,18 @@ function select() {
   clearRemedy();showRemedy();
   const player=report.players.find(p=>p.mint===el('players').value);
   trainingOptions(player);
-  const signed=player?.developmentPromise,draft=player?.promiseOffer;
-  el('signed-role').hidden=!signed && !draft;
-  if (signed) {
+  const signed=player?.developmentPromise,draft=player?.promiseOffer,play=player?.playingTimePromise;
+  el('signed-role').hidden=!signed && !draft && !play;
+  if (play) {
+    const lines=[(play.role==='regular'?'Regular':'Rotation')+' · '+play.target+' minutes per six eligible fixtures. Signed '+time(play.acceptedAt)+'.'];
+    for (const [i,w] of play.windows.entries())
+      lines.push((w.remedy?'Remedy':'Review')+' '+(i+1)+' · '+duration(w.playedMs)+' · '+(w.met?'target met':'shortfall')+'.');
+    lines.push((play.misses?'Remedy':'Review')+' in progress · '+play.fixtures+' of 6 fixtures · '+duration(play.playedMs)+
+      ' played · '+duration(play.remainingMs)+' remaining. '+play.paused+' fixtures excluded so far.');
+    if (play.pending) lines.push('Waiting for a result or availability evidence. Later fixtures will count in order.');
+    lines.push('This pilot cannot decline renewal automatically.');
+    el('signed-progress').replaceChildren(...lines.map(line=>{const span=document.createElement('span');span.textContent=line;return span;}));
+  } else if (signed) {
     el('signed-progress').textContent=skillName(signed.skill)+' · '+signed.creditedWeeks+' qualifying weeks recorded towards 4. '+
       'Original six-week window: '+time(signed.startWeek)+' to '+time(signed.endWeek)+' (exclusive). '+
       'Parent and linked borrower work in the same week counts once. Verified pauses and renewal are reviewed separately.';
@@ -151,22 +161,35 @@ function select() {
   el('skill').replaceChildren(...(player?.skills ?? []).map(s=>new Option(skillName(s),s)));
   render();
 }
+function duration(ms) {
+  const seconds=String(Math.floor(ms/1000)%60).padStart(2,'0');
+  return Math.floor(ms/60000)+'m '+seconds+(ms%1000?'.'+String(ms%1000).padStart(3,'0'):'')+'s';
+}
 function currentPromise() {
   const draft=report?.players.find(p=>p.mint===el('players').value)?.promiseOffer;
-  return draft && {...draft,skill:el('promise-skill').value};
+  if (!draft) return;
+  const role=el('promise-role').value;
+  if (role==='development') return {...draft,skill:el('promise-skill').value};
+  const {startWeek,endWeek,...base}=draft;
+  return {...base,role,validUntil:startWeek};
 }
 function previewPromise() {
   const promise=currentPromise();
-  el('promise-text').textContent=promise?developmentPromiseMessage(location.origin,promise):'';
+  el('skill-choice').hidden=Boolean(promise?.role);
+  el('sign-promise').textContent='Sign '+(promise?.role??'development')+' promise with Solflare';
+  el('promise-text').textContent=promise?rolePromiseMessage(location.origin,promise):'';
 }
+el('promise-role').onchange=previewPromise;
 el('promise-skill').onchange=previewPromise;
 el('sign-promise').onclick=async()=>{
   const promise=currentPromise();if (busy || !promise) return;
   const attempt=version;busy=true;render();
   try {
-    const signature=await sign(signer,developmentPromiseMessage(location.origin,promise));if (attempt!==version) return;
+    const text=rolePromiseMessage(location.origin,promise);
+    if (text!==el('promise-text').textContent) throw Error('Review the updated role terms.');
+    const signature=await sign(signer,text);if (attempt!==version) return;
     await post('/promise',{promise,signature});if (attempt!==version) return;
-    close();el('notice').textContent='Development promise recorded. Reopen the report to see the signed terms.';
+    close();el('notice').textContent=(promise.role?'Playing-time':'Development')+' promise recorded. Reopen the report to see the signed terms.';
   } catch(error) {if (attempt===version) {close();el('notice').textContent=error.message+' Reopen the report to verify the promise.';}}
   finally {if (attempt===version) {busy=false;render();}}
 };
