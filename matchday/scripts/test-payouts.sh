@@ -29,13 +29,24 @@ export SOLANA_TEST_PROGRAM_DIR="$assets"
 # propagates failures from either suite to the required integration check.
 (
   export PATH="$(dirname "$SOLANA_TEST_VALIDATOR"):$PATH"
-  cargo-build-sbf --install-only --no-rustup-override --tools-version v1.57
-  export PATH="$HOME/.cache/solana/v1.57/platform-tools/rust/bin:$PATH"
-  cargo-build-sbf --no-rustup-override --arch v0 --tools-version v1.57 --manifest-path programs/paid-term/Cargo.toml --sbf-out-dir "$assets" -- --locked
+  # Use the pinned Linux release directly. Avoid release metadata lookups
+  # on shared runners and never overwrite the developer's installed tools.
+  export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+  original_home="$HOME"
+  export HOME="$assets/build-home"
+  tools="$HOME/.cache/solana/v1.57/platform-tools"
+  mkdir -p "$tools"
+  curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
+    'https://github.com/anza-xyz/platform-tools/releases/download/v1.57/platform-tools-linux-x86_64.tar.bz2' -o "$assets/tools.tar.bz2"
+  echo "b0f7af104adf726fff2a6a09ea2eb2f2d2965c92295f4d7388c08d140e0c2b00  $assets/tools.tar.bz2" | sha256sum --check
+  tar -xjf "$assets/tools.tar.bz2" -C "$tools"
+  export PATH="$tools/rust/bin:$PATH"
+  cargo-build-sbf --skip-tools-install --no-rustup-override --arch v0 --tools-version v1.57 --manifest-path programs/paid-term/Cargo.toml --sbf-out-dir "$assets" -- --locked
   export PAID_PROGRAM="$assets/paid_term.so"
   # LiteSVM 0.8 runs v0. Validate the actual Devnet v3 build on Agave.
-  cargo-build-sbf --no-rustup-override --arch v3 --tools-version v1.57 --manifest-path programs/paid-term/Cargo.toml --sbf-out-dir "$assets/v3" -- --locked
+  cargo-build-sbf --skip-tools-install --no-rustup-override --arch v3 --tools-version v1.57 --manifest-path programs/paid-term/Cargo.toml --sbf-out-dir "$assets/v3" -- --locked
   export PAID_DEPLOY="$assets/v3/paid_term.so"
+  export HOME="$original_home"
   sha256sum "$PAID_DEPLOY"
   node --test integration/term-runtime.mjs integration/term-validator.mjs integration/paid-matchday.mjs
 ) &
