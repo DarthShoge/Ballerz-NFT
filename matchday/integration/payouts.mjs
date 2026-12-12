@@ -18,6 +18,7 @@ import { cancelCurrentListing, purchaseListing } from '../src/player-transfer.js
 import { signTrial, setupTransferTrial, settleTrial, submitSigned } from '../scripts/transfer-trial.mjs';
 import { managerListingJourney } from './manager-listing-browser.mjs';
 import { grantSaleJourney } from './grant-sales.mjs';
+import {roleSale} from './role-sale.mjs';
 import { youthSigningJourney } from './youth-signing.mjs';
 import { wagePayrollJourney } from './wage-payroll.mjs';
 import { indexTransfers } from '../src/registration-index.js';
@@ -46,7 +47,7 @@ async function playFixture(store, accounts) {
   return {id, homeKey:key};
 }
 
-test('matchday payouts against a fresh Solana validator', {timeout:840_000}, async t => {
+test('matchday payouts against a fresh Solana validator', {timeout:930_000}, async t => {
   const world = mkdtempSync(join(tmpdir(), 'ballerz-payouts-'));
   const priorBudget=process.env.BALLERZ_LISTING_DB;
   process.env.BALLERZ_LISTING_DB=join(world,'purchase-budget.sqlite');
@@ -204,6 +205,7 @@ test('matchday payouts against a fresh Solana validator', {timeout:840_000}, asy
   await t.test('grant-funded sales reconcile independent losses, connected carry and resale once',async subtest=>{
     await grantSaleJourney(rpc,payer,world,subtest);
   });
+  await t.test('browser role approval binds a finalized resale and its replay',()=>roleSale(rpc,payer,world));
   await t.test('finalized payroll receipts clear only their club arrears and survive restart and replay',async()=>{
     await wagePayrollJourney(rpc,payer,world);
   });

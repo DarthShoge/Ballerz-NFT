@@ -88,7 +88,10 @@ export function playingTimeProgress(db,row,p,now) {
       AND json_extract(f.state,'$.schedule.playtestKickoffAt') IS NULL AND coalesce(json_extract(f.state,'$.computerAway'),0)=0
       AND json_extract(f.state,'$.schedule.deadlineAt')>:accepted AND json_extract(f.state,'$.schedule.kickoffAt')<=:now
       AND coalesce(json_extract(r.value,'$.returnPending'),0)=0
-      AND ((json_extract(r.value,'$.reference')=:reference AND json_extract(r.value,'$.club')=:club
+      AND (((json_extract(r.value,'$.reference')=:reference AND json_extract(r.value,'$.club')=:club
+             OR EXISTS(SELECT 1 FROM role_bridges b WHERE b.root=:promise AND b.reference=json_extract(r.value,'$.reference'))
+             OR EXISTS(SELECT 1 FROM role_spells spell WHERE spell.root=:promise AND spell.mint=:mint
+               AND spell.reference=json_extract(r.value,'$.reference') AND spell.club=json_extract(r.value,'$.club')))
              AND json_extract(r.value,'$.loan') IS NULL)
         OR EXISTS(SELECT 1 FROM loan_agreements l WHERE l.id=json_extract(r.value,'$.loan') AND l.mint=:mint
            AND json_extract(l.terms,'$.playingTimePromise')=:promise AND json_extract(l.terms,'$.player')=:player

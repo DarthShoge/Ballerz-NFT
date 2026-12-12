@@ -1,6 +1,15 @@
 .desk{max-width:48rem;margin:2.5rem auto;padding:0 1.2rem 3rem}.desk h1,.desk h2{font-family:var(--head);line-height:1.05}.desk h1{font-size:clamp(2.6rem,8vw,4rem);margin-bottom:.4rem}.desk section{background:var(--panel);border:1px solid var(--line);padding:1.25rem;margin:1rem 0}.desk input{display:block;padding:.5rem;margin:.45rem 0 1rem;max-width:100%}.desk button{border:1px solid var(--forest);padding:.55rem .85rem;background:var(--forest);color:white;border-radius:.3rem}.desk .actions{display:flex;flex-wrap:wrap;gap:.5rem}.desk dl{display:grid;grid-template-columns:minmax(7rem,1fr) minmax(0,2fr);gap:.6rem 1rem}.desk dd{margin:0}.desk p,.desk dd{overflow-wrap:anywhere}.desk-back{color:white}.desk a{color:var(--forest)}.desk button:disabled{opacity:.5}
 .loan-terms{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.6}
 #signed-progress span{display:block;margin:.45rem 0;line-height:1.45}
+#contracts section{border-top:3px solid var(--forest);line-height:1.45}
+#contracts small{font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+#contracts h3{font:700 1.55rem/1.2 var(--head);margin:.3rem 0}
+#contracts p,#contracts h4{margin:.55rem 0}
+#contracts label,#contracts select,#contracts strong{display:block}
+#contracts label{margin-top:1rem;font-weight:700}
+#contracts select{width:100%;padding:.6rem;margin:.35rem 0 .65rem;background:var(--panel);border:1px solid var(--line);font:inherit;text-transform:capitalize}
+#contracts details{border-top:1px solid var(--line);padding-top:.75rem;margin-top:1rem}
+#contracts summary{cursor:pointer;font-weight:700}
 #promise-editor summary{cursor:pointer;font-weight:700}
 #promise-editor select{display:block;margin:.45rem 0 1rem;padding:.45rem;max-width:100%}
 #training-remedy fieldset{margin:.8rem 0;padding:.65rem;border:1px solid var(--line)}

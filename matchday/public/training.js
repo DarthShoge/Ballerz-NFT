@@ -4,6 +4,8 @@ import { describeResult,skillName } from './training-result.js';
 import {compareLoanMinutes,compareLoanTraining} from './loan-remedy.js';
 import {roleTargets} from './role-capacity.js';
 import {rolePromiseMessage} from './development-promise.js';
+import {termsMessage} from './role-terms.js';
+import {showContracts} from './role-report.js';
 
 const el=id=>document.getElementById(id);
 const club=id=>({northbank:'Northbank Athletic',eastport:'Eastport Rovers'})[id] ?? id;
@@ -62,6 +64,7 @@ el('training-remedy').oninput=()=>{
   } catch(error) {status.textContent=error.message;}
 };
 function close() {
+  el('contracts').replaceChildren();
   clearRemedy();
   version++; unwatch?.(); unwatch=undefined; signer=report=undefined; busy=false;
   el('report').hidden=el('close').hidden=true; el('open').disabled=false;
@@ -96,6 +99,7 @@ function render() {
   el('loan-sessions').textContent=work?work.sessions+' completed '+(work.sessions===1?'session':'sessions')+' across '+
     work.trainingWeeks+' training '+(work.trainingWeeks===1?'week':'weeks')+'.':'';
   el('details').hidden=!player;
+  el('players').hidden=document.querySelector('label[for="players"]').hidden=!player;
   el('players').disabled=busy || !player;
   if (!player) return;
   el('control').textContent='Training controlled by '+club(player.controller)+'.';
@@ -209,6 +213,18 @@ el('sign-promise').onclick=async()=>{
   } catch(error) {if (attempt===version) {close();el('notice').textContent=error.message+' Reopen the report to verify the promise.';}}
   finally {if (attempt===version) {busy=false;render();}}
 };
+async function approveRole(offer,preview) {
+  if (busy || !signer || offer.wallet!==signer.address) return;
+  const attempt=version;busy=true;render();
+  try {
+    const text=termsMessage(location.origin,offer);
+    if (text!==preview) throw Error('Refresh the role terms.');
+    const signature=await sign(signer,text);if (attempt!==version) return;
+    await post('/role',{offer,signature});if (attempt!==version) return;
+    close();el('notice').textContent='Role approval recorded. Reopen the report to check the status.';
+  } catch(error) {if (attempt===version) {close();el('notice').textContent=error.message;}}
+  finally {if (attempt===version) {busy=false;render();}}
+}
 el('open').onclick=async()=>{
   close();const attempt=version;busy=true;render();
   try {
@@ -218,7 +234,8 @@ el('open').onclick=async()=>{
     const signature=await sign(wallet,trainingAccess(location.origin,wallet.address,ticket));if (attempt!==version) return;
     const next=await post('',{wallet:wallet.address,nonce:ticket.nonce,signature});if (attempt!==version) return;
     report=next;el('players').replaceChildren(...next.players.map(p=>new Option(p.name,p.mint)));select();
-    if (!next.players.length) el('notice').textContent='No registered players or confirmed loans for this manager.';
+    showContracts(el('contracts'),next.contracts??[],approveRole);
+    if (!next.players.length && !next.contracts?.length) el('notice').textContent='No registered players or confirmed loans for this manager.';
   } catch(error) {if (attempt===version) el('notice').textContent=error.message;}
   finally {if (attempt===version) {busy=false;render();}}
 };

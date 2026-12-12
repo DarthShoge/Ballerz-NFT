@@ -9,6 +9,7 @@ import { AccountLayout, AuthorityType, ASSOCIATED_TOKEN_PROGRAM_ID, MINT_SIZE, M
 import { FailedTransactionMetadata, LiteSVM } from 'litesvm';
 import { cancelListingVersion, publishListing, purchaseListing } from '../src/player-transfer.js';
 import { managerPurchase } from '../src/grant-ledger.js';
+import {digest} from '../src/role-register.js';
 import { youthDiscount,signingDisclosure } from '../src/youth-credits.js';
 
 test('underfunded wages roll back the fee and title; an expired signed purchase cannot close', () => {
@@ -43,7 +44,7 @@ test('underfunded wages roll back the fee and title; an expired signed purchase 
   const bbMint=mint(buyer,100000n,30000n), playerMint=mint(seller,1n,0n);
   const treasury=Keypair.generate().publicKey;
   const listing={sponsor,seller,playerMint,bbMint,version:version.publicKey,blockhash:svm.latestBlockhash(),
-    lastValidBlockHeight:150,price:100000,wages:30000,disclosures:'ab'.repeat(32),
+    lastValidBlockHeight:150,price:100000,wages:30000,disclosures:digest(['review','approved-role']),
     grant:{claim:70000,relationship:'independent',buyer:buyer.toBase58(),treasury:treasury.toBase58(),revision:0}};
   send(publishListing(listing,rent(MULTISIG_SIZE)),home,version);
   const replacement = Keypair.generate();
@@ -85,6 +86,13 @@ test('underfunded wages roll back the fee and title; an expired signed purchase 
   send(publishListing(listing,rent(MULTISIG_SIZE)),home,next);
   const sale=purchaseListing(listing,buyer);
   sale.sign(operator,home,away);
+  const substituted=purchaseListing({...listing,disclosures:digest(['review','changed-role'])},buyer);
+  substituted.partialSign(operator,home);
+  substituted.addSignature(buyer,sale.signatures.find(s=>s.publicKey.equals(buyer)).signature);
+  assert.equal(substituted.verifySignatures(),false);
+  assert.throws(()=>svm.sendTransaction(substituted),/signature/i);
+  assert.equal(amount(bbMint,buyer),130000n);
+  assert.equal(amount(playerMint,seller),1n);
   const approval=Transaction.from(Buffer.from(managerPurchase(sale.serialize().toString('base64')),'base64'));
   assert.equal(approval.verifySignatures(false),true);
   assert.equal(approval.verifySignatures(),false);
