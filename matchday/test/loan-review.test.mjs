@@ -85,7 +85,8 @@ test('signed playing minutes follow the locked title through a loan, missed revi
   const store=openStore(file),db=new DatabaseSync(file);
   t.after(()=>{db.close();store.close();rmSync(dir,{recursive:true,force:true});});
   const {rpc,register,sale,pilot,parent,borrower}=pilotTitle(db);
-  const epoch=startAt,origin='http://localhost:4173',w=GAME_WEEK_MS;let now=epoch+10;
+  // The private CLI uses the real clock and must reject a future kickoff.
+  const epoch=Date.UTC(2025,0,1),origin='http://localhost:4173',w=GAME_WEEK_MS;let now=epoch+10;
   store.worldStart(epoch);register.finalize(sale.reference,{slot:25,position:0,effectiveAt:epoch},()=>now);
   const loans=loanAgreements(db,rpc,()=>pilot,()=>now),training=loanTraining(db,()=>pilot,()=>now,rpc);
   const sign=(key,text)=>Buffer.from(ed25519.sign(Buffer.from(text),key.secretKey.slice(0,32))).toString('base64');
