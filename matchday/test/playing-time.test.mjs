@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {reviewPlayingTime} from '../src/playing-time-progress.js';
+import {trainingWindows} from '../src/role-evidence.js';
+import {GAME_WEEK_MS as week} from '../src/world-clock.js';
 
 const played=playedMs=>({kind:'played',playedMs}),full=played(90*60000);
 const unused={kind:'unused',playedMs:0,verdict:'fit'},forfeit={...unused,kind:'own-forfeit'};
@@ -16,6 +18,21 @@ test('six eligible fixtures, per-fixture cap, pauses and a fresh remedy down to 
   assert.equal(reviewPlayingTime('regular',[full,full,full,full,unused,forfeit]).windows[0].met,true);
   assert.equal(reviewPlayingTime('regular',short).remainingMs,360*60000);
   assert.throws(()=>reviewPlayingTime('development',[]),/Unsupported/);
+});
+
+test('paired league outcomes and training interruptions preserve the opportunity rule',()=>{
+  const absences=new Map([[String(week),'injured']]);
+  const worked=new Set([13,14,15,16].map(i=>i*week));
+  assert.equal(trainingWindows(0,13*week-1,worked,absences).misses,1);
+  assert.equal(trainingWindows(0,13*week,worked,absences).misses,2);
+  assert.equal(trainingWindows(0,19*week,worked,absences).misses,0);
+  for (const score of [[0,4],[4,0],[0,0]]) {
+    const six=Array.from({length:6},()=>({...played(60*60000),score}));
+    const benched=six.map(()=>({...unused,score}));
+    assert.equal(reviewPlayingTime('regular',six).misses,0);
+    assert.equal(reviewPlayingTime('rotation',benched).misses,1);
+    assert.equal(reviewPlayingTime('rotation',[...benched,...benched,...six]).misses,0);
+  }
 });
 
 test('incomplete evidence blocks subsequent fixtures',()=>{

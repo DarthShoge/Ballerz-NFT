@@ -1,9 +1,11 @@
 import {createHash} from 'node:crypto';
 import {playingTimeProgress} from './playing-time-progress.js';
+import {initRoleEvidence,rulings,trainingWindows} from './role-evidence.js';
 
 const authority=(kind,id)=>createHash('sha256').update(JSON.stringify([kind,id])).digest('hex');
 
 export function developmentPromises(db) {
+  initRoleEvidence(db);
   db.exec(`CREATE TABLE IF NOT EXISTS signed_development_promises(
     id TEXT PRIMARY KEY, mint TEXT NOT NULL, reference TEXT NOT NULL, terms TEXT NOT NULL,
     origin TEXT NOT NULL, signature TEXT NOT NULL, recordedAt INTEGER NOT NULL, checkedSlot INTEGER NOT NULL,
@@ -25,16 +27,13 @@ export function developmentPromises(db) {
     const authorities=[authority('title',p.reference),...db.prepare(`SELECT id FROM loan_agreements
       WHERE confirmedAt IS NOT NULL AND mint=? AND json_extract(terms,'$.developmentPromise')=?`).all(p.mint,row.id)
       .map(a=>authority('loan',a.id))];
-    const count=db.prepare(`SELECT count(DISTINCT week) AS weeks FROM focused_sessions WHERE
-      mint=? AND player=? AND skill=? AND status='completed' AND week>=? AND week<? AND
-      week<=? AND authority IN (SELECT value FROM json_each(?))`);
-    function window(startWeek,endWeek) {
-      const weeks=count.get(p.mint,p.player,p.skill,startWeek,endWeek,now,JSON.stringify(authorities)).weeks;
-      return {startWeek,endWeek,creditedWeeks:weeks,remainingWeeks:Math.max(0,4-weeks)};
-    }
-    const first=window(p.startWeek,p.endWeek);
-    return {id:row.id,skill:p.skill,...first,...(now>=p.endWeek && first.remainingWeeks>0 &&
-      {remedy:window(p.endWeek,p.endWeek+(p.endWeek-p.startWeek))})};
+    const sessions=db.prepare(`SELECT id,week,status FROM focused_sessions WHERE
+      mint=? AND player=? AND skill=? AND week>=? AND week<=? AND createdAt>=?
+      AND authority IN (SELECT value FROM json_each(?))`)
+      .all(p.mint,p.player,p.skill,p.startWeek,now,row.recordedAt,JSON.stringify(authorities));
+    const decisions=rulings(db,p.mint,'session');
+    const worked=new Set(sessions.filter(s=>(decisions.get(s.id)??s.status)==='completed').map(s=>s.week));
+    return {id:row.id,skill:p.skill,...trainingWindows(p.startWeek,now,worked,rulings(db,p.mint,'week'))};
   }
   return {find:(mint,reference)=>find.get(mint,reference),binding,progress,save(p,origin,signature,now,slot) {
     const id=createHash('sha256').update(Buffer.from(signature,'base64')).digest('hex');

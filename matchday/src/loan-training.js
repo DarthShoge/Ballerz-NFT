@@ -13,6 +13,7 @@ import { verifiedLoanTitle } from './loan-review.js';
 import { developmentPromises } from './development-promises.js';
 import { rolePromiseMessage } from '../public/development-promise.js';
 import {recordAvailability} from './playing-time-progress.js';
+import {ruleOnEvidence} from './role-evidence.js';
 
 const squad=new Map(clubs.flatMap(c=>c.squad.map(player=>[player.id,player])));
 const playerLimit=2, clubLimit=6;
@@ -247,5 +248,6 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
   },read(input,origin) {
     proof.verify(input,origin);
     return transaction('DEFERRED',()=>report(input.wallet,snapshot()));
-  },submit,finish,signPromise,availability:input=>transaction('IMMEDIATE',()=>recordAvailability(db,input,clock()))};
+  },submit,finish,signPromise,availability:input=>transaction('IMMEDIATE',()=>recordAvailability(db,input,clock())),
+    rule:input=>transaction('IMMEDIATE',()=>ruleOnEvidence(db,input,clock()))};
 }
