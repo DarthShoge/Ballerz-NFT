@@ -16,6 +16,8 @@ export function loanMessage(terms) {
     'Parent wage share: ' + (terms.parentWageBps / 100).toFixed(2) + '%',
     'Borrower wage share: ' + (terms.borrowerWageBps / 100).toFixed(2) + '%',
     'Training club during the loan: ' + terms.trainingClubDuringLoan,
+    ...(terms.playingTimePromise ? ['Original signed playing-time promise: '+terms.playingTimePromise,
+      'Check the role and target in My loans. The original six-fixture review and any remedy continue through the loan.'] : []),
     ...(terms.developmentPromise ? ['Original signed development promise: '+terms.developmentPromise,
       'Review the matching reference, skill and dates in My loans before signing. Qualifying training counts towards the original four-of-six-week window.'] : []),
     ...(terms.arrearsRecall===true ? ['Arrears recall clause: after four in-game weeks the current parent may request a recall for overdue borrower wages. Full repayment by the settlement cutoff cancels the request.'] : []),

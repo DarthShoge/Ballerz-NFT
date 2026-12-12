@@ -5,6 +5,7 @@ import { inboxMessage } from '../public/inbox-message.js';
 import { LoanError } from './loan-agreements.js';
 import { clubs } from './football.js';
 import {registeredTitle} from './loan-review.js';
+import {playingTargetsV1 as roleTargets} from '../public/development-promise.js';
 
 export function walletProof(message,clock=Date.now) {
   const pending=new Map();
@@ -71,19 +72,21 @@ export function loanInbox(db,clock=Date.now,loadConfig=()=>({})) {
       else if (parent?row.parentApproved:row.borrowerApproved) status='Awaiting the other manager';
       let promised;
       const side=wallet===terms.ownerWallet?terms.parent:wallet===terms.borrowerWallet?terms.borrower:null;
-      if (terms.developmentPromise && side && now<row.startAt && config.loanManagers?.[side]===wallet &&
+      const commitment=terms.playingTimePromise ?? terms.developmentPromise;
+      if (commitment && side && now<row.startAt && config.loanManagers?.[side]===wallet &&
           config.wallets?.[wallet]===side && config.genesis===terms.genesis && config.bbMint===terms.bbMint &&
           config.sponsor===terms.sponsor && config.players?.[terms.mint]===terms.player &&
           registeredTitle(db,terms.player)?.reference===terms.ownershipReference) {
-        const saved=db.prepare('SELECT terms FROM signed_development_promises WHERE id=? AND mint=? AND reference=?')
-          .get(terms.developmentPromise,terms.mint,terms.ownershipReference);
+        const saved=db.prepare('SELECT terms,recordedAt FROM signed_development_promises WHERE id=? AND mint=? AND reference=?')
+          .get(commitment,terms.mint,terms.ownershipReference);
         if (saved) {
-          const {skill,startWeek,endWeek}=JSON.parse(saved.terms);
-          promised={id:terms.developmentPromise,skill,startWeek,endWeek};
+          const {role,skill,startWeek,endWeek}=JSON.parse(saved.terms);
+          promised=role?{id:commitment,role,target:roleTargets[role],acceptedAt:saved.recordedAt}:
+            {id:commitment,skill,startWeek,endWeek};
         }
       }
       return {id:row.id,player:player?.name ?? terms.player,from:clubName(row.currentParent??terms.parent),to:clubName(terms.borrower),
-        ...(promised && {developmentPromise:promised}),
+        ...(promised && (promised.role?{playingTimePromise:promised}:{developmentPromise:promised})),
         role:row.currentWallet && row.currentWallet!==wallet && terms.ownerWallet===wallet?'Original parent club':
           parent?'Parent club':'Borrowing club',startAt:row.startAt,status};
     });

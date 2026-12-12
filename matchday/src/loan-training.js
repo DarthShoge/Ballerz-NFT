@@ -11,7 +11,8 @@ import { developmentAbility } from './development-ability.js';
 import { leagueExperience } from './league-experience.js';
 import { verifiedLoanTitle } from './loan-review.js';
 import { developmentPromises } from './development-promises.js';
-import { developmentPromiseMessage } from '../public/development-promise.js';
+import { rolePromiseMessage } from '../public/development-promise.js';
+import {recordAvailability} from './playing-time-progress.js';
 
 const squad=new Map(clubs.flatMap(c=>c.squad.map(player=>[player.id,player])));
 const playerLimit=2, clubLimit=6;
@@ -94,10 +95,12 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
       genesis:c.genesis,bbMint:c.bbMint,sponsor:c.sponsor,startWeek:world.week+GAME_WEEK_MS,endWeek:world.week+7*GAME_WEEK_MS};
   }
   async function signPromise(p,signature,origin) {
+    const playing=p && Object.hasOwn(p,'role');
     if (!p || typeof p!=='object' || typeof signature!=='string' || !/^[A-Za-z0-9+/]{86}==$/.test(signature) ||
         Buffer.from(signature,'base64').toString('base64')!==signature ||
-        Object.keys(p).length!==11 || !Number.isSafeInteger(p.startWeek) || !Number.isSafeInteger(p.endWeek))
-      throw new LoanError('Submit the exact signed development promise.',400);
+        (playing ? (Object.keys(p).length!==10 || !Number.isSafeInteger(p.validUntil) || !['regular','rotation'].includes(p.role)) :
+          (Object.keys(p).length!==11 || !Number.isSafeInteger(p.startWeek) || !Number.isSafeInteger(p.endWeek))))
+      throw new LoanError(playing?'Submit the exact signed playing-time promise.':'Submit the exact signed development promise.',400);
     function check(world) {
       const t=world.titles.get(p.mint);
       if (!t || t.owner.reference!==p.reference || t.owner.wallet!==p.wallet || !designated(world.config,p.wallet,t.owner.club))
@@ -107,12 +110,16 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
           Object.entries(JSON.parse(saved.terms)).every(([k,v])=>p[k]===v)) return saved.id;
       if (saved) throw new LoanError('This title already has a signed pilot promise.');
       const expected=offer(world,p.wallet,p.mint);
+      if (playing && expected) {
+        expected.validUntil=expected.startWeek;
+        delete expected.startWeek;delete expected.endWeek;
+      }
       if (!expected || !Object.entries(expected).every(([k,v])=>p[k]===v) ||
-          !technicalSkills(squad.get(t.owner.player).position).includes(p.skill))
+          (!playing && !technicalSkills(squad.get(t.owner.player).position).includes(p.skill)))
         throw new LoanError('The promise terms, game week or loan status changed. Reopen the report.');
     }
     let verified=false;
-    try {verified=ed25519.verify(Buffer.from(signature,'base64'),Buffer.from(developmentPromiseMessage(origin,p)),
+    try {verified=ed25519.verify(Buffer.from(signature,'base64'),Buffer.from(rolePromiseMessage(origin,p)),
       new PublicKey(p.wallet).toBytes(),{zip215:false});} catch { /* Invalid terms or wallet. */ }
     if (!verified) throw new LoanError('Sign the exact promise with the title holder wallet.',403);
     const existing=check(snapshot());
@@ -157,11 +164,13 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
           training,sessions:training.reduce((n,r)=>n+r.sessions,0),trainingWeeks:new Set(training.map(r=>r.week)).size};
       }
       const original=parent && promises.find(mint,title.owner.reference);
-      const linked=work && title.terms.developmentPromise && promises.find(mint,title.terms.ownershipReference);
-      const signed=original || (linked && linked.id===title.terms.developmentPromise && linked);
+      const commitment=title.terms?.playingTimePromise ?? title.terms?.developmentPromise;
+      const linked=work && commitment && promises.find(mint,title.terms.ownershipReference);
+      const signed=original || (linked && linked.id===commitment && linked);
+      const progress=signed && promises.progress(signed,world.now);
       const draft=parent && !signed && offer(world,wallet,mint);
       players.push({mint,player,name:squad.get(player).name,skills:technicalSkills(squad.get(player).position),
-        ...(signed && {developmentPromise:promises.progress(signed,world.now)}),...(draft && {promiseOffer:draft}),
+        ...(progress && (progress.role ? {playingTimePromise:progress} : {developmentPromise:progress})),...(draft && {promiseOffer:draft}),
         controller:title.club,canBook:controlling,authority:title.authority,
         ...((parent || controlling) && {experience:experience.week(mint,world.week)}),
         loan:title.term && {borrower:title.terms.borrower,startAt:title.term.startAt,endAt:title.term.endAt,...(work && {work})},
@@ -238,5 +247,5 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
   },read(input,origin) {
     proof.verify(input,origin);
     return transaction('DEFERRED',()=>report(input.wallet,snapshot()));
-  },submit,finish,signPromise};
+  },submit,finish,signPromise,availability:input=>transaction('IMMEDIATE',()=>recordAvailability(db,input,clock()))};
 }

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { GAME_WEEK_MS } from '../src/world-clock.js';
 import { managerLoanJourney } from './manager-loan-browser.mjs';
-import {signDevelopmentPromise} from './sign-development-promise.mjs';
+import {signRolePromise} from './sign-development-promise.mjs';
 import { playDueFixtures } from '../src/fixtures.js';
 import { openStore } from '../src/local-store.js';
 import { approveFixture } from '../src/fixture-appearance.js';
@@ -17,7 +17,7 @@ import {leagueExperience} from '../src/league-experience.js';
 import { treasuryAddresses } from '../src/devnet-settlement.js';
 import { buyerMessage } from '../public/buyer-message.js';
 import { ed25519 } from '@noble/curves/ed25519';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync,backup } from 'node:sqlite';
 import { loanAgreements } from '../src/loan-agreements.js';
 import { loanApi } from '../src/loan-desk.js';
 import { loanTraining } from '../src/loan-training.js';
@@ -104,7 +104,17 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     config.loanManagers={eastport:String(managers.parent.publicKey),northbank:String(managers.borrower.publicKey)};
     config.wallets=Object.fromEntries(Object.entries(config.loanManagers).map(([club,wallet])=>[wallet,club]));
     write();
-    const promiseId=await signDevelopmentPromise(browser,origin,managers.parent,receipt.signature);
+    // A title can only carry one signed role. Exercise the other choice on an isolated
+    // copy of the same finalized purchase, still verifying against the real validator.
+    const source=new DatabaseSync(fixtureDb,{readOnly:true}),copy=join(world,'playing-time.sqlite');
+    try {await backup(source,copy);} finally {source.close();}
+    const playingDb=new DatabaseSync(copy);
+    try {
+      const settings={...JSON.parse(JSON.stringify(config)),genesis:await rpc.getGenesisHash()};
+      const training=loanTraining(playingDb,()=>settings,Date.now,rpc);
+      await signRolePromise(browser,origin,managers.parent,receipt.signature,training);
+    } finally {playingDb.close();}
+    const promiseId=await signRolePromise(browser,origin,managers.parent,receipt.signature);
     const issue=()=>promisify(execFile)(process.execPath,
       [fileURLToPath(new URL('../scripts/propose-loan.mjs',import.meta.url)),configFile,proposalFile],{env});
     const agreement=JSON.parse((await issue()).stdout);
