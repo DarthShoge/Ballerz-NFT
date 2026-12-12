@@ -228,8 +228,16 @@ test('phone-width browser reads the public pool and approves the exact transacti
  await page.goto(url+'/');
  await page.getByRole('link',{name:'Free agents',exact:true}).click();
  await page.getByText('No free agents available.').waitFor();
+ // Keep one module pending to exercise the interval before wallet handlers exist.
+ const open=page.getByRole('button',{name:'Open training report with Solflare'});
+ let disabledWhileLoading;
+ await page.route('**/term-payment.js',async route=>{
+   try {disabledWhileLoading=await open.isDisabled();}
+   finally {await route.continue();}
+ });
  await page.getByRole('link',{name:/Open your private/}).click();
- await page.getByRole('button',{name:'Open training report with Solflare'}).click();
+ await open.click();
+ assert.equal(disabledWhileLoading,true);
  await page.getByText(/Place title in custody/).waitFor();
  assert.ok(await page.evaluate(()=>document.body.scrollWidth<=window.innerWidth));
  await page.getByRole('button',{name:'Approve in Solflare'}).click();

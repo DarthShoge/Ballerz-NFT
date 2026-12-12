@@ -264,3 +264,5 @@ async function order(action,id,skill) {
 el('book').onclick=()=>order('book',crypto.randomUUID(),el('skill').value);
 el('players').onchange=select;el('close').onclick=close;
 window.addEventListener('pagehide',close);
+// A fast click during module loading must not silently lose a wallet request.
+el('open').disabled=false;
