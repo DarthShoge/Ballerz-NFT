@@ -9,7 +9,7 @@ import { attachSaleLedger } from './incoming-transfers.js';
 import { officialResults } from './fixture-suspensions.js';
 import { retirementView } from './retirement.js';
 import {purchaseDigest} from './role-register.js';
-import {paid,pending} from './paid-records.js';
+import {paid,pending,rights} from './paid-records.js';
 
 function initialise(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS transfer_acknowledgements(
@@ -68,6 +68,7 @@ export function buyerReviews(db,config,clock,bindSale,refreshOpen) {
   }
   return {
     list:()=>transaction(db,'DEFERRED',()=>Object.keys(config().players ?? {}).flatMap(mint=>{
+      if(!rights(paid(db,mint)?.s,clock()).move)return [];
       if (!db.prepare("SELECT 1 FROM sporting_players p JOIN sporting_sales s USING(player) WHERE p.mint=? AND s.status='finalized'").get(mint)) return [];
       const view=report(mint);
       const name=clubs.flatMap(c=>c.squad).find(p=>p.id===view.player)?.name ?? view.player;
@@ -90,6 +91,7 @@ export function buyerReviews(db,config,clock,bindSale,refreshOpen) {
     },
     acknowledge({mint,wallet,signature}) {
       return transaction(db,'IMMEDIATE',()=>{
+        if(!rights(paid(db,mint)?.s,clock()).move)throw Error('Paid title is currently unavailable for sale.');
         const view=report(mint);
         if (!view.suspension) throw Error('The remaining suspension needs verification before acknowledgement.');
         let key;

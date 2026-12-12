@@ -3,7 +3,7 @@ import { getAssociatedTokenAddressSync, unpackAccount, unpackMint } from '@solan
 import { clubs } from './football.js';
 import { GAME_WEEK_MS } from './world-clock.js';
 import { DEVNET_GENESIS } from './devnet-settlement.js';
-import {paid} from './paid-records.js';
+import {paid,pending,rights} from './paid-records.js';
 import {paidTerm,decodeTerm} from './paid-term.js';
 
 export function loanNetwork(endpoint, validatorGenesis) {
@@ -74,6 +74,9 @@ export async function verifiedLoanTitle(db,rpc,config,player,minimumSlot=0) {
 
 export async function reviewLoan(db, rpc, config, request, clock = Date.now, minimumSlot = 0) {
   const row=await verifiedLoanTitle(db,rpc,config,request.player,minimumSlot);
+  const term=paid(db,row.mint)?.s;
+  if(pending(db,row.mint) || !rights(term,clock()).move || (term && request.endAt>term.end*1000))
+    throw Error('The paid term is locked, ending or awaiting settlement.');
   return {
     status: 'proposal', player: request.player, mint: row.mint, genesis: row.genesis,
     ownerWallet: row.wallet, ownershipReference: row.reference, checkedSlot: row.checkedSlot,

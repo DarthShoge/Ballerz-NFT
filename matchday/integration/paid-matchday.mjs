@@ -128,10 +128,13 @@ test('expiry removes sporting rights, preserves career and opens one contested z
  const {db,desk,a,b,role,report,run,mint,end,set,cash,player,epoch,clock}=setup(t);
  await role(a,'initial');await run('enrol',[a]);await run('quote');
  set(end);assert.equal(report(a).players.length,0);
+ assert.deepEqual(desk.buyers.list(),[]);
  const sheet={};projectPaid(db,sheet,clock());assert.equal(sheet[player].club,'treasury');
  await run('settle');
  assert.equal(retirementView(db,mint,clock()).service.club,null);
  assert.equal(desk.paid.pool().players.length,1);
+ assert.deepEqual(desk.buyers.list(),[]);
+ assert.throws(()=>desk.buyers.acknowledge({mint,wallet:String(b.publicKey)}),/unavailable for sale/);
  assert.ok(!JSON.stringify(desk.paid.pool()).includes('refused'));
  assert.throws(()=>desk.roles.operate({action:'draw',mint,round:clock()}));
  for(const k of [a,b]){
@@ -145,6 +148,7 @@ test('expiry removes sporting rights, preserves career and opens one contested z
  assert.equal(desk.paid.pool().draws.length,1);
  assert.equal(registeredTitle(db,player).reference,receipt.signature);
  const winner=next.manager===String(a.publicKey)?a:b;
+ assert.deepEqual(desk.buyers.list(),[]);
  assert.ok(report(a).contracts);
  assert.equal(report(winner).players.length,1);
  assert.equal(next.grant,winner===a?5000:0);
