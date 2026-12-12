@@ -85,7 +85,8 @@ test('signed playing minutes follow the locked title through a loan, missed revi
   const store=openStore(file),db=new DatabaseSync(file);
   t.after(()=>{db.close();store.close();rmSync(dir,{recursive:true,force:true});});
   const {rpc,register,sale,pilot,parent,borrower}=pilotTitle(db);
-  const epoch=startAt,origin='http://localhost:4173',w=GAME_WEEK_MS;let now=epoch+10;
+  // The private CLI uses the real clock and must reject a future kickoff.
+  const epoch=Date.UTC(2025,0,1),origin='http://localhost:4173',w=GAME_WEEK_MS;let now=epoch+10;
   store.worldStart(epoch);register.finalize(sale.reference,{slot:25,position:0,effectiveAt:epoch},()=>now);
   const loans=loanAgreements(db,rpc,()=>pilot,()=>now),training=loanTraining(db,()=>pilot,()=>now,rpc);
   const sign=(key,text)=>Buffer.from(ed25519.sign(Buffer.from(text),key.secretKey.slice(0,32))).toString('base64');
@@ -156,6 +157,20 @@ test('signed playing minutes follow the locked title through a loan, missed revi
   fixture('unknown',6*w+20,null);fixture('after-gap',6*w+30,30);
   assert.equal(progress(parent).pending,true);assert.equal(progress(parent).fixtures,2);
   assert.throws(()=>training.availability({...ruling,fixture:'unknown'}),/zero-minute/);
+  const correction={mint:p.mint,kind:'fixture',event:'missed',previous:0,verdict:'service',source:'private_008'};
+  const rulingFile=join(dir,'ruling.json');writeFileSync(rulingFile,JSON.stringify(correction));
+  assert.deepEqual(JSON.parse(execFileSync(process.execPath,[fileURLToPath(new URL('../scripts/rule-role-evidence.mjs',import.meta.url)),
+    config,rulingFile],{env:{...process.env,BALLERZ_DEVNET_RPC:'http://127.0.0.1:8899'}})),{revision:1});
+  assert.deepEqual(training.rule(correction),{revision:1});
+  assert.equal(progress(parent).paused,2);
+  assert.equal(progress(parent).windows[0].playedMs,200*60000);
+  assert.equal(progress(parent).misses,0);
+  assert.equal(JSON.stringify(progress(parent)).includes('private_008'),false);
+  assert.throws(()=>training.rule({...correction,event:'returned'}),/eligible ruling/);
+  assert.throws(()=>training.rule({...correction,verdict:'fit'}),/Stale/);
+  training.rule({...correction,previous:1,verdict:'restore',source:'private_009'});
+  assert.equal(progress(parent).misses,1);
+  assert.equal((await loanApi(new Request(origin+'/api/loans/training/rule',{method:'POST'}),{training})).status,404);
 });
 
 test('the original signed promise follows the loan and return with one credit per week across both clubs',async t=>{
@@ -208,6 +223,23 @@ test('the original signed promise follows the loan and return with one credit pe
   assert.equal(progress(parent).remedy.remainingWeeks,3);
   now=terms.endAt;assert.equal(report(borrower).players.length,0);
   complete(parent);assert.equal(progress(parent).remedy.remainingWeeks,2);
+  const absence={kind:'week',mint:p.mint,event:String(epoch+w),previous:0,verdict:'injured',source:'private_001'};
+  assert.throws(()=>training.rule({...absence,event:String(epoch+2*w)}),/completed work/);
+  assert.throws(()=>training.rule({...absence,event:String(now)}),/completed training week/);
+  training.rule(absence);
+  assert.equal(progress(parent).windows[0].endWeek,p.endWeek+w);
+  assert.equal(progress(parent).windows[0].creditedWeeks,2);
+  const session=db.prepare('SELECT id FROM focused_sessions WHERE week=?').get(p.endWeek);
+  const fix={...absence,kind:'session',event:session.id,verdict:'skipped',source:'private_002'};
+  training.rule(fix);
+  assert.equal(progress(parent).windows[0].creditedWeeks,1);
+  const disputed={...absence,event:String(p.endWeek),source:'dispute_001'};
+  training.rule(disputed);
+  assert.throws(()=>training.rule({...fix,previous:1,verdict:'completed',source:'private_003'}),/full absence/);
+  training.rule({...disputed,previous:1,verdict:'available',source:'dispute_002'});
+  training.rule({...fix,previous:1,verdict:'completed',source:'private_003'});
+  assert.equal(progress(parent).windows[0].creditedWeeks,2);
+  assert.equal(JSON.stringify(progress(parent)).includes('private_'),false);
   const late=(await loans.propose({...request,startAt:epoch+14*w,endAt:epoch+19*w})).terms;
   assert.equal(late.developmentPromise,a.id,'a calendar estimate cannot extinguish a signed promise');
   register.observe({...sale,reference:'later-purchase'});register.finalize('later-purchase',{slot:27,position:0,effectiveAt:now},()=>now);

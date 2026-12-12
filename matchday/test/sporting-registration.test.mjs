@@ -14,6 +14,7 @@ import { GAME_WEEK_MS } from '../src/world-clock.js';
 import { loanAgreements } from '../src/loan-agreements.js';
 import { approveFixture } from '../src/fixture-appearance.js';
 import {leagueExperience,weeklyExperience} from '../src/league-experience.js';
+import {playingTimeProgress} from '../src/playing-time-progress.js';
 
 const start=Date.UTC(2027,0,1);
 const first=start+3600000;
@@ -81,6 +82,32 @@ async function submitBoth(pilot,game,time) {
   for (const [side,key] of [game.home,game.away].entries())
     assert.equal((await call(pilot.db,'/'+game.id+'/ready',time,key,view.defaults[side])).status,200);
 }
+
+test('engine-backed loan season',async t=>{
+  const pilot=persistedLoan(t),{ledger,begins}=pilot;
+  pilot.setWorld();
+  const terms=JSON.parse(ledger.prepare('SELECT terms FROM loan_agreements').get().terms);
+  terms.playingTimePromise='proof';
+  ledger.prepare('UPDATE loan_agreements SET terms=?').run(JSON.stringify(terms));
+  pilot.restart(start);
+  const progress=()=>playingTimeProgress(ledger,{id:'proof',recordedAt:start},{...sale,role:'regular',club:sale.buyer},begins+GAME_WEEK_MS);
+  for(let i=0;i<6;i++) {
+    const lock=begins+(i+1)*3600000;
+    const game=await fixture(pilot.db,lock);
+    pilot.approve(game,true);
+    await submitBoth(pilot,game,start+10);
+    const row=pilot.db.read(game.id);
+    assert.ok(pilot.db.update(game.id,row.version,{...JSON.parse(row.state),matchSeed:42+i}));
+    await playDueFixtures(pilot.db,lock+TEAM_SHEET_LOCK_MS);
+    await playDueFixtures(pilot.db,lock+TEAM_SHEET_LOCK_MS+900000);
+    const evidence=ledger.prepare('SELECT kind,playedMs FROM playing_time_evidence WHERE fixture=? AND mint=?').get(game.id,sale.mint);
+    assert.equal(evidence.kind,'played');
+    assert.equal(progress().pending,false);
+  }
+  const done=progress();
+  assert.equal(done.windows[0].playedMs,540*60000);
+  assert.equal(done.windows.length,1);
+});
 
 test('unused bench evidence requires the complete league report and locked loan registration',t=>{
   const p=persistedLoan(t);p.setWorld();const journal=leagueExperience(p.ledger);

@@ -251,9 +251,9 @@ Before proposing a loan, the designated title holder can open **Focused training
 
 **Rotation and regular** require 180 and 360 minutes respectively per six eligible fixtures. The first eligible team sheet must lock after acceptance. The report counts up to 90 minutes per approved league fixture in kickoff order, across the parent club, linked loans and return. After a shortfall, the next six eligible fixtures form the remedy window. A later successful window clears the consecutive shortfall count.
 
-Opponent forfeits and verified injuries pause the count. For an explicit unused substitute or own forfeit, the operator checks independent fitness evidence and runs `node scripts/record-availability.mjs operator.json FIXTURE_ID PLAYER_MINT fit|injured EVIDENCE_REFERENCE` with one verdict and an opaque reference (8–96 letters, digits, underscores or hyphens). A fit player earns zero. The same ruling can be retried. Conflicts require separate adjudication. Keep medical details outside the game. Missing evidence, unresolved discipline and abandoned fixtures hold the review open. This pilot has no automatic medical feed, appeals or renewal refusal.
+Opponent forfeits and verified injuries pause the count. For an explicit unused substitute or own forfeit, the operator checks independent fitness evidence and runs `node scripts/record-availability.mjs operator.json FIXTURE_ID PLAYER_MINT fit|injured EVIDENCE_REFERENCE` with one verdict and an opaque reference (8–96 letters, digits, underscores or hyphens). A fit player earns zero. The same ruling can be retried. Conflicts require separate adjudication. Keep medical details outside the game. Missing evidence, unresolved discipline and abandoned fixtures hold the review open. An operator can adjudicate disputed evidence using the revision process below.
 
-**Development** begins the next shared game week and requires focused work in the chosen skill in four of six weeks. Parent and borrower sessions in the same game week earn at most one credit. If the initial window ends below target, the report also shows work in the following six weeks assuming no verified pauses. This pilot has no source of verified full-week medical absences and makes no binding decision on a concern or renewal. A signed pilot promise does not attest role suitability or capacity at purchase or renewal. Existing loans and unsigned planner drafts are never upgraded retrospectively.
+**Development** begins the next shared game week and requires focused work in the chosen skill in four of six weeks. Parent and borrower sessions in the same game week earn at most one credit. Each missed window opens a remedy over the next six eligible weeks. A later full window meeting the target clears the concern. A signed pilot promise does not attest role suitability or capacity at purchase or renewal. Existing loans and unsigned planner drafts are never upgraded retrospectively.
 
 **Compare a development remedy** remains available for what-if comparisons. Its inputs cannot change the signed record. [Role transfers](../docs/studio/founder-rules.md#role-transfers) · [Task #97](https://github.com/DarthShoge/Ballerz-NFT/issues/97)
 
@@ -358,3 +358,13 @@ To run the payout integration suite on x86-64 Linux or WSL, install the locked N
 The server validates club membership, formation and eleven unique selections. Unsubmitted tactics stay in the manager's browser. In friendlies, each team sheet locks on submission and the match starts when both managers are ready. Locked team sheets stay hidden from the opponent until full time. A version check protects simultaneous submissions, so both managers see the same result.
 
 Both modes use two fixed squads. Scheduled playtest fixtures support optional operator-approved Devnet appearance payments. League standings, outage rescheduling, transfers and Solana club ownership belong to later development.
+
+### Correcting private role evidence · #96
+
+Run `node scripts/rule-role-evidence.mjs operator.json ruling.json` after verifying the independent evidence. Include `mint`, `kind`, `event`, `previous` (0 initially, then the last revision returned), `verdict` and a unique opaque `source` of 8–96 ASCII letters, digits, underscores or hyphens. Keep clinical records outside the game.
+
+- For `week`, use the completed week start in epoch milliseconds as a string and `injured` or `available`. A full-week absence pauses the review.
+- For `session`, use an adjudicated session ID and `completed` or `skipped`. A correction only affects promise credit.
+- For `fixture`, use the fixture ID and `fit` or `injured` for an unused substitute or club forfeit, `service` for a verified service interruption on a failed fixture, or `restore` to return to original evidence.
+
+Rulings are append-only. Reopening the private report recalculates the windows in order and shows the reasons without source records. Corrections cannot change wages, player attributes, match scores or rewards. [Review rules](../docs/studio/founder-rules.md#playing-role-terms)

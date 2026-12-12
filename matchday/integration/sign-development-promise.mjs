@@ -43,7 +43,10 @@ export async function signRolePromise(browser,origin,manager,titleReference,play
     await page.getByRole('button',{name:'Open training report with Solflare'}).click();
     await page.getByText(playingDesk?/Rotation · 180 minutes per six eligible fixtures/:/Passing · 0 qualifying weeks recorded towards 4/).waitFor();
     if (playingDesk) await page.getByText(/Review in progress · 0 of 6 fixtures/).waitFor();
+    await page.getByText('No open concern',{exact:true}).waitFor();
     assert.equal(await page.locator('#promise-editor').isVisible(),false);
+    await page.getByRole('button',{name:'Close report'}).click();
+    assert.equal(await page.locator('#signed-progress').textContent(),'');
     return id;
   } finally {await page.close();}
 }

@@ -145,14 +145,13 @@ function select() {
     lines.push((play.misses?'Remedy':'Review')+' in progress · '+play.fixtures+' of 6 fixtures · '+duration(play.playedMs)+
       ' played · '+duration(play.remainingMs)+' remaining. '+play.paused+' fixtures excluded so far.');
     if (play.pending) lines.push('Waiting for a result or availability evidence. Later fixtures will count in order.');
-    lines.push('This pilot cannot decline renewal automatically.');
-    el('signed-progress').replaceChildren(...lines.map(line=>{const span=document.createElement('span');span.textContent=line;return span;}));
+    showReview(play,lines);
   } else if (signed) {
-    el('signed-progress').textContent=skillName(signed.skill)+' · '+signed.creditedWeeks+' qualifying weeks recorded towards 4. '+
-      'Original six-week window: '+time(signed.startWeek)+' to '+time(signed.endWeek)+' (exclusive). '+
-      'Parent and linked borrower work in the same week counts once. Verified pauses and renewal are reviewed separately.';
-    if (signed.remedy) el('signed-progress').textContent+=' If no weeks paused the review, the following six-week remedy has '+
-      signed.remedy.creditedWeeks+' qualifying weeks recorded towards 4, through '+time(signed.remedy.endWeek)+' (exclusive).';
+    const c=signed.current;
+    const lines=signed.windows.map((w,i)=>(w.remedy?'Remedy':'Review')+' '+(i+1)+' · '+w.creditedWeeks+' of 4 weeks · '+(w.met?'target met':'shortfall'));
+    lines.push(skillName(signed.skill)+' · '+c.creditedWeeks+' qualifying weeks recorded towards 4. '+
+      (signed.misses?'Remedy':'Review')+' from '+time(c.startWeek)+' to '+time(c.endWeek)+' (exclusive, subject to pauses).');
+    showReview(signed,lines);
   } else if (draft) {
     el('promise-editor').hidden=false;
     el('promise-skill').replaceChildren(...player.skills.map(s=>new Option(skillName(s),s)));
@@ -160,6 +159,23 @@ function select() {
   }
   el('skill').replaceChildren(...(player?.skills ?? []).map(s=>new Option(skillName(s),s)));
   render();
+}
+function showReview(progress,lines) {
+  const node=el('signed-progress');
+  node.replaceChildren();
+  const concern=progress.misses>=2?'Repeated shortfall · renewal at risk':
+    progress.misses?'Concern · target missed, six eligible periods to put it right':'No open concern';
+  for (const text of [concern,...lines]) {
+    const line=document.createElement('span');line.textContent=text;node.append(line);
+  }
+  if (!progress.timeline.length) return;
+  const details=document.createElement('details'),title=document.createElement('summary');
+  title.textContent='Review evidence';details.append(title);
+  for (const event of progress.timeline) {
+    const line=document.createElement('span');
+    line.textContent=time(event.at)+' · '+event.outcome+(event.ms===undefined?'':' · '+duration(event.ms));details.append(line);
+  }
+  node.append(details);
 }
 function duration(ms) {
   const seconds=String(Math.floor(ms/1000)%60).padStart(2,'0');

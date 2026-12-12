@@ -1,6 +1,7 @@
 import {playingTargetsV1 as roleTargets} from '../public/development-promise.js';
 import {appearanceSides} from './appearance-rewards.js';
 import {clubs} from './football.js';
+import {rulings} from './role-evidence.js';
 
 export function initPlayingTime(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS playing_time_evidence(
@@ -54,12 +55,19 @@ export function recordAvailability(db,{fixture,mint,verdict,source},now) {
 
 export function reviewPlayingTime(role,rows) {
   if (role!=='regular' && role!=='rotation') throw Error('Unsupported playing role.');
-  const target=roleTargets[role],windows=[];
+  const target=roleTargets[role],windows=[],timeline=[];
   let pending=false,paused=0,fixtures=0,playedMs=0,misses=0;
   for (const r of rows) {
-    if (r.kind==='opponent' || (['unused','own-forfeit'].includes(r.kind) && r.verdict==='injured')) {paused++;continue;}
-    if (r.kind==='played' && Number.isSafeInteger(r.playedMs) && r.playedMs>0) playedMs+=Math.min(90*60000,r.playedMs);
-    else if (!(['unused','own-forfeit'].includes(r.kind) && r.verdict==='fit' && r.playedMs===0)) {pending=true;break;}
+    const event={at:r.at,outcome:'Awaiting evidence'};timeline.push(event);
+    if (r.kind==='opponent' || r.verdict==='service' || (['unused','own-forfeit'].includes(r.kind) && r.verdict==='injured')) {
+      event.outcome=r.kind==='opponent'?'Opponent forfeit':r.verdict==='service'?'Service interruption':'Excused absence';
+      paused++;continue;
+    }
+    if (r.kind==='played' && Number.isSafeInteger(r.playedMs) && r.playedMs>0) {
+      event.outcome='Played';event.ms=Math.min(90*60000,r.playedMs);playedMs+=event.ms;
+    } else if (['unused','own-forfeit'].includes(r.kind) && r.verdict==='fit' && r.playedMs===0) {
+      event.outcome=r.kind==='unused'?'Unused substitute':'Club forfeit';event.ms=0;
+    } else {pending=true;break;}
     if (++fixtures===6) {
       const met=playedMs>=target*60000;
       windows.push({playedMs,met,remedy:misses>0});
@@ -67,12 +75,12 @@ export function reviewPlayingTime(role,rows) {
       fixtures=playedMs=0;
     }
   }
-  return {role,target,windows,fixtures,playedMs,paused,pending,misses,remainingMs:Math.max(0,target*60000-playedMs)};
+  return {role,target,windows,fixtures,playedMs,paused,pending,misses,timeline,remainingMs:Math.max(0,target*60000-playedMs)};
 }
 
 export function playingTimeProgress(db,row,p,now) {
   // Use the locked registration, not the player's current club or the order in which results arrived.
-  const rows=db.prepare(`SELECT e.kind,e.playedMs,a.verdict FROM fixtures f
+  const rows=db.prepare(`SELECT f.id,json_extract(f.state,'$.schedule.kickoffAt') AS at,e.kind,e.playedMs,a.verdict FROM fixtures f
     JOIN json_each(f.state,'$.registrations') r ON r.key=:player
     LEFT JOIN playing_time_evidence e ON e.fixture=f.id AND e.mint=:mint
     LEFT JOIN playing_time_availability a ON a.fixture=f.id AND a.mint=:mint
@@ -89,5 +97,7 @@ export function playingTimeProgress(db,row,p,now) {
            AND l.endAt>=json_extract(f.state,'$.schedule.deadlineAt')))
     ORDER BY json_extract(f.state,'$.schedule.kickoffAt'),f.id`).all({player:p.player,mint:p.mint,accepted:row.recordedAt,
       now,reference:p.reference,club:p.club,promise:row.id});
+  const corrected=rulings(db,p.mint,'fixture');
+  for (const r of rows) if (corrected.has(r.id) && corrected.get(r.id)!=='restore') r.verdict=corrected.get(r.id);
   return {id:row.id,acceptedAt:row.recordedAt,...reviewPlayingTime(p.role,rows)};
 }
