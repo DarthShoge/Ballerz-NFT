@@ -33,7 +33,11 @@ export SOLANA_TEST_PROGRAM_DIR="$assets"
   export PATH="$HOME/.cache/solana/v1.57/platform-tools/rust/bin:$PATH"
   cargo-build-sbf --no-rustup-override --arch v0 --tools-version v1.57 --manifest-path programs/paid-term/Cargo.toml --sbf-out-dir "$assets" -- --locked
   export PAID_PROGRAM="$assets/paid_term.so"
-  node --test integration/term-runtime.mjs integration/term-validator.mjs
+  # LiteSVM 0.8 runs v0. Validate the actual Devnet v3 build on Agave.
+  cargo-build-sbf --no-rustup-override --arch v3 --tools-version v1.57 --manifest-path programs/paid-term/Cargo.toml --sbf-out-dir "$assets/v3" -- --locked
+  export PAID_DEPLOY="$assets/v3/paid_term.so"
+  sha256sum "$PAID_DEPLOY"
+  node --test integration/term-runtime.mjs integration/term-validator.mjs integration/paid-matchday.mjs
 ) &
 terms=$!
 node --test integration/payout-runtime.mjs integration/transfer-runtime.mjs integration/payouts.mjs integration/ranked-intake-browser.mjs integration/role-planner-browser.mjs

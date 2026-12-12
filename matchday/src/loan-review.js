@@ -3,6 +3,8 @@ import { getAssociatedTokenAddressSync, unpackAccount, unpackMint } from '@solan
 import { clubs } from './football.js';
 import { GAME_WEEK_MS } from './world-clock.js';
 import { DEVNET_GENESIS } from './devnet-settlement.js';
+import {paid} from './paid-records.js';
+import {paidTerm,decodeTerm} from './paid-term.js';
 
 export function loanNetwork(endpoint, validatorGenesis) {
   const {protocol,hostname} = new URL(endpoint);
@@ -45,13 +47,20 @@ export async function verifiedLoanTitle(db,rpc,config,player,minimumSlot=0) {
   if (row.genesis !== config.genesis || row.bb !== config.bbMint || row.sponsor !== config.sponsor ||
       await rpc.getGenesisHash() !== row.genesis) throw new Error('Loan review does not match this pilot.');
   const mintAddress = new PublicKey(row.mint);
-  const owner = new PublicKey(row.wallet);
-  const tokenAddress = getAssociatedTokenAddressSync(mintAddress, owner);
-  const minContextSlot = Math.max(row.slot,minimumSlot);
-  const snapshot = await rpc.getMultipleAccountsInfoAndContext([mintAddress, tokenAddress], {
+  const bound=paid(db,row.mint);
+  if(bound && (config.paidProgram!==bound.program || bound.s.manager!==row.wallet))
+    throw Error('Reconcile the paid registration first.');
+  const program=bound && paidTerm({...bound.s,program:bound.program});
+  const owner = bound ? (bound.s.mode==='active'?program.term:program.treasury):new PublicKey(row.wallet);
+  const tokenAddress = getAssociatedTokenAddressSync(mintAddress, owner,true);
+  const minContextSlot = Math.max(row.slot,minimumSlot,bound?.slot??0);
+  const snapshot = await rpc.getMultipleAccountsInfoAndContext([mintAddress, tokenAddress,...(bound?[program.term]:[])], {
     commitment: 'finalized', minContextSlot
   });
   const mint = unpackMint(mintAddress, snapshot.value[0]);
+  if(bound && (!snapshot.value[2]?.owner.equals(program.programId) ||
+      JSON.stringify(decodeTerm(snapshot.value[2].data))!==bound.snapshot ||
+      paid(db,row.mint)?.s.rev!==bound.s.rev))throw Error('Reconcile the paid custody evidence.');
   const title = unpackAccount(tokenAddress, snapshot.value[1]);
   if (!Number.isSafeInteger(snapshot.context.slot) || snapshot.context.slot < minContextSlot ||
       !mint.isInitialized || mint.decimals || mint.supply !== 1n ||

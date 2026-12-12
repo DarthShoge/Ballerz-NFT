@@ -16,6 +16,7 @@ import {recordAvailability} from './playing-time-progress.js';
 import {ruleOnEvidence} from './role-evidence.js';
 import {roleReport} from './role-desk.js';
 import {contract} from './role-register.js';
+import {paid,paidInbox,rights} from './paid-records.js';
 
 const squad=new Map(clubs.flatMap(c=>c.squad.map(player=>[player.id,player])));
 const playerLimit=2, clubLimit=6;
@@ -69,6 +70,7 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
     const titles=new Map();
     for (const [mint,player] of Object.entries(config.players ?? {})) {
       const owner=ownership.get(mint);
+      if(!rights(paid(db,mint)?.s,now).play)continue;
       if (!owner || !squad.has(player) || owner.player!==player || owner.genesis!==config.genesis ||
           owner.bb!==config.bbMint || owner.sponsor!==config.sponsor) continue;
       const term=loan.get(mint,now), terms=term && JSON.parse(term.terms);
@@ -185,6 +187,7 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
     }
     return {wallet,club:club ?? null,genesis:world.config.genesis,sponsor:world.config.sponsor,week:world.week,
       contracts:roleReport(db,promises,world.config,club,world.now),
+      ...(club && {payments:paidInbox(db,wallet)}),
       available:clubLimit-rows.filter(row=>counts(row) && row.club===club).length,players};
   }
   function submit(order,signature,origin) {

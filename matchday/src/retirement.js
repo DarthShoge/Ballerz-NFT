@@ -1,4 +1,5 @@
 import {randomInt} from 'node:crypto';
+import {paid,rights} from './paid-records.js';
 import {clubs} from './football.js';
 import {GAME_YEAR_MS, worldDate} from './world-clock.js';
 
@@ -20,8 +21,12 @@ export function retirementService(db, mint, epoch, cutoff, asOf = cutoff) {
     ORDER BY s.slot,s.position`).all(mint, cutoff);
   const owner = sales.at(-1);
   if (!owner) return null;
+  const term=paid(db,mint);
+  if(term && !rights(term.s,asOf).play)
+    return {club:null,years:0,appearances:0,seasons:0,playedMs:0,...serviceChecks(0,0,0,0)};
+  const gap=term && db.prepare("SELECT max(effectiveAt) AS at FROM paid_history WHERE mint=? AND action='draw' AND effectiveAt<? AND json_extract(state,'$.mode')='active'").get(mint,cutoff).at;
   let start = sales.length - 1;
-  while (start > 0 && sales[start - 1].buyer === owner.buyer) start--;
+  while (start > 0 && sales[start - 1].buyer === owner.buyer && (!gap || sales[start-1].effectiveAt>=gap)) start--;
   const since = sales[start];
   // Actual time, before the development cap. A fixture can have several roles.
   // Bind the lineup's sale to the present spell, including sales back to a former club.
