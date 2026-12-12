@@ -232,6 +232,10 @@ test('the original signed promise follows the loan and return with one credit pe
   const fix={...absence,kind:'session',event:session.id,verdict:'skipped',source:'private_002'};
   training.rule(fix);
   assert.equal(progress(parent).windows[0].creditedWeeks,1);
+  const disputed={...absence,event:String(p.endWeek),source:'dispute_001'};
+  training.rule(disputed);
+  assert.throws(()=>training.rule({...fix,previous:1,verdict:'completed',source:'private_003'}),/full absence/);
+  training.rule({...disputed,previous:1,verdict:'available',source:'dispute_002'});
   training.rule({...fix,previous:1,verdict:'completed',source:'private_003'});
   assert.equal(progress(parent).windows[0].creditedWeeks,2);
   assert.equal(JSON.stringify(progress(parent)).includes('private_'),false);

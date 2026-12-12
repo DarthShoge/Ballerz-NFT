@@ -21,12 +21,16 @@ export function ruleOnEvidence(db,{mint,kind,event,previous,verdict,source},now)
     if (!Number.isSafeInteger(start) || String(start)!==event || !Number.isSafeInteger(epoch) || start<epoch ||
         (start-epoch)%week || start+week>now || !['injured','available'].includes(verdict) ||
         !db.prepare('SELECT 1 FROM sporting_players WHERE mint=?').get(mint)) throw Error('Check the completed training week.');
-    if (verdict==='injured' && db.prepare("SELECT 1 FROM focused_sessions WHERE mint=? AND week=? AND status='completed'").get(mint,start))
+    const sessions=rulings(db,mint,'session');
+    if (verdict==='injured' && db.prepare('SELECT id,status FROM focused_sessions WHERE mint=? AND week=?').all(mint,start)
+        .some(s=>(sessions.get(s.id)??s.status)==='completed'))
       throw Error('A week with completed work cannot be a full absence.');
   } else if (kind==='session') {
-    if (!['completed','skipped'].includes(verdict) ||
-        !db.prepare("SELECT 1 FROM focused_sessions WHERE mint=? AND id=? AND status IN ('completed','skipped')").get(mint,event))
+    const session=db.prepare("SELECT week FROM focused_sessions WHERE mint=? AND id=? AND status IN ('completed','skipped')").get(mint,event);
+    if (!['completed','skipped'].includes(verdict) || !session)
       throw Error('Only an adjudicated session can be corrected.');
+    if (verdict==='completed' && rulings(db,mint,'week').get(String(session.week))==='injured')
+      throw Error('Resolve the full absence before crediting work.');
   } else if (kind==='fixture') {
     const row=db.prepare(`SELECT e.kind,json_extract(f.state,'$.result.kind') AS result,
       json_extract(f.state,'$.registrations."'||p.player||'".reference') AS title
