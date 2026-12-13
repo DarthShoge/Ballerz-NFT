@@ -196,3 +196,34 @@ test('match service rechecks the actual control groups and funded season at accr
   review(clubs[1],'link',{related:clubs[0],basis:'transfer-authority'});
   assert.throws(pay);
 });
+
+test('voluntary handover cannot extend an offered season or move historical wins to the buyer group',t=>{
+  const {apply,verify,review,admin,office,fund,admit,accept,advance,view,db}=harness(t);
+  apply('a');verify('a',1);fund('a');accept(admit('first'));
+  advance(52*day);admit('next','s',true);
+  for(const ref of ['one','two']){
+    admin({action:'draw',club:'a',title:ref,ref,amount:1000});
+    admin({action:'settle',ref,won:true});
+  }
+  office.rotation('a',false);
+  assert.equal(view('a').used,2);
+  assert.equal(view('a').history[0].status,'skipped');
+  review('a','decide',{controller:token(3),person:token(3)});
+  assert.equal(view('a').slots,0);
+  apply('b');verify('b',2);
+  review('b','link',{related:'a',basis:'transfer-authority'});
+  assert.equal(admin({action:'draw',club:'b',title:'third',ref:'three',amount:1000}).provisional,1);
+  const original=db.prepare("SELECT controller FROM founder_draws WHERE ref='three'").get();
+  review('b','decide',{controller:token(2)});
+  assert.equal(view('b').claims[0].status,'released');
+  assert.equal(db.prepare("SELECT controller FROM founder_draws WHERE ref='three'").get().controller,original.controller);
+});
+test('a manager-initiated pending sale does not excuse a missed deadline',t=>{
+  const {apply,verify,db,advance,admit,accept,fund,view}=harness(t);
+  apply('a');verify('a',1);fund('a');accept(admit('first'));
+  advance(52*day);admit('next','s',true);
+  db.prepare('UPDATE office_clubs SET doc=?').run(JSON.stringify({owner:'a',pending:{recovery:false}}));
+  advance(3*day);
+  assert.equal(view('a').used,2);
+  assert.equal(view('a').history[0].status,'expired');
+});

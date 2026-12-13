@@ -53,7 +53,7 @@ export function founders(db,clock,treasury){
       seq INTEGER PRIMARY KEY,club TEXT UNIQUE NOT NULL,ticket TEXT UNIQUE NOT NULL,applied INTEGER NOT NULL,
       route TEXT NOT NULL,state TEXT NOT NULL,person TEXT,controller TEXT,original TEXT,rank INTEGER UNIQUE,
       dispute TEXT,reason TEXT,untilAt INTEGER,ready INTEGER DEFAULT 1,used INTEGER DEFAULT 0,
-      started INTEGER DEFAULT 0,frozen INTEGER DEFAULT 1,nextAt INTEGER DEFAULT 0,activeUntil INTEGER DEFAULT 0,version INTEGER DEFAULT 1);
+      transferred INTEGER DEFAULT 0,started INTEGER DEFAULT 0,frozen INTEGER DEFAULT 1,nextAt INTEGER DEFAULT 0,activeUntil INTEGER DEFAULT 0,version INTEGER DEFAULT 1);
     CREATE INDEX IF NOT EXISTS founder_person ON founder_entries(person);
     CREATE INDEX IF NOT EXISTS founder_controller ON founder_entries(controller);
     CREATE INDEX IF NOT EXISTS founder_origin ON founder_entries(original);
@@ -111,7 +111,7 @@ export function founders(db,clock,treasury){
     const now=clock();
     run("UPDATE founder_entries SET frozen=1,version=version+1 WHERE started=1 AND frozen=0 AND activeUntil<=?",now);
     for(const o of all("SELECT * FROM founder_offers WHERE status='offered' AND deadline<=?",now))
-      miss(o,club(o.club).pending?'unavailable':'expired');
+      miss(o,club(o.club).pending?.recovery?'unavailable':'expired');
     run("UPDATE founder_entries SET state='closed',version=version+1 WHERE state IN ('pending','denied') AND untilAt<=?",now);
     // A verified service delay or an appeal holds the original sequence position.
     for(;;){
@@ -257,7 +257,9 @@ export function founders(db,clock,treasury){
     releaseHolds(id);
     if(recovery && r.rank)remember('wallet',walletTag(wallet),id);
     if(!recovery){
-      release(id);
+      const o=offer(id);
+      if(o)miss(o,'skipped');
+      run('UPDATE founder_entries SET transferred=(SELECT coalesce(max(rowid),0) FROM founder_draws) WHERE club=?',id);
       if(r.rank){
         run("UPDATE founder_entries SET reason='sale',dispute='held',version=version+1 WHERE club=?",id);
         rebalance(r.controller);
@@ -268,7 +270,7 @@ export function founders(db,clock,treasury){
   function history(group){
     return all(`SELECT d.* FROM founder_draws d JOIN founder_entries e USING(club)
       WHERE ((d.status='won' AND d.untilAt>? AND d.controller=?) OR
-      (e.controller=? AND (d.status='open' OR (d.status='won' AND d.untilAt>?))))
+      (e.controller=? AND d.rowid>e.transferred AND (d.status='open' OR (d.status='won' AND d.untilAt>?))))
       ORDER BY d.opened,d.rowid`,clock(),group,group,clock());
   }
   function rebalance(group){
@@ -301,9 +303,10 @@ export function founders(db,clock,treasury){
   function settle({ref,won}){
     const d=one("SELECT * FROM founder_draws WHERE ref=? AND status='open'",ref);
     check(d && typeof won==='boolean');
-    if(won)check(!d.provisional && active(get(d.club)) && !club(d.club).pending,'Resolve the disputed claim first.');
-    run("UPDATE founder_draws SET status=?,untilAt=?,controller=? WHERE ref=?",won?'won':'released',
-      won?clock()+7*day:null,get(d.club).controller,ref);
+    if(won)check(!d.provisional && active(get(d.club)) && d.controller===get(d.club).controller && !club(d.club).pending,'Resolve the disputed claim first.');
+    // Released bids retain the group originally signed, even after a disputed link.
+    run("UPDATE founder_draws SET status=?,untilAt=? WHERE ref=?",won?'won':'released',
+      won?clock()+7*day:null,ref);
     if(!won)log(d.club,'release',ref);
   }
   // A release may only unwind the exact bid from the reviewed mint and club.

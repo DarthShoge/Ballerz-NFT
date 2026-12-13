@@ -156,7 +156,7 @@ function panel(c){
     }
     const rename=details('Rename club',naming(c));
     rename.open=data.hold?.club===c.id;
-    box.append(roles,rename,details('Transfer ownership',p('Appointments end when the new owner accepts.'),
+    box.append(roles,rename,details('Transfer ownership',p('Appointments end when the new owner accepts. An outstanding founder offer is skipped and counts if funded play has started.'),
       form('Propose handover',params=>sign(c,'handover',params),field('New owner public address','wallet'))));
   }
   if(c.role==='guardian' && !c.pending?.recovery)box.append(p('Recovery cancels any handover and pauses club changes for at least 72 hours.'),

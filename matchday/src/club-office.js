@@ -161,11 +161,13 @@ export function clubOffice(db,clock=Date.now,treasury){
       notify(c.owner,'Appointment accepted for '+p.role+' at @'+c.handle);
     }else if(action==='challenge'){
       check(owner && c.pending);
+      admission.advance();
       if(c.pending.recovery){notify(c.guardian,'Recovery challenged for @'+c.handle);revoke(c.guardian);c.guardian=null;}
       notify(c.pending.wallet,'Change cancelled for @'+c.handle);
       c.pending=null;
     }else if(action==='accept'){
       check(c.pending?.wallet===w && !owned(w) && now>=c.pending.due,'Check eligibility and the acceptance time.');
+      admission.advance();
       for(const k of roles){
         notify(c[k],'Control changed for @'+c.handle+'. Previous appointments have ended.');
         revoke(c[k]);c[k]=null;
