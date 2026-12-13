@@ -61,9 +61,12 @@ export function screening(name,handle,rules=protectedNames){
 export function suggestion(){
   // Use fresh bytes for this cosmetic choice. Node's cached randomInt buffer
   // can be detached after native validator setup in the same process.
-  const bytes=randomBytes(6);
-  let offset=0;
-  const choose=xs=>xs[Math.floor(bytes.readUInt16BE((offset++)*2)*xs.length/65536)];
+  // Each accepted byte names exactly one entry with equal probability.
+  const choose=xs=>{
+    for(;;){
+      for(const index of randomBytes(64))if(index<xs.length)return xs[index];
+    }
+  };
   const place=choose(['Ash','River','Bracken','Silver','Willow','West','Red','East','Green','Fair','Holly','Stone'])+
     choose(['brook','field','wick','ford','bridge','ton','mere','hill','haven','dale','mouth','chester']);
   return place+' '+choose(['Rovers','City','Athletic','United','Wanderers','Town','Vale','Albion']);
