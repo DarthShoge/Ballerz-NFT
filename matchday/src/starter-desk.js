@@ -77,7 +77,7 @@ export function starterDesk(db,clock,admission,treasury){
   }
   function open(cmd){
     const {id,seed,commit,entries}=cmd;
-    check(token(id) && Array.isArray(entries) && entries.length%2===0 && typeof commit==='string' && /^[a-f0-9]{64}$/.test(commit));
+    check(token(id) && Array.isArray(entries) && entries.length>0 && typeof commit==='string' && /^[a-f0-9]{64}$/.test(commit));
     const order=draw(seed,entries.map(e=>e.club));
     const now=clock(),groups=new Set(),later=!!cmd.later;
     const r={id,seed,commit,order,opens:now,closes:now+2*day,year:cmd.year,later,
@@ -85,8 +85,18 @@ export function starterDesk(db,clock,admission,treasury){
     check(Number.isSafeInteger(r.year) && r.year>0);
     if(later){
       const prev=round(cmd.later);
-      check(prev?.published && prev.year===r.year && !prev.next && prev.results.every(x=>read(x.winner).bought));
-      r.options=prev.remaining;
+      check(prev?.published && prev.year===r.year && !prev.next && now>=prev.approvalUntil);
+      // Expire unaccepted offers. An approved trade may already have finalized
+      // legs, so keep those titles out of circulation until reconciliation.
+      for(const {winner,option} of prev.results){
+        const t=read(winner);
+        if(!t.bought && !t.approved){
+          prev.remaining.push(option);
+          t.won=null;t.outcome='offer expired';save(t);
+        }
+      }
+      r.options=prev.remaining.slice();
+      check(r.options.length,'No unclaimed stock.');
       prev.next=id;db.prepare('UPDATE starter_rounds SET doc=? WHERE id=?').run(JSON.stringify(prev),prev.id);
     }else check(!one('SELECT 1 FROM starter_rounds'),'Pilot stock already allocated.');
     for(const e of entries){
@@ -95,7 +105,7 @@ export function starterDesk(db,clock,admission,treasury){
       groups.add(s.group);
       check(!t.bought && !t.approved && (later?t.round===cmd.later && !t.won:!t.round));
       if(!later)t.held=ids(catalogue.squads[order.indexOf(t.id)]);
-      t.round=id;t.tier=e.tier;t.group=s.group;t.choice=null;t.won=null;
+      t.round=id;t.tier=e.tier;t.group=s.group;t.choice=null;t.won=null;t.outcome=null;
       check(available(t)>=quote(rows(t.held)).fee+quote(rows(t.held)).wage);
       save(t);
     }
@@ -107,7 +117,7 @@ export function starterDesk(db,clock,admission,treasury){
     check(typeof secret==='string' && secret.length>0 && secret.length<=128 && !r.published && now>=r.closes && digest('reveal',secret)===r.commit,'Draw closed, early or wrong reveal.');
     const seed=digest('lottery',r.seed,secret);
     const teams=r.order.map(read);
-    r.results=[];r.remaining=[];
+    r.results=[];r.remaining??=[];
     for(const option of r.options){
       const contenders=teams.filter(t=>t.choice?.option===option && t.choice.owner===club(t.id).owner &&
         t.choice.cost<=available(t)).map(t=>t.id).sort();
@@ -118,7 +128,7 @@ export function starterDesk(db,clock,admission,treasury){
       t.won=option;
       r.results.push({option,contenders,winner});
     }
-    r.published=now;r.deadline=now+day;r.secret=secret;
+    r.published=now;r.approvalUntil=now+day;r.deadline=r.approvalUntil;r.secret=secret;
     for(const t of teams){
       t.outcome=t.won?'won':t.choice?'original retained':'default';
       // Bids are soft holds only. No treasury instruction exists before purchase approval.
@@ -152,7 +162,7 @@ export function starterDesk(db,clock,admission,treasury){
           return [x.id,{...q,hash:digest(r.id,t.id,x.id,option,q)}];
         }))}));
       data.draw={...r,tier:t.tier,choice:t.choice?.option,hold:t.choice?.cost??0,outcome:t.outcome,
-        bought:!!t.bought,approved:!!t.approved,available:available(t),
+        bought:!!t.bought,approved:!!t.approved,recheck:!!t.approved?.recheck,available:available(t),
         ready:proposed.every(p=>!!p.mint),orderHash:digest(r.id,id,proposed)};
     }
     return data;
@@ -161,7 +171,8 @@ export function starterDesk(db,clock,admission,treasury){
     const t=ensure(c.id),r=round(t.round),now=clock();
     check(p.version===String(t.version) && !c.pending,'Refresh your squad before signing.');
     if(action==='squadFree'){
-      check(owner && !t.active && !t.approved && p.offer===digest('free',t.id,ids(t.roster)));
+      check(owner && !t.active && p.offer===digest('free',t.id,ids(t.roster)));
+      if(r){t.active=true;save(t);return;}
       schedule('cup-'+digest(t.id).slice(0,32),[t.id,null],now+2*day,1);
       return;
     }
@@ -185,7 +196,14 @@ export function starterDesk(db,clock,admission,treasury){
       db.prepare('INSERT INTO starter_receipts VALUES(?,?,?)').run(receipt.number,t.id,JSON.stringify(receipt));
       save(t);return;
     }
-    check(owner && r && p.round===r.id && !t.approved && !t.bought);
+    check(owner && r && p.round===r.id && !t.bought);
+    if(t.approved){
+      const status=admission.recruitment(t.id),q=quote(pack(t));
+      check(action==='squadApprove' && t.approved.recheck && status &&
+        p.order===t.approved.order && p.fee===String(q.fee) && p.wages===String(q.wage) &&
+        incomingStatus(db,t.id,clock()).status==='eligible');
+      t.approved.owner=c.owner;t.group=status.group;t.approved.recheck=false;save(t);return;
+    }
     if(action==='squadBid'){
       check(!r.published && now<r.closes && r.options.includes(p.option),'Recruitment window closed.');
       const next=proposed(t,p.option,p.out),q=quote(next);
@@ -195,7 +213,7 @@ export function starterDesk(db,clock,admission,treasury){
       check(!r.published && now<r.closes);
       t.choice=null;
     }else{
-      check(action==='squadApprove' && r.published && now<r.deadline && (!t.game || game(t.game).result || !game(t.game).funded));
+      check(action==='squadApprove' && r.published && now<r.approvalUntil && (!t.game || game(t.game).result || !game(t.game).funded));
       const team=pack(t),q=quote(team);
       check(team.every(p=>!!p.mint) && p.order===digest(r.id,t.id,team) &&
         p.fee===String(q.fee) && p.wages===String(q.wage) && available(t)>=q.fee+q.wage);
@@ -206,7 +224,7 @@ export function starterDesk(db,clock,admission,treasury){
 
   function order(t){
     const team=pack(t);
-    check(t.approved && !t.bought && t.approved.owner===club(t.id).owner &&
+    check(t.approved && !t.approved.recheck && !t.bought && t.approved.owner===club(t.id).owner &&
       t.approved.order===digest(t.round,t.id,team) && admission.recruitment(t.id)?.group===t.group &&
       !club(t.id).pending && incomingStatus(db,t.id,clock()).status==='eligible','Recheck ownership and funding.');
     return team;
@@ -230,7 +248,13 @@ export function starterDesk(db,clock,admission,treasury){
     // A signed sheet remains valid through its fixture. Finish it before replacing its roster.
     check(!t.game || game(t.game).result,'Finish the submitted fixture before switching squads.');
     const r=round(t.round);
-    if(t.won)r.remaining.push(t.out);
+    if(t.won){
+      let latest=r;
+      while(latest.next)latest=round(latest.next);
+      latest.remaining??=[];
+      latest.remaining.push(t.out);
+      if(latest!==r)db.prepare('UPDATE starter_rounds SET doc=? WHERE id=?').run(JSON.stringify(latest),latest.id);
+    }
     t.bought=clock();t.active=true;
     t.academy.push(...t.roster.filter(p=>p.kind==='club-bound' && p.id.startsWith('bound-'+t.id+'-y')));
     t.roster=team;t.absence={};t.sheet=null;t.game=null;t.retiring=[];
@@ -341,7 +365,9 @@ export function starterDesk(db,clock,admission,treasury){
     const t=read(id);
     if(!t)return;
     t.choice=null;
-    if(!t.bought)t.approved=null;
+    // Partly paid titles remain reserved. Only a verified current controller
+    // can sign again for the same order after transfer or wallet recovery.
+    if(!t.bought && t.approved)t.approved.recheck=true;
     save(t);
   }
   function marketTitle(id,player){

@@ -205,3 +205,34 @@ test('a disputed pair cannot block an independent kickoff or double-count cover 
   assert.equal(view('club0').history.length,1);assert.equal(view('club2').history.length,1);
   assert.deepEqual(appearanceSides(admin({action:'result',id:'held'})),[0]);
 });
+
+test('a silent winner cannot block later recruitment or displace the original offer',t=>{
+  const {open,bid,tick,publish,view,act}=setup(t);
+  open();bid('club0');tick(2*day);publish();
+  const next=()=>open({id:'later',later:'pilot',entries:[{club:'club1',tier:'upper'}]});
+  assert.throws(next);tick(day);
+  const r=next();
+  assert.ok(r.options.includes('option-3'));
+  assert.equal(view('club0').quote.fee,3800000);
+  assert.equal(view('club0').draw.outcome,'offer expired');
+  bid('club1');
+  act('club1','squadFree',{offer:view('club1').free});
+  assert.ok(view('club1').active);
+  assert.equal(view('club1').sheet,null);
+});
+test('handover blocks prior orders and protects any partial payment from reallocation',t=>{
+  const {open,bid,tick,publish,view,act,desk,admin}=setup(t);
+  open();bid('club0');tick(2*day);publish();
+  admin({action:'catalogue',titles:Object.fromEntries(view('club0').offer.map(p=>[p.id,pk(p.id)]))});
+  const v=view('club0');
+  const params={round:'pilot',order:v.draw.orderHash,fee:String(v.quote.fee),wages:String(v.quote.wage)};
+  act('club0','squadApprove',params);desk.rotate('club0');
+  assert.equal(view('club0').draw.recheck,true);
+  assert.throws(()=>desk.payment({}, {id:'club0'}, 'option-3','wrong'));
+  tick(day);
+  const r=open({id:'later',later:'pilot',entries:[{club:'club1',tier:'upper'}]});
+  assert.ok(!r.options.includes('option-3'));
+  assert.throws(()=>act('club0','squadApprove',{...params,order:'tampered'}));
+  act('club0','squadApprove',params);
+  assert.equal(view('club0').draw.recheck,false);
+});

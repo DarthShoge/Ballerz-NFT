@@ -16,8 +16,8 @@ export function squadPanel(c,now,{el,p,button,details,date,sign}){
   box.append(el('h3',t.active?'First team':'Choose your first squad'));
   if(!t.active){
     box.append(p('Start with 18 free players and 12 academy reserves. They stay with your club and have no wages or resale value.'));
-    if(owner && !r?.approved)box.append(button('Use free squad',()=>send('squadFree',{offer:t.free})));
-    box.append(p('Enter the free opening cup against a computer team. No BB rewards. Your founder application is separate.'));
+    if(owner)box.append(button('Use free squad',()=>send('squadFree',{offer:t.free})));
+    box.append(p(r?'Use your free players for scheduled fixtures while recruitment is pending.':'Enter the free opening cup against a computer team. No BB rewards. Your founder application is separate.'));
   }
   if(g){
     const fixture=el('div',el('small',g.computer?'Opening cup · Free play':'League · Two managers'),
@@ -59,15 +59,18 @@ export function squadPanel(c,now,{el,p,button,details,date,sign}){
       details('Verify the draw',p('Squad seed · '+r.seed),p('Reveal commitment · '+r.commit),
         p('Club order · '+r.order.join(', ')),...(r.published?[p('Reveal · '+r.secret),
           ...r.results.map(x=>p(x.option+' · '+x.contenders.join(', ')+' · Winner '+x.winner))]:[])));
+    if(r.published && !r.approved)window.append(p('Approve by '+date(r.approvalUntil)));
     if(r.choice)window.append(p('Selected '+t.pool.find(x=>x.id===r.choice).name+' · '+bb(r.hold)+' held against the grant. No charge before approval.'));
   }else window.append(p('Example pool only. Funded clubs enter the draw after qualifying. Both tiers have the same 48 hours.'));
   const cost=q=>p(bb(q.fee)+' fees + '+bb(q.wage)+' payroll · '+bb(q.remaining)+' remaining from 5M');
   window.append(cost(t.quote),list('Review all 18 starters',t.offer));
   if(r?.published){
     if(r.bought)window.append(p('All 18 titles and wage payments confirmed.'));
+    else if(r.recheck && owner)window.append(p('Ownership changed. Review the reserved order and settled amounts before continuing.'),
+      button('Reapprove existing order',()=>send('squadApprove',{round:r.id,order:r.orderHash,fee:String(t.quote.fee),wages:String(t.quote.wage)})));
     else if(r.approved)window.append(p('Order approved. Waiting for finalized titles and wage escrow.'));
     else if(!r.ready)window.append(p('Waiting for the league to confirm the player mints.'));
-    else if(now>=r.deadline)window.append(p('Purchase approval closed. Your registered players remain available.'));
+    else if(now>=r.approvalUntil)window.append(p('Purchase approval closed. Your registered players remain available.'));
     else if(owner && !(g && !g.computer && !g.result))window.append(button('Approve purchase of 18',()=>send('squadApprove',{
       round:r.id,order:r.orderHash,fee:String(t.quote.fee),wages:String(t.quote.wage)})));
   }else{
