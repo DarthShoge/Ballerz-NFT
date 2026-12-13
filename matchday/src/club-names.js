@@ -1,4 +1,4 @@
-import {randomInt} from 'node:crypto';
+import {randomBytes} from 'node:crypto';
 
 // Reserved handles and contextual terms are pilot moderation data, not legal findings.
 export const protectedNames=[
@@ -59,7 +59,11 @@ export function screening(name,handle,rules=protectedNames){
   return null;
 }
 export function suggestion(){
-  const choose=xs=>xs[randomInt(xs.length)];
+  // Use fresh bytes for this cosmetic choice. Node's cached randomInt buffer
+  // can be detached after native validator setup in the same process.
+  const bytes=randomBytes(6);
+  let offset=0;
+  const choose=xs=>xs[Math.floor(bytes.readUInt16BE((offset++)*2)*xs.length/65536)];
   const place=choose(['Ash','River','Bracken','Silver','Willow','West','Red','East','Green','Fair','Holly','Stone'])+
     choose(['brook','field','wick','ford','bridge','ton','mere','hill','haven','dale','mouth','chester']);
   return place+' '+choose(['Rovers','City','Athletic','United','Wanderers','Town','Vale','Albion']);

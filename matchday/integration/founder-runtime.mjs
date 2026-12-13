@@ -1,3 +1,5 @@
+import {suggestion} from '../src/club-names.js';
+import {randomInt} from 'node:crypto';
 import {hash} from '../src/paid-term.js';
 import {PublicKey} from '@solana/web3.js';
 import {createAssociatedTokenAccountIdempotentInstruction as createATA} from '@solana/spl-token';
@@ -8,6 +10,12 @@ import {treasuryWorld,freshId} from './treasury-world.mjs';
 import {founderState} from '../src/treasury.js';
 import {termWorld} from './term-world.mjs';
 import {DAY} from '../src/paid-term.js';
+
+test('club name suggestions still work after native setup and many successive registrations',()=>{
+  randomInt(32000,36400);
+  treasuryWorld();
+  for(let i=0;i<5000;i++)assert.match(suggestion(),/^[A-Z][a-z]+ [A-Z][a-z]+$/);
+});
 
 test('rank and group are consumed once, credits are capped and provider payments freeze through rotation',()=>{
   const {bank,svm,send,create,first,other,a,b,buyer,seller,ix,balance,amount,caller,mintToken,guardian,next,epoch,time}=treasuryWorld(12000000);
