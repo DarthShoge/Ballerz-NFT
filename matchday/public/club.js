@@ -136,6 +136,7 @@ function panel(c){
   if(owner && !c.frozen)box.append(founderPanel(c,data.founderStats,{el,p,button,details,date,sign}));
   if(c.matches){
     box.append(walletPanel(c));
+    if(c.cash)box.append(cashPanel(c));
     box.append(p('Coach recommendation · '+(c.focus??'None yet')),p('Optional practice uses demo players. It awards no assets or progress. Results stay with the club.'));
     box.append(button('Play club friendly',()=>run(async()=>{
       const {id}=await api('fixtures',{clubId:c.id,opponent:'computer'});
@@ -194,3 +195,43 @@ async function refresh(message=''){
 }
 search.oninput=()=>{if(data)directory();};
 run(()=>refresh());
+
+function cashPanel(c){
+  const f=c.cash,bb=n=>n.toLocaleString('en-GB')+' test BB';
+  const box=el('section',el('h3','Owner withdrawals'));
+  if(f.balance!==undefined){
+    box.append(p('Club vault '+bb(f.balance)+' · Wages held '+bb(f.reserved)+' · Other commitments '+bb(f.committed)),
+      p('Restricted grants and external escrows are separate.'));
+    if(!f.reason && !f.pending)box.append(el('strong','Available to withdraw '+bb(f.available)));
+  }
+  if(f.arrears)box.append(p('Unpaid wages '+bb(f.arrears)+'. Incoming transfers and withdrawals are blocked.'));
+  if(f.pending)box.append(p('Withdrawal awaiting settlement. Refresh to check the receipt.'));
+  else if(f.reason)box.append(p(f.reason));
+  else if(f.available){
+    const input=el('input'),review=el('div');
+    input.type='number';input.min='1';input.step='1';input.max=String(f.available);
+    input.oninput=()=>review.replaceChildren();
+    const prepare=()=>run(async()=>{
+      const amount=Number(input.value),id=c.id;
+      if(!Number.isSafeInteger(amount) || amount<1 || amount>f.available)throw Error('Enter an available whole BB amount.');
+      const q=await api('office/withdrawal',{id,amount});
+      if(Number(input.value)!==amount)return;
+      review.replaceChildren(p('Send '+bb(amount)+' to your registered wallet '+q.owner),
+        p('Vault after payment '+bb(q.after)+' · Still available '+bb(f.available-amount)),
+        p('Approval expires '+date(q.expires*1000)),
+        button('Sign withdrawal in Solflare',()=>run(async()=>{
+          const wallet=await connectLoanWallet();
+          if(wallet.address!==q.owner || Number(input.value)!==amount || Date.now()>=q.expires*1000)
+            throw Error('Check your account and review again.');
+          const tx=solanaWeb3.Transaction.from(Uint8Array.from(atob(q.wire),s=>s.charCodeAt(0)));
+          const signed=await wallet.payment(tx);
+          await api('office/withdrawal',{id,amount,signed:btoa(String.fromCharCode(...signed.serialize({requireAllSignatures:false})))});
+          await refresh('Owner approval received. Awaiting finalized payment.');
+        })));
+    });
+    box.append(el('label','Withdraw test BB',input),button('Review withdrawal',prepare),review);
+  }
+  if(f.receipts.length)box.append(details('Withdrawal receipts',...f.receipts.map(r=>el('article',
+    el('strong',bb(r.amount)+' paid'),p('Vault after '+bb(r.after)),p('Finalized '+r.signature)))));
+  return box;
+}

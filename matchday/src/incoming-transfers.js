@@ -8,7 +8,13 @@ const hasTable=(db,name)=>db.prepare("SELECT 1 FROM sqlite_schema WHERE type='ta
 
 // The finalized payroll closing is the source of truth, including after a correction or restart.
 export function incomingStatus(db,club,now,configured=false) {
+  if(hasTable(db,'office_payroll_links')){
+    const linked=db.prepare('SELECT payroll FROM office_payroll_links WHERE club=?').get(club);
+    if(linked)club=linked.payroll;
+  }
   const years=hasTable(db,'wage_closings')?db.prepare('SELECT year,arrears FROM wage_closings WHERE club=? ORDER BY year').all(club):[];
+  if(years.some(r=>!Number.isSafeInteger(r.year) || r.year<1 || !/^(0|[1-9][0-9]*)$/.test(String(r.arrears))))
+    return {status:'awaiting reconciliation'};
   const overdue=years.reduce((sum,row)=>sum+BigInt(row.arrears),0n);
   if (overdue>0n) return {status:'banned',overdueBB:String(overdue)};
   const active=configured || years.length || (hasTable(db,'wage_market') && db.prepare('SELECT 1 FROM wage_market').get());

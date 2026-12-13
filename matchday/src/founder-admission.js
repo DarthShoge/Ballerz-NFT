@@ -1,3 +1,4 @@
+import {incomingStatus} from './incoming-transfers.js';
 import {randomUUID,createHash} from 'node:crypto';
 import {PublicKey} from '@solana/web3.js';
 import {claimTerms} from './paid-term.js';
@@ -293,6 +294,7 @@ export function founders(db,clock,treasury){
     const r=get(id);
     check(r?.rank && r.controller && !club(id).pending && r.reason!=='sale' && r.dispute!=='confirmed');
     check([ref,title].every(k=>typeof k==='string' && /^[a-zA-Z0-9-]{1,80}$/.test(k)) && Number.isSafeInteger(amount) && amount>0);
+    check(incomingStatus(db,id,clock()).status==='eligible');
     check(slots(id)>0);
     run("INSERT INTO founder_draws VALUES(?,?,?,?,?,'open',NULL,?,0,?)",ref,id,title,r.controller,amount,clock(),club(id).owner);
     rebalance(r.controller);
@@ -303,7 +305,7 @@ export function founders(db,clock,treasury){
   function settle({ref,won}){
     const d=one("SELECT * FROM founder_draws WHERE ref=? AND status='open'",ref);
     check(d && typeof won==='boolean');
-    if(won)check(!d.provisional && active(get(d.club)) && d.controller===get(d.club).controller && !club(d.club).pending,'Resolve the disputed claim first.');
+    if(won)check(incomingStatus(db,d.club,clock()).status==='eligible' && !d.provisional && active(get(d.club)) && d.controller===get(d.club).controller && !club(d.club).pending,'Resolve the disputed claim first.');
     // Released bids retain the group originally signed, even after a disputed link.
     run("UPDATE founder_draws SET status=?,untilAt=? WHERE ref=?",won?'won':'released',
       won?clock()+7*day:null,ref);
@@ -386,6 +388,7 @@ export function founders(db,clock,treasury){
     const {ledger,s,terms,enabled}=authority(bank,current);
     const pool=ledger.pools.get(id);
     check(enabled && s?.active && pool?.club===current.id && pool.purpose.startsWith('founder'));
+    if(pool.purpose==='founderStarter')check(!current.arrears && incomingStatus(db,current.id,clock()).status==='eligible');
     if(pool.purpose==='founderWage'){
       check(pool.unit===pool.opening && id===wageAllocation(current.id,pool.recipient,pool.unit,product));
       product=product.mint+'-'+product.year;

@@ -24,26 +24,33 @@ export function refundTotals(db,sale,slot=Number.MAX_SAFE_INTEGER) {
 // Liability outside a loan stays with the permanent owner. During a loan
 // only the owner's signed share is reserved, unless the borrower bought the title.
 function earned(db,terms,row,until,year) {
-  let elapsed=0n,loan=0n,last=row.effectiveAt;
+  const last=row.effectiveAt;
   if (until<last) throw Error('Reconcile inconsistent purchase dates before releasing reserves.');
   const rate=db.prepare('SELECT annualBB,startAt FROM player_wage_rates WHERE mint=? AND year=?').get(row.mint,year);
   if (until===last) return {gross:0n,loan:0n,ordinary:0n};
   if (!rate || rate.startAt!==terms.epoch+(year-1)*GAME_YEAR_MS) return null;
+  return ownershipCost(db,terms.club,row.mint,row.effectiveAt,until,rate.annualBB);
+}
+
+export function ownershipCost(db,club,mint,start,until,annualBB) {
+  let elapsed=0n,loan=0n,last=start;
+  if(![start,until,annualBB].every(Number.isSafeInteger) || until<start || until-start>GAME_YEAR_MS || annualBB<0)
+    throw Error('Invalid wage interval.');
   const loans=db.prepare(`SELECT startAt,endAt,wageEnd,terms FROM (${wagePeriods}) WHERE mint=?
-    AND wageEnd>? AND startAt<? ORDER BY startAt`).all(row.mint,last,until);
+    AND wageEnd>? AND startAt<? ORDER BY startAt`).all(mint,last,until);
   for (const agreement of loans) {
-    const from=Math.max(agreement.startAt,row.effectiveAt),end=Math.min(agreement.wageEnd,until);
+    const from=Math.max(agreement.startAt,start),end=Math.min(agreement.wageEnd,until);
     if (from<last) throw Error('Reconcile overlapping agreements before releasing reserves.');
     const signed=JSON.parse(agreement.terms);
     const duration=BigInt(end-from);
     elapsed+=duration;
-    const bps=signed.borrower===terms.club?10000:signed.parentWageBps;
+    const bps=signed.borrower===club?10000:signed.parentWageBps;
     if (!Number.isSafeInteger(bps) || bps<0 || bps>10000) throw Error('Invalid signed wage share.');
     const onLoan=BigInt(Math.max(0,Math.min(end,agreement.endAt)-from));
     loan+=onLoan*BigInt(bps)+(duration-onLoan)*10000n;
     last=end;
   }
-  const annual=BigInt(rate.annualBB), ordinary=(BigInt(until-row.effectiveAt)-elapsed)*10000n*annual;
+  const annual=BigInt(annualBB), ordinary=(BigInt(until-start)-elapsed)*10000n*annual;
   const roundUp=units=>(units+denominator-1n)/denominator;
   return {gross:roundUp(ordinary+loan*annual),loan:loan*annual/denominator,ordinary:roundUp(ordinary)};
 }

@@ -120,6 +120,9 @@ pub(super) fn debit(
     require(a.len() == i + 3 + if starter { 4 } else { 0 } && x.len() == 90)?;
     let id = key(pool, 96);
     let owner = verify_club(program, a[0].key, a[4].key, &id, &a[i + 1], num(x, 82))?;
+    if pool[185] == 5 {
+        require(num(&a[i + 1].try_borrow_data()?, ARREARS) == 0)?;
+    }
     require(
         *a[i + 2].key == owner
             && a[i + 2].is_signer

@@ -236,3 +236,15 @@ test('handover blocks prior orders and protects any partial payment from realloc
   act('club0','squadApprove',params);
   assert.equal(view('club0').draw.recheck,false);
 });
+
+test('arrears block recruitment without blocking registered academy cover or league entry',t=>{
+  const {db,open,bid,view,act,publish,schedule,tick,submit,desk}=setup(t);
+  db.exec("CREATE TABLE wage_closings(club TEXT,year INTEGER,arrears TEXT); INSERT INTO wage_closings VALUES('club0',1,'1')");
+  open();assert.throws(()=>bid('club0'));
+  const reserve=view('club0').academy[0];
+  act('club0','squadPromote',{player:reserve.id});
+  assert.ok(view('club0').players.find(p=>p.id===reserve.id));
+  tick(2*day);publish();schedule('opening');
+  submit('club0');tick(day);desk.due();
+  assert.ok(view('club0').history[0].completion);
+});

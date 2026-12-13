@@ -1,3 +1,4 @@
+import {clubFinance} from './club-finance.js';
 import {leagueDesk} from './league-desk.js';
 import {starterDesk} from './starter-desk.js';
 import {founders} from './founder-admission.js';
@@ -55,6 +56,7 @@ export function clubOffice(db,clock=Date.now,treasury){
     CREATE TABLE IF NOT EXISTS office_actions(wallet TEXT,nonce TEXT,at INTEGER,action TEXT,PRIMARY KEY(wallet,nonce));
     CREATE INDEX IF NOT EXISTS office_fixture ON fixtures(json_extract(state,'$.officeClub')) WHERE json_extract(state,'$.officeClub') IS NOT NULL;
   `);
+  const finance=clubFinance(db,clock);
   const admission=founders(db,clock,treasury);
   const starters=starterDesk(db,clock,admission,treasury);
   const league=leagueDesk(db,clock,admission,starters,treasury);
@@ -283,6 +285,7 @@ export function clubOffice(db,clock=Date.now,treasury){
           out.matches=all(`SELECT id,json_extract(state,'$.result') IS NOT NULL finished,json_extract(state,'$.result.score') score
            FROM fixtures WHERE json_extract(state,'$.officeClub')=? ORDER BY rowid DESC`,c.id).map(m=>({...m,score:JSON.parse(m.score)}));
           out.wallet=treasury.wallet(c.id);
+          if(r==='owner')out.cash=finance.view(c);
           out.squad=starters.view(c.id);
           out.launch=launchIdentity(out);
         }
@@ -304,11 +307,17 @@ export function clubOffice(db,clock=Date.now,treasury){
     if(w && c && (w===c.owner || w===c.manager))return {name:c.name,shortName:c.handle.slice(0,3).toUpperCase()};
     return null;
   }
-  return {admission,starters,league,view,submit,version,team,resolve,queue:()=>atomic(()=>all("SELECT * FROM office_cases WHERE status='open' ORDER BY opened"))};
+  return {finance,admission,starters,league,view,submit,version,team,resolve,queue:()=>atomic(()=>all("SELECT * FROM office_cases WHERE status='open' ORDER BY opened"))};
 }
 
 export async function officeApi(request,office,session){
   try{
+    if(new URL(request.url).pathname==='/api/office/withdrawal'){
+      check(request.method==='POST' && request.headers.get('origin')===session.origin);
+      const body=await request.json();
+      check(session.epoch===office.version(session.wallet));
+      return Response.json(office.finance.request(session.wallet,body),{headers:{'Cache-Control':'no-store'}});
+    }
     if(request.method==='POST'){
       const body=await request.json();
       check(session.epoch===office.version(session.wallet) && body);

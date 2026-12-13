@@ -160,7 +160,20 @@ export function treasuryJournal(db){
     CREATE TRIGGER IF NOT EXISTS treasury_no_delete BEFORE DELETE ON treasury_postings BEGIN SELECT RAISE(ABORT,'immutable posting'); END;
   `);
   const rows=network=>db.prepare('SELECT entry FROM treasury_postings WHERE network=? ORDER BY rowid').all(network).map(r=>JSON.parse(r.entry));
-  function ledger(network){return projectLedger(rows(network));}
+  function ledger(network){
+    const state=projectLedger(rows(network));
+    if(network==='test' && db.prepare("SELECT 1 FROM sqlite_schema WHERE name='club_disbursements'").get()){
+      state.cashouts=db.prepare('SELECT doc FROM club_disbursements').all().map(r=>JSON.parse(r.doc));
+      for(const proof of state.cashouts){
+        state.fees=money(state.fees+proof.fee);
+        for(const [key,n] of [[proof.source,-proof.amount],[proof.owner,proof.amount]]){
+          const delta=(state.changes.get(key)??0)+n;
+          ensure(Number.isSafeInteger(delta));state.changes.set(key,delta);
+        }
+      }
+    }
+    return state;
+  }
   async function recover(rpc,manifest,job,signature){
     const result=await rpc.getTransaction(signature,{commitment:'finalized'});
     ensure(result);
@@ -196,6 +209,8 @@ export function treasuryJournal(db){
 // The operator runs this on a quiet ledger, with no other account traffic.
 export async function reconcile(rpc,manifest,state,opening){
   const bank=treasury(manifest);
+  for(const proof of state.cashouts??[])ensure(proof.mint===String(bank.bb) && proof.league===String(bank.worker) &&
+    proof.program===String(bank.programId) && proof.source===String(bank.clubVault(proof.club)));
   const pools=[...state.pools.values()];
   const accounts=[bank.worker,...pools.flatMap(p=>[bank.address(p.id),bank.account(bank.address(p.id))]),
     ...[...state.changes.keys()].map(k=>bank.account(k))];

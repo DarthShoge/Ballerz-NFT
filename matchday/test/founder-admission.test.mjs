@@ -227,3 +227,19 @@ test('a manager-initiated pending sale does not excuse a missed deadline',t=>{
   assert.equal(view('a').used,2);
   assert.equal(view('a').history[0].status,'expired');
 });
+
+test('arrears prevent a new or pending arrival, preserve release, and clear on final repayment',t=>{
+  const {db,apply,verify,admin}=harness(t);
+  apply('town');verify('town',1);
+  const draw=ref=>admin({action:'draw',club:'town',ref,title:ref,amount:5000});
+  draw('earlier');
+  db.exec(`CREATE TABLE world_clock(id INTEGER,start_at INTEGER);
+    INSERT INTO world_clock VALUES(1,1800000000000);
+    CREATE TABLE wage_closings(club TEXT,year INTEGER,arrears TEXT);
+    INSERT INTO wage_closings VALUES('town',1,'1');`);
+  assert.throws(()=>draw('later'));
+  assert.throws(()=>admin({action:'settle',ref:'earlier',won:true}));
+  admin({action:'settle',ref:'earlier',won:false});
+  db.exec("UPDATE wage_closings SET arrears='0'");
+  draw('later');admin({action:'settle',ref:'later',won:true});
+});
