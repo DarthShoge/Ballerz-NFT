@@ -57,5 +57,5 @@ export function termWorld(epoch=1700000000){
   const claim=(k,opts={})=>ix('claim',{...club(k),amount:claimTerms(read().end,read().start,read().price).amount,...opts});
   return {api,seed,commit,read,ix,quote,claim,end,market};
  }
- return {svm,programs,program,league,payroll,caller,a,b,bb,send,time,touched,amount,cash,club,title};
+ return {svm,programs,program,league,payroll,caller,a,b,bb,send,time,touched,amount,cash,club,title,mintToken:mint};
 }

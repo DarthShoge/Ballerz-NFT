@@ -96,6 +96,21 @@ function directory(){
   }
   if(!list.childElementCount)list.append(p(q?'No matching clubs.':'No clubs registered yet.'));
 }
+function walletPanel({wallet:w,launch}){
+  const bb=n=>n.toLocaleString('en-GB')+' test BB';
+  const pane=el('div',el('small','Club wallet'),el('h3',bb(w.unrestricted)+' received'),
+    p('Funded rewards only. Practice matches pay no BB.'),
+    p('Reserved '+bb(w.reserved)+' / Earned and unpaid '+bb(w.accrued)),
+    p('Restricted payments to providers '+bb(w.restricted)));
+  pane.className='treasury';
+  const history=details('Payment receipts');
+  if(!w.receipts.length)history.append(p('No settled test BB payments yet.'));
+  for(const r of w.receipts)history.append(el('article',el('strong',bb(r.amount)+' / '+r.purpose),
+    p('Source / '+r.source),p('Reference / '+r.reference),p('Finalized transaction / '+r.signature)));
+  pane.append(history,details('What carries over?',p('Your club identity and sporting history carry over. Test BB cannot convert to live BB.'),
+    p(launch.matches.length+' fixtures / '+launch.convertedBB+' live BB from testing. Any grant needs a separate funded allocation.')));
+  return pane;
+}
 function panel(c){
   const owner=c.role==='owner';
   const box=el('section',el('small',c.role+' · @'+c.handle),el('h2',c.name));
@@ -112,6 +127,7 @@ function panel(c){
   }
   if(c.frozen)box.append(p('Changes to appointments and names are paused.'));
   if(c.matches){
+    box.append(walletPanel(c));
     box.append(p('Coach recommendation · '+(c.focus??'None yet')),p('Friendlies use the playtest squad. Results stay with the club.'));
     box.append(button('Play club friendly',()=>run(async()=>{
       const {id}=await api('fixtures',{clubId:c.id,opponent:'computer'});
