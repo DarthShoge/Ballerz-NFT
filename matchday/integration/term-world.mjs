@@ -7,7 +7,7 @@ import {TOKEN_PROGRAM_ID,ASSOCIATED_TOKEN_PROGRAM_ID,AccountLayout,MINT_SIZE,Aut
 import {LiteSVM,FailedTransactionMetadata} from 'litesvm';
 import {paidTerm,decodeTerm,hash,identity,DAY,claimTerms} from '../src/paid-term.js';
 
-export function termWorld(epoch=1700000000){
+export function termWorld(epoch=1700000000,initial=100000){
  const svm=new LiteSVM().withSigverify(true).withBlockhashCheck(true);
  const [league,a,b,payroll,caller]=Array.from({length:5},()=>Keypair.generate());
  const program=Keypair.generate().publicKey,payer=league.publicKey;
@@ -39,7 +39,7 @@ export function termWorld(epoch=1700000000){
   send([...ops,createSetAuthorityInstruction(m,payer,AuthorityType.MintTokens,null)],[kp]);
   return m;
  }
- const bb=mint([[a,100000],[b,100000]]);
+ const bb=mint([[a,initial],[b,100000]]);
  const amount=pk=>Number(AccountLayout.decode(svm.getAccount(pk).data).amount);
  const cash=k=>amount(ata(bb,k.publicKey));
  function club(k){const id=k===a?'eastport':'northbank';return {manager:k.publicKey,

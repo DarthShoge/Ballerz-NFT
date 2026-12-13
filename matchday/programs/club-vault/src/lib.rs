@@ -15,6 +15,7 @@ use solana_program::{
     sysvar::Sysvar,
 };
 mod budget;
+mod founder;
 entrypoint!(process);
 const TOKEN: Pubkey = pubkey!("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const ATA: Pubkey = pubkey!("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
@@ -191,7 +192,7 @@ fn claim<'a>(program: &Pubkey, a: &[AccountInfo<'a>], name: &Pubkey, now: u64) -
 }
 
 fn process(program: &Pubkey, a: &[AccountInfo], input: &[u8]) -> ProgramResult {
-    if matches!(input.first(), Some(128..=132)) {
+    if matches!(input.first(), Some(128..=135)) {
         return budget::run(program, a, input);
     }
     require(

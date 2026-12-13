@@ -4,7 +4,7 @@ import {PublicKey,Keypair} from '@solana/web3.js';
 import {ed25519} from '@noble/curves/ed25519';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn,execFileSync} from 'node:child_process';
 import {once} from 'node:events';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
@@ -76,6 +76,24 @@ test('Solflare playtest from Match centre through name review, appointment, frie
     await click(page,'Reserve name');
     await click(page,'Confirm rename');
     const renamed=current();
+    const admin=cmd=>JSON.parse(execFileSync(process.execPath,
+      [fileURLToPath(new URL('../scripts/founder-review.mjs',import.meta.url)),file],
+      {input:JSON.stringify(cmd),encoding:'utf8'}));
+    const queue=()=>admin({action:'queue'})[0];
+    const panel=()=>page.getByText('Founder admission',{exact:true}).click();
+    await panel();await click(page,'Request human verification');
+    assert.equal(queue().route,'manual');
+    admin({...queue(),action:'deny',reason:'incomplete'});
+    await page.reload();
+    await page.getByText('Verification was incomplete.').waitFor();
+    await click(page,'Request an appeal');
+    assert.equal(queue().state,'appeal');
+    admin({...queue(),action:'verify',person:'a'.repeat(64),controller:'b'.repeat(64)});
+    await page.reload();await panel();
+    await page.getByText('Founder #1',{exact:true}).waitFor();
+    await page.getByText(/250,000 test BB/).waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.ok(!(await (await guardian.request(origin+'/api/office')).text()).includes(queue().ticket));
     await page.getByText('Staff and recovery').click();
     await page.getByLabel('New guardian public address').fill(guardian.wallet);
     await click(page,'Invite guardian');
@@ -96,6 +114,7 @@ test('Solflare playtest from Match centre through name review, appointment, frie
     await click(next.page,'Accept ownership');
     for(const w of [owner,guardian,next])assert.equal((await w.request(origin+'/api/office')).status,401);
     const record=store.office.view(next.wallet).clubs[0];
+    assert.equal(record.founder.reason,'The new controller needs verification.');
     assert.equal(record.role,'owner');assert.equal(record.matches[0].id,fixture);
 
     // Keep simulation after all random name generation and browser actions.

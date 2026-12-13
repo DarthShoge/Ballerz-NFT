@@ -215,3 +215,24 @@ test('name review cannot replace a renamed or frozen identity and moderator note
   report();assert.throws(report,/Hourly/);
   assert.equal(view(a).clubs[0].name,'Harbour Town');
 });
+
+test('private founder position follows signed recovery across restart without a second award',t=>{
+  const h=setup(t),{act,register,find,restart,advance}=h;
+  const {id}=register(a,'Willow Founders');
+  act(a,'founderApply',{route:'credential'},id);
+  const {admin}=h.office.admission;
+  const [review]=admin({action:'queue'});
+  admin({...review,action:'verify',person:'a'.repeat(64),controller:'b'.repeat(64)});
+  const first=find(a,id).founder;
+  assert.equal(first.rank,1);
+  act(a,'appoint',{role:'guardian',wallet:addr(g)},id);
+  act(g,'join',{role:'guardian'},id);
+  assert.ok(!find(g,id).founder);
+  assert.throws(()=>act(g,'founderApply',{route:'manual'},id));
+  act(g,'recover',{wallet:addr(b)},id);
+  advance(3*day);act(b,'accept',{},id);restart();
+  assert.equal(find(b,id).founder.rank,1);
+  assert.equal(find(b,id).founder.applied,first.applied);
+  assert.ok(!find(a,id)?.founder);
+  assert.throws(()=>act(b,'founderApply',{route:'manual'},id));
+});

@@ -53,7 +53,7 @@ export SOLANA_TEST_PROGRAM_DIR="$assets"
   sha256sum "$CLUB_DEPLOY"
   export HOME="$original_home"
   sha256sum "$PAID_DEPLOY"
-  node --test integration/treasury-runtime.mjs integration/club-browser.mjs integration/club-runtime.mjs integration/term-runtime.mjs integration/term-validator.mjs integration/paid-matchday.mjs integration/wallet-browser.mjs
+  node --test integration/founder-runtime.mjs integration/treasury-runtime.mjs integration/club-browser.mjs integration/club-runtime.mjs integration/term-runtime.mjs integration/term-validator.mjs integration/paid-matchday.mjs integration/wallet-browser.mjs
 ) &
 terms=$!
 node --test integration/payout-runtime.mjs integration/transfer-runtime.mjs integration/payouts.mjs integration/ranked-intake-browser.mjs integration/role-planner-browser.mjs
