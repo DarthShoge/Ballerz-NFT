@@ -1,0 +1,290 @@
+import {randomBytes,randomUUID} from 'node:crypto';
+import {ed25519} from '@noble/curves/ed25519';
+import bs58 from 'bs58';
+import {clubMessage} from '../public/club-message.js';
+import {clubMetadata} from './club-vault.js';
+import {cleanName,handleFor,screening,suggestion,requireClub as check,ClubError} from './club-names.js';
+
+const hour=3600000,day=24*hour,holdTime=600000;
+const staff=['manager','coach','guardian'];
+const roles=['owner',...staff];
+const fields={
+  reserve:['name','handle'],confirm:['name','handle','expires'],release:['handle','expires'],
+  report:['evidence'],appeal:['ticket','evidence'],appoint:['wallet','role'],join:['role'],
+  recover:['wallet'],handover:['wallet'],challenge:[],accept:[],recommend:['focus']
+};
+function commandShape(o){
+  if(!Object.hasOwn(fields,o.action))return false;
+  const keys=['origin','wallet','epoch','action','id','rev','params','nonce','expires'];
+  if(Object.keys(o).length!==keys.length || !keys.every(k=>Object.hasOwn(o,k)))return false;
+  const allowed=fields[o.action];
+  return Object.keys(o.params).every(k=>allowed.includes(k)) &&
+    allowed.every(k=>k==='expires'?Number.isSafeInteger(o.params[k]):
+      (k==='handle' && o.action==='reserve' && o.params[k]===undefined)||typeof o.params[k]==='string');
+}
+const role=(c,w)=>roles.find(k=>c[k]===w)??'spectator';
+function validWallet(w){
+  try{
+    if(typeof w!=='string'||w.length>44)return false;
+    const key=ed25519.ExtendedPoint.fromHex(bs58.decode(w),false);
+    return !key.isSmallOrder() && key.isTorsionFree();
+  }catch{return false;}
+}
+function reason(text){
+  check(typeof text==='string' && text.trim().length>=6 && text.length<=400 && !/\p{C}/u.test(text),'Give 6–400 visible characters of evidence.');
+  return text.trim();
+}
+export function clubOffice(db,clock=Date.now){
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS office_clubs(id TEXT PRIMARY KEY,owner TEXT UNIQUE,handle TEXT UNIQUE,doc TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS office_holds(handle TEXT PRIMARY KEY,wallet TEXT UNIQUE,club TEXT,name TEXT,expires INTEGER,ticket TEXT);
+    CREATE TABLE IF NOT EXISTS office_history(club TEXT,name TEXT,handle TEXT,untilAt INTEGER);
+    CREATE TABLE IF NOT EXISTS office_cases(ticket TEXT PRIMARY KEY,kind TEXT,wallet TEXT,club TEXT,name TEXT,handle TEXT,
+      evidence TEXT,status TEXT,decision TEXT,parent TEXT UNIQUE,opened INTEGER,closed INTEGER);
+    CREATE TABLE IF NOT EXISTS office_notices(wallet TEXT,at INTEGER,body TEXT);
+    CREATE TABLE IF NOT EXISTS office_versions(wallet TEXT PRIMARY KEY,epoch INTEGER);
+    CREATE TABLE IF NOT EXISTS office_actions(wallet TEXT,nonce TEXT,at INTEGER,action TEXT,PRIMARY KEY(wallet,nonce));
+    CREATE INDEX IF NOT EXISTS office_fixture ON fixtures(json_extract(state,'$.officeClub')) WHERE json_extract(state,'$.officeClub') IS NOT NULL;
+  `);
+  const run=(q,...p)=>db.prepare(q).run(...p);
+  const one=(q,...p)=>db.prepare(q).get(...p);
+  const all=(q,...p)=>db.prepare(q).all(...p);
+  const version=w=>one('SELECT epoch FROM office_versions WHERE wallet=?',w)?.epoch??0;
+  function revoke(w){
+    if(w)run('INSERT INTO office_versions VALUES(?,1) ON CONFLICT(wallet) DO UPDATE SET epoch=epoch+1',w);
+  }
+  function notify(w,text){
+    if(w)run('INSERT INTO office_notices VALUES(?,?,?)',w,clock(),text);
+  }
+  function atomic(fn){
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      const now=clock();
+      run("UPDATE office_cases SET status='expired',closed=? WHERE status='open' AND ticket IN (SELECT ticket FROM office_holds WHERE expires<=?)",now,now);
+      run('DELETE FROM office_holds WHERE expires<=?',now);
+      run('DELETE FROM office_actions WHERE at<=?',now-hour);
+      const result=fn(now);
+      db.exec('COMMIT');
+      return result;
+    }catch(e){db.exec('ROLLBACK');throw e;}
+  }
+  const club=id=>JSON.parse(one('SELECT doc FROM office_clubs WHERE id=?',id)?.doc??'null');
+  const owned=w=>one('SELECT id FROM office_clubs WHERE owner=?',w);
+  const hold=w=>one('SELECT * FROM office_holds WHERE wallet=?',w);
+  function save(c){
+    c.rev++;
+    run('INSERT INTO office_clubs VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,handle=excluded.handle,doc=excluded.doc',
+      c.id,c.owner,c.handle,JSON.stringify(c));
+  }
+  function available(h,id,now){
+    return !one('SELECT 1 FROM office_clubs WHERE handle=? AND id<>?',h,id) &&
+      !one('SELECT 1 FROM office_holds WHERE handle=?',h) &&
+      !one('SELECT 1 FROM office_history WHERE handle=? AND untilAt>?',h,now);
+  }
+  function rename(c,name,handle,now){
+    if(c.name)run('INSERT INTO office_history VALUES(?,?,?,?)',c.id,c.name,c.handle,c.handle===handle?now:now+7*day);
+    c.name=name;c.handle=handle;
+    c.metadata=clubMetadata(c).toString('hex');
+    save(c);
+  }
+  function open(kind,w,id,name,h,evidence,parent=null){
+    const ticket=randomUUID();
+    run("INSERT INTO office_cases VALUES(?,?,?,?,?,?,?,'open',NULL,?,?,NULL)",ticket,kind,w,id,name,h,evidence,parent,clock());
+    return ticket;
+  }
+  function cancelHold(w){
+    const h=hold(w);
+    if(h?.ticket)run("UPDATE office_cases SET status='withdrawn',closed=? WHERE ticket=? AND status='open'",clock(),h.ticket);
+    run('DELETE FROM office_holds WHERE wallet=?',w);
+  }
+  function reserve(w,id,name,h,now,parent=null,evidence=null){
+    check(!hold(w) && available(h,id,now),'Handle unavailable or already holding a name.');
+    check(one('SELECT count(*) n FROM office_holds').n<128,'Reservation queue full.');
+    check(!h.startsWith('club-id-'),'Reserved fallback handle.');
+    const risk=screening(name,h);
+    const ticket=parent||risk?open(parent?'appeal':'review',w,id,name,h,evidence??risk,parent):null;
+    run('INSERT INTO office_holds VALUES(?,?,?,?,?,?)',h,w,id,name,now+(ticket?day:holdTime),ticket);
+  }
+  function limit(w,action,max){
+    check(one('SELECT count(*) n FROM office_actions WHERE wallet=? AND action=?',w,action).n<=max,'Hourly limit reached.');
+  }
+  function act(w,{action,id,rev,params:p},now){
+    const c=id?club(id):null;
+    check((id==='' && rev===0)||(c && c.rev===rev),'Club changed. Refresh before approving.');
+    const owner=c?.owner===w;
+    if(action==='report'){
+      check(c && !owner);
+      limit(w,action,3);
+      open('dispute',w,id,c.name,c.handle,reason(p.evidence));
+      notify(c.owner,'A name dispute was opened for @'+c.handle+'.');
+      return;
+    }
+    if(action==='release'){
+      check(hold(w)?.club===id && hold(w).handle===p.handle && hold(w).expires===p.expires);
+      cancelHold(w);return;
+    }
+    if(['reserve','confirm','appeal'].includes(action)){
+      check(c?owner && !c.pending:!owned(w));
+      if(action==='reserve'){
+        limit(w,action,5);
+        const name=cleanName(p.name);
+        return reserve(w,id,name,handleFor(p.handle||name),now);
+      }
+      if(action==='appeal'){
+        limit(w,action,3);
+        const prev=one('SELECT * FROM office_cases WHERE ticket=? AND wallet=? AND club=?',p.ticket,w,id);
+        check(prev?.status==='rejected' && prev.kind==='review' && !one('SELECT 1 FROM office_cases WHERE parent=?',p.ticket));
+        return reserve(w,id,prev.name,prev.handle,now,p.ticket,reason(p.evidence));
+      }
+      const h=hold(w);
+      check(h && !h.ticket && h.club===id && h.name===p.name && h.handle===p.handle && h.expires===p.expires,'Hold changed or expired.');
+      cancelHold(w);
+      rename(c??{id:bs58.encode(randomBytes(32)),owner:w,rev:0},h.name,h.handle,now);
+      return;
+    }
+    check(c);
+    if(action==='join'){
+      check(!c.pending && staff.includes(p.role) && c.invites?.[p.role]===w && !roles.some(k=>c[k]===w));
+      delete c.invites[p.role];
+      const old=c[p.role];
+      revoke(old);notify(old,'Appointment ended at @'+c.handle);
+      c[p.role]=w;
+      notify(c.owner,'Appointment accepted for '+p.role+' at @'+c.handle);
+    }else if(action==='challenge'){
+      check(owner && c.pending);
+      if(c.pending.recovery){notify(c.guardian,'Recovery challenged for @'+c.handle);revoke(c.guardian);c.guardian=null;}
+      notify(c.pending.wallet,'Change cancelled for @'+c.handle);
+      c.pending=null;
+    }else if(action==='accept'){
+      check(c.pending?.wallet===w && !owned(w) && now>=c.pending.due,'Check eligibility and the acceptance time.');
+      for(const k of roles){
+        notify(c[k],'Control changed for @'+c.handle+'. Previous appointments have ended.');
+        revoke(c[k]);c[k]=null;
+      }
+      cancelHold(w);revoke(w);
+      c.owner=w;c.pending=null;
+    }else if(action==='recover'||action==='handover'){
+      const recovery=action==='recover';
+      check(recovery?c.guardian===w && !c.pending?.recovery:owner && !c.pending);
+      check(validWallet(p.wallet) && !owned(p.wallet) && p.wallet!==c.guardian,'Choose another eligible Solana wallet.');
+      if(c.pending)notify(c.pending.wallet,'Handover cancelled for @'+c.handle);
+      cancelHold(c.owner);c.invites={};
+      c.pending={wallet:p.wallet,due:now+(recovery?3*day:0),recovery};
+      const text=(recovery?'Recovery':'Handover')+' for @'+c.handle+' to '+p.wallet+' from '+new Date(c.pending.due).toISOString();
+      for(const key of [c.owner,c.guardian,p.wallet])notify(key,text);
+    }else{
+      check(!c.pending,'Control change pending.');
+      if(action==='appoint'){
+        check(owner && staff.includes(p.role));
+        check(p.wallet==='' || (validWallet(p.wallet) && !roles.some(k=>c[k]===p.wallet)),'Use a distinct Solana wallet.');
+        c.invites??={};
+        if(p.wallet){
+          check(!Object.values(c.invites).includes(p.wallet));
+          c.invites[p.role]=p.wallet;
+          notify(p.wallet,'Invitation to be '+p.role+' at @'+c.handle+'. Accept in the club office.');
+        }else{
+          const old=c[p.role];
+          revoke(old);notify(old,'Appointment ended at @'+c.handle);
+          delete c.invites[p.role];
+          c[p.role]=null;
+        }
+      }else{
+        check(action==='recommend' && (owner||c.coach===w) && ['Defending','Passing','Finishing'].includes(p.focus));
+        c.focus=p.focus;
+      }
+    }
+    save(c);
+  }
+
+  function resolve(ticket,status,note){
+    return atomic(now=>{
+      const t=one("SELECT * FROM office_cases WHERE ticket=? AND status='open'",ticket);
+      check(t,'No open case.');
+      const decision=reason(note);
+      if(t.kind==='dispute'){
+        check(['upheld','dismissed'].includes(status));
+        const c=club(t.club);
+        if(status==='upheld'){
+          check(c && c.name===t.name && c.handle===t.handle && !c.pending,'Club changed or frozen.');
+          const h='club-id-'+randomBytes(10).toString('hex');
+          check(available(h,c.id,now));
+          cancelHold(c.owner);
+          rename(c,'Club '+h.slice(-8),h,now);
+        }
+        notify(c.owner,'Dispute for @'+t.handle+' '+status+'. '+decision);
+      }else{
+        check(['approved','rejected'].includes(status) && hold(t.wallet)?.ticket===ticket);
+        if(status==='approved')run('UPDATE office_holds SET expires=?,ticket=NULL WHERE ticket=?',now+holdTime,ticket);
+        else run('DELETE FROM office_holds WHERE ticket=?',ticket);
+      }
+      run('UPDATE office_cases SET decision=?,status=?,closed=? WHERE ticket=?',decision,status,now,ticket);
+      notify(t.wallet,'@'+t.handle+' '+status+'. '+decision);
+    });
+  }
+  function submit(wallet,origin,{order:o,signature}={}){
+    return atomic(now=>{
+      check(o && typeof o==='object' && o.origin===origin && o.wallet===wallet &&
+        o.epoch===version(wallet) && Number.isSafeInteger(o.expires) && o.expires>now && o.expires<=now+120000 &&
+        typeof o.nonce==='string' && /^[a-f0-9]{48}$/.test(o.nonce) && typeof o.action==='string' &&
+        typeof o.id==='string' && o.params && Object.getPrototypeOf(o.params)===Object.prototype &&
+        typeof signature==='string' && commandShape(o),'Invalid or expired club approval.');
+      const sig=Buffer.from(signature,'base64');
+      check(sig.length===64 && sig.toString('base64')===signature &&
+        ed25519.verify(sig,Buffer.from(clubMessage(o)),bs58.decode(wallet),{zip215:false}),'Invalid club signature.');
+      check(run('INSERT OR IGNORE INTO office_actions VALUES(?,?,?,?)',wallet,o.nonce,now,o.action).changes,'Already submitted.');
+      check(one('SELECT count(*) n FROM office_actions WHERE wallet=?',wallet).n<=60,'Hourly limit reached.');
+      act(wallet,o,now);
+    });
+  }
+  function view(w){
+    return atomic(now=>{
+      const clubs=all('SELECT doc FROM office_clubs ORDER BY handle').map(({doc})=>{
+        const c=JSON.parse(doc),r=role(c,w),target=c.pending?.wallet===w;
+        const aliases=all('SELECT name,handle FROM office_history WHERE club=? ORDER BY rowid DESC',c.id);
+        const out={id:c.id,rev:c.rev,name:c.name,handle:c.handle,aliases,metadata:c.metadata,role:r};
+        out.invited=staff.find(k=>c.invites?.[k]===w);
+        if(r==='owner')Object.assign(out,{invites:c.invites,manager:c.manager,coach:c.coach,guardian:c.guardian});
+        if(r!=='spectator'||target){
+          out.focus=c.focus;
+          out.frozen=!!c.pending;
+          if(c.pending && (target||r==='owner'||r==='guardian'))out.pending={...c.pending,target};
+        }
+        if(r==='owner'||r==='manager')out.matches=all(`SELECT id,json_extract(state,'$.result') IS NOT NULL finished
+           FROM fixtures WHERE json_extract(state,'$.officeClub')=? ORDER BY rowid DESC`,c.id);
+        return out;
+      });
+      let name;
+      for(let n=0;n<20;n++){
+        const candidate=suggestion(),h=handleFor(candidate);
+        if(available(h,'',now) && !screening(candidate,h)){name=candidate;break;}
+      }
+      return {now,clubs,suggestion:name,epoch:version(w),hold:hold(w),
+        notices:all('SELECT at,body FROM office_notices WHERE wallet=? ORDER BY rowid DESC LIMIT 20',w),
+        appeals:all(`SELECT ticket,club,handle FROM office_cases t WHERE wallet=? AND status='rejected' AND kind='review'
+          AND NOT EXISTS(SELECT 1 FROM office_cases WHERE parent=t.ticket)`,w)};
+    });
+  }
+  function team(id,w){
+    const c=typeof id==='string' && club(id);
+    if(w && c && (w===c.owner || w===c.manager))return {name:c.name,shortName:c.handle.slice(0,3).toUpperCase()};
+    return null;
+  }
+  return {view,submit,version,team,resolve,queue:()=>atomic(()=>all("SELECT * FROM office_cases WHERE status='open' ORDER BY opened"))};
+}
+
+export async function officeApi(request,office,session){
+  try{
+    if(request.method==='POST'){
+      const body=await request.json();
+      check(session.epoch===office.version(session.wallet) && body);
+      office.submit(session.wallet,session.origin,body);
+      return Response.json({ok:true});
+    }
+    if(request.method==='GET')return Response.json(office.view(session.wallet));
+    return new Response(null,{status:405});
+  }catch(e){
+    if(e instanceof ClubError)return Response.json({error:e.message},{status:403});
+    if(e instanceof SyntaxError || e instanceof TypeError)return Response.json({error:'Invalid club request.'},{status:400});
+    throw e;
+  }
+}

@@ -13,9 +13,9 @@ import {walletLogin} from '../integration/wallet-login.mjs';
 const host='127.0.0.1:4173',site='http://'+host;
 const pair=Keypair.generate(),wallet=String(pair.publicKey);
 const cookie=r=>r.headers.get('set-cookie').split(';')[0];
-function setup(){
+function setup(version){
   let now=1700000000000;
-  const guard=walletAccess(()=>now);
+  const guard=walletAccess(()=>now,version);
   const context=(cookie='',origin=site,method='POST')=>guard.inspect({headers:{host,cookie,origin,'content-type':'application/json'},method},4173);
   const call=(name,data,cookie)=>context(cookie).auth('/api/auth/'+name,JSON.stringify(data));
   async function prepare(){
@@ -91,4 +91,15 @@ test('the HTTP gate covers every game page, asset and API before dispatch',async
   assert.equal((await login.request(origin+'/api/listings?seller='+wallet)).status,403);
   assert.equal((await login.request(origin+'/api/auth/logout',{method:'POST'})).status,200);
   assert.equal((await login.request(origin+'/api/clubs')).status,401);
+});
+
+test('club authority rotation revokes active sessions and unspent challenges',async()=>{
+  let epoch=0;
+  const {context,prepare,call}=setup(()=>epoch);
+  const a=await prepare(),b=await prepare();
+  const first=cookie(call('verify',a.proof,a.handle));
+  assert.equal(context(first).session.wallet,wallet);
+  epoch++;
+  assert.equal(context(first).session,null);
+  assert.equal(call('verify',b.proof,b.handle).status,401);
 });

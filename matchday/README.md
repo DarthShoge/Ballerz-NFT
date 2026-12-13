@@ -18,7 +18,21 @@ Open http://127.0.0.1:4173 and create a friendly to manage Northbank. Copy the a
 
 The Devnet playtest requires a verified wallet before sending game pages, scripts or API data. A one-use challenge binds the address, site, network and a two-minute deadline. The server verifies the Ed25519 signature and issues a one-hour, in-memory session using an HttpOnly, SameSite=Strict cookie. Reopening a link during that session preserves its destination. Use **Sign out** to revoke access across tabs. The app also signs out on wallet disconnect or account change events. Restarting the server expires all sessions.
 
-Any wallet can enter the shared playtest. Signing in alone cannot approve a club operation. Fixture access still uses separate manager keys. For shared computers use separate browser profiles since browser storage is accessible within a profile. The HTTP server targets trusted loopback development only. Cookies can reach other services on the same hostname. Use an isolated HTTPS origin, Secure cookies and deployment-specific session controls before hosting. The broader club permission and recovery work remains under [S05-03](../docs/studio/backlog.md#s05-03) and [S05-05](../docs/studio/backlog.md#s05-05).
+Any wallet can enter the shared playtest. Signing in alone cannot approve a club operation. Practice invitations use separate manager keys. Club friendlies check the current owner or manager on every request. For shared computers use separate browser profiles since browser storage is accessible within a profile. The HTTP server targets trusted loopback development only. Cookies can reach other services on the same hostname. Use an isolated HTTPS origin, Secure cookies and deployment-specific session controls before hosting.
+
+### Club office
+
+Open **Club office** from Match centre. Select a suggestion or type your own name, reserve it, check the normalized handle and register. Approve each change separately in Solflare. The local office never requests a transaction or a private key. The operator can moderate the name but cannot appoint staff or authorize a transfer through the review tool.
+
+Use **Staff and recovery** to invite one manager, coach and separate recovery guardian. Each invitee must sign in and accept. The old appointment remains until acceptance or removal. Owners and managers can play or reopen club friendlies with the sample squad. Coaches can recommend a focus. Search the directory by current or previous name. The permanent ID, fixture history and appointments survive a rename.
+
+A guardian can start recovery with a replacement public key. The owner sees the request in the inbox and can challenge it until completion. An unchallenged replacement must sign after 72 real hours. A voluntary handover needs the recipient's signature too. Both clear all appointments and require fresh sign-in. Only use unencumbered test clubs.
+
+For the trusted local reviewer, run **node scripts/club-review.mjs data/fixtures.sqlite list** from matchday, substituting the active FIXTURE_DB file. Replace **list** with **approved TICKET "Decision reason"** or **rejected TICKET "Decision reason"** for reservations and appeals. Use **upheld** or **dismissed** for disputes. Reasons reach the affected wallets. Keep evidence private. Upholding a dispute gives the club a neutral name and retains its records.
+
+Pilot defaults allow one club and one pending reservation per wallet, 128 concurrent reservations overall, five reservations and three reports per hour per wallet. Ordinary holds expire after ten minutes. Reviews expire after a day and approval gives ten minutes to confirm. A rejected applicant may appeal once per case. Previous handles cool down for seven days. These limits cannot establish unique human identity.
+
+[ADR 0014](../docs/adr/0014-club-identity-and-custody.md) covers the custody prototype and deployment boundary. Browser records stay in SQLite. The browser test replays registration, rename, guardian, challenge and handover against an isolated Solana runtime with disposable signers. Agave separately verifies sponsored custody and recovery. The pilot does not migrate legacy listings or control real funds.
 
 ### Run a funded Devnet fixture
 

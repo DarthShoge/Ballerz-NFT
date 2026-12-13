@@ -1570,7 +1570,7 @@ async function init() {
       gate("Manage Eastport Rovers","Northbank Athletic have invited you to a match. Claim the away dugout, pick your eleven and submit your match plan.","join","Take the away dugout");return;
     }
     if(id){
-      key=getStored(sessionStorage,memoryKey(id)) || getStored(localStorage,memoryKey(id));
+      key=query.has("club")?"club":getStored(sessionStorage,memoryKey(id)) || getStored(localStorage,memoryKey(id));
       if(!key){gate("Manager session needed","Reopen this fixture in the browser where you claimed your club, or use the away manager’s invite link.");return;}
       applyModel(await api(fixturePath(),{token:key}),true);startPolling();return;
     }
