@@ -23,3 +23,15 @@
 .treasury{background:#edf2e7;border:1px solid #ced9c4;border-radius:.6rem;padding:1rem;margin-block:1rem}
 .treasury h3{font:700 1.6rem/1.1 var(--head);margin:.25rem 0}
 .treasury article{border-top:1px solid var(--line);padding-top:.6rem}
+
+.squad-office{border-top:1px solid var(--line);padding:1rem 0 .4rem;margin-top:1rem}
+.squad-office h3{font:700 1.35rem var(--head);margin:.65rem 0}
+.squad-office article{display:grid;gap:.2rem;padding:.8rem 0;border-bottom:1px solid var(--line)}
+.squad-office article span{font-size:.92rem;color:#455c50}
+.squad-office article button{justify-self:start}
+.squad-office label{margin:.45rem 0}
+.squad-office select{max-width:100%;text-overflow:ellipsis}
+.starter-fixture{margin:.7rem 0 1rem;background:#edf3e8;border-left:4px solid #59784d;border-radius:.4rem;padding:1rem}
+.starter-fixture select{font-weight:400}
+.starter-fixture label{display:grid;grid-template-columns:4.5rem minmax(0,1fr);align-items:center}
+.starter-fixture button{margin-top:.7rem}

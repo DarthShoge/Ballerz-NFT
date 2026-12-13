@@ -116,7 +116,8 @@ pub(super) fn debit(
 ) -> ProgramResult {
     let pay = x[0] == 132;
     let i = if pay { 11 } else { 10 };
-    require(a.len() == i + 3 && x.len() == 90)?;
+    let starter = pay && pool[185] == 5;
+    require(a.len() == i + 3 + if starter { 4 } else { 0 } && x.len() == 90)?;
     let id = key(pool, 96);
     let owner = verify_club(program, a[0].key, a[4].key, &id, &a[i + 1], num(x, 82))?;
     require(
@@ -136,6 +137,35 @@ pub(super) fn debit(
             && s[ACTIVE] == 1
             && num(&s, VERSION) == num(x, 74),
     )?;
+    // Settle title and price in one transaction. The unique obligation commits
+    // to the exact mint and club. No token account exists for free players.
+    if starter {
+        let vendor = &a[14];
+        let title = &a[15];
+        require(
+            vendor.is_signer
+                && *vendor.key == key(pool, 64)
+                && *title.owner == TOKEN
+                && title.key != a[4].key,
+        )?;
+        let mint = title.try_borrow_data()?;
+        require(
+            mint.len() == 82
+                && mint[0..4] == [0; 4]
+                && num(&mint, 36) == 1
+                && mint[44] == 0
+                && mint[45] == 1
+                && mint[46..50] == [0; 4],
+        )?;
+        let product = format!(
+            r#"["founder-product","{}","founderStarter","{}"]"#,
+            id, title.key
+        );
+        require(
+            solana_program::hash::hash(product.as_bytes()).to_bytes() == key(x, 34).to_bytes(),
+        )?;
+        move_tokens(&a[16], &a[17], vendor, title.key, a[i + 1].key, 1, &[])?;
+    }
     // Reserve against the cap once. Failed CPIs roll back. Frozen reservations retain their original purpose.
     if x[0] == 130 {
         let off = if pool[185] < 7 { LEFT } else { CREDIT };

@@ -16,17 +16,17 @@ import {treasuryWorld,freshId} from './treasury-world.mjs';
 import {appearanceOrder,treasury} from '../src/treasury.js';
 import {verifyPosting,reconcile} from '../src/treasury-journal.js';
 
-export function register(store,key){
+export function register(store,key,preferred='Chestnut Vale'){
   const wallet=String(key.publicKey),origin='http://localhost:4173';
   const sign=(action,params)=>{
     const order={origin,wallet,action,params,id:'',rev:0,epoch:0,nonce:randomBytes(24).toString('hex'),expires:Date.now()+60000};
     const signature=Buffer.from(ed25519.sign(Buffer.from(clubMessage(order)),key.secretKey.slice(0,32))).toString('base64');
     store.office.submit(wallet,origin,{order,signature});
   };
-  sign('reserve',{name:'Chestnut Vale'});
+  sign('reserve',{name:preferred});
   const {handle,name,expires}=store.office.view(wallet).hold;
   sign('confirm',{handle,name,expires});
-  return store.office.view(wallet).clubs[0];
+  return store.office.view(wallet).clubs.find(c=>c.role==='owner');
 }
 async function browserReceipt(file,key,signature){
   const server=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{

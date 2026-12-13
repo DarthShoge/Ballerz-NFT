@@ -67,6 +67,19 @@ export function verifyPosting(bank,job,signature,result){
   if(action==='open')Object.assign(entry,{source:terms.source,purpose:terms.purpose,unit:terms.unit,
     club:address(terms.club),recipient:address(terms.recipient),funder:address(terms.funder)});
   if(action==='move')entry.to=address(terms.to);
+  if(terms.delivery){
+    ensure(action==='pay' && terms.founder);
+    const mint=address(terms.delivery);
+    const change=owner=>{
+      const row=rows=>rows.filter(r=>r.mint===mint && r.owner===owner && r.programId===String(TOKEN_PROGRAM_ID)
+        && r.uiTokenAmount.decimals===0);
+      const pre=row(meta.preTokenBalances),post=row(meta.postTokenBalances);
+      ensure(pre.length===1 && post.length===1 && pre[0].accountIndex===post[0].accountIndex);
+      return money(Number(post[0].uiTokenAmount.amount))-money(Number(pre[0].uiTokenAmount.amount));
+    };
+    ensure(change(address(terms.recipient))===-1 && change(String(bank.clubVault(terms.founder.club)))===1);
+    entry.delivery=mint;
+  }
   if(action==='pay')entry.recipient=address(terms.recipient);
   return entry;
 }

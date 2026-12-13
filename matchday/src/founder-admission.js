@@ -402,7 +402,8 @@ export function founders(db,clock,treasury){
       check(pool.available>=pool.unit && balance>=pool.unit,'Insufficient restricted budget.');
     }
     const action=previous?(previous.action==='reserve'?'accrue':'pay'):'reserve';
-    return {action,id,terms:{founder:terms,amount:pool.unit,recipient:pool.recipient,reference}};
+    const delivery=action==='pay' && pool.purpose==='founderStarter'?{delivery:product}:{};
+    return {action,id,terms:{founder:terms,amount:pool.unit,recipient:pool.recipient,reference,...delivery}};
   }
   function appearance(state,fixtureId,side){
     const a=state.budgetApproval;
@@ -412,5 +413,12 @@ export function founders(db,clock,treasury){
     const pool=treasury.ledger('test').pools.get(a.sides[side].pool);
     return appearanceOrder(state,fixtureId,pool,side);
   }
-  return {admin,signed,slots,rotation,advance,summary,view,membership,payment,appearance,withdrawal};
+  function recruitment(id){
+    const r=get(id);
+    if(!active(r) || !r.started || r.frozen || r.activeUntil<=clock() || club(id).pending)return null;
+    const ledger=treasury.ledger('test'),s=ledger.seats.get(id);
+    if(!coverage(ledger,id,r.rank,false) || (s && !s.active))return null;
+    return {group:hash(['draw',r.controller]),left:s?.left??5000000};
+  }
+  return {admin,signed,slots,recruitment,fixture,rotation,advance,summary,view,membership,payment,appearance,withdrawal};
 }

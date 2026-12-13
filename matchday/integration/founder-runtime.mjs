@@ -1,3 +1,6 @@
+import {hash} from '../src/paid-term.js';
+import {PublicKey} from '@solana/web3.js';
+import {createAssociatedTokenAccountIdempotentInstruction as createATA} from '@solana/spl-token';
 import {overlappingBids} from './founder-draw.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,11 +10,12 @@ import {termWorld} from './term-world.mjs';
 import {DAY} from '../src/paid-term.js';
 
 test('rank and group are consumed once, credits are capped and provider payments freeze through rotation',()=>{
-  const {bank,svm,send,create,first,other,a,b,buyer,seller,ix,balance,amount,guardian,next,epoch,time}=treasuryWorld(12000000);
+  const {bank,svm,send,create,first,other,a,b,buyer,seller,ix,balance,amount,caller,mintToken,guardian,next,epoch,time}=treasuryWorld(12000000);
   const club=seller.read().id,group=freshId();
   const state=()=>founderState(svm.getAccount(bank.seat(club)).data);
   const grant={club,group,owner:a.publicKey,rank:1,version:0,revision:seller.read().rev};
-  const vendor=buyer.address;
+  const vendor=caller.publicKey;
+  send(createATA(bank.worker,bank.account(vendor),vendor,bank.bb));
   create(first,{purpose:'founderStarter',recipient:vendor,amount:5250000,unit:250000});
   create(other,{purpose:'founderKit',recipient:vendor,amount:300000,unit:5000});
   const product=(id,n,founder,reference=freshId(),recipient=vendor)=>['reserve','accrue','pay'].map(action=>
@@ -27,8 +31,22 @@ test('rank and group are consumed once, credits are capped and provider payments
   const member={...grant,version:1};
   const redirected=product(first,250000,member,freshId(),a.publicKey);
   send(redirected,[a],true);assert.equal(state().left,5000000);
-  const signed=product(first,250000,member);
-  send(signed,[a]);send(signed,[a],true);
+  const packageFor=(founder,price=250000)=>{
+    const title=mintToken([[caller,1]]);
+    send(seller.setup(title));
+    const reference=new PublicKey(hash(JSON.stringify(['founder-product',club,'founderStarter',String(title)])));
+    const ops=product(first,price,founder,reference);
+    const delivery=ix('pay',first,{reference,amount:price,recipient:vendor,founder,delivery:title});
+    return {title,ops:[...ops.slice(0,2),delivery],missing:ops};
+  };
+  const signed=packageFor(member);
+  send(signed.missing,[a],true);
+  const wrong=packageFor(member);
+  send([...signed.ops.slice(0,2),wrong.ops[2]],[a,caller],true);
+  assert.equal(state().left,5000000);
+  send(signed.ops,[a,caller]);send(signed.ops,[a,caller],true);
+  assert.equal(amount(seller.vault(signed.title)),1);
+  send(seller.ix('list',a,{mint:wrong.title,price:1,expiry:epoch+100}),[a],true);
   const stale=product(other,5000,member);
   send(bank.membership('freeze',member));send(stale,[a],true);
   send(bank.membership('resume',{...member,version:2}),[a]);
@@ -42,13 +60,13 @@ test('rank and group are consumed once, credits are capped and provider payments
   send(product(first,250000,rotated),[a],true);
   rotated.owner=next.publicKey;
   assert.equal(state().left,4750000);
-  for(let i=0;i<19;i++)send(product(first,250000,rotated),[next]);
-  send(product(first,250000,rotated),[next],true);
+  for(let i=0;i<19;i++)send(packageFor(rotated).ops,[next,caller]);
+  send(packageFor(rotated).ops,[next,caller],true);
   assert.equal(balance(first),250000);
   for(let i=0;i<50;i++)send(product(other,5000,rotated),[next]);
   send(product(other,5000,rotated),[next],true);
   assert.equal(state().credit,0);assert.equal(state().left,0);
-  assert.equal(amount(buyer.treasury),5254000);
+  assert.equal(amount(bank.account(vendor)),5250000);
 });
 test('signed control correction returns overlapping escrow before allowing one replacement entry',()=>{
   const {title,a,b,time,send,cash}=termWorld();

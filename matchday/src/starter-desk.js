@@ -1,0 +1,362 @@
+import {randomBytes} from 'node:crypto';
+import {PublicKey} from '@solana/web3.js';
+import {stock,clubStock,digest,draw,drawWinner,replace,quote} from './starter-stock.js';
+import {lineup,allowance,legalXI,playSheets} from './squad-cover.js';
+import {requireClub as check} from './club-names.js';
+import {incomingStatus} from './incoming-transfers.js';
+import {wageAllocation,starterClaim} from './founder-admission.js';
+import {appearanceSides} from './appearance-rewards.js';
+
+const day=86400000;
+const catalogue=stock();
+const players=new Map([...catalogue.squads.flat(),...catalogue.pool].map(p=>[p.id,p]));
+const ids=rows=>rows.map(p=>p.id);
+const rows=list=>list.map(id=>players.get(id));
+const token=s=>typeof s==='string' && /^[a-z0-9-]{1,60}$/.test(s);
+const key=s=>typeof s==='string' && new PublicKey(s).toBase58()===s && s!==String(PublicKey.default);
+
+// All owner commands share the signed Club office transaction. Only the operator
+// can publish stock, verify absences, open a round or import a finalized delivery.
+export function starterDesk(db,clock,admission,treasury){
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS starter_teams(club TEXT PRIMARY KEY, doc TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS starter_rounds(id TEXT PRIMARY KEY, doc TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS starter_games(id TEXT PRIMARY KEY, doc TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS starter_due ON starter_games(json_extract(doc,'$.deadline'))
+      WHERE json_extract(doc,'$.result') IS NULL;
+    CREATE TABLE IF NOT EXISTS starter_titles(player TEXT PRIMARY KEY,mint TEXT UNIQUE NOT NULL);
+    CREATE TABLE IF NOT EXISTS starter_receipts(id TEXT PRIMARY KEY,club TEXT,doc TEXT NOT NULL);
+  `);
+  const one=(q,...args)=>db.prepare(q).get(...args);
+  const club=id=>JSON.parse(one('SELECT doc FROM office_clubs WHERE id=?',id)?.doc??'null');
+  const read=id=>JSON.parse(one('SELECT doc FROM starter_teams WHERE club=?',id)?.doc??'null');
+  const round=id=>id && JSON.parse(one('SELECT doc FROM starter_rounds WHERE id=?',id).doc);
+  const game=id=>id && JSON.parse(one('SELECT doc FROM starter_games WHERE id=?',id).doc);
+  const title=id=>one('SELECT mint FROM starter_titles WHERE player=?',id)?.mint;
+  function save(team){
+    team.version++;
+    db.prepare('INSERT OR REPLACE INTO starter_teams VALUES(?,?)').run(team.id,JSON.stringify(team));
+  }
+  function ensure(id){
+    const prior=read(id);
+    if(prior)return prior;
+    check(club(id));
+    const t={id,version:0,roster:clubStock(id),academy:clubStock(id,true),absence:{},usage:{},history:[]};
+    save(t);return t;
+  }
+  function putGame(g){
+    db.prepare('INSERT OR REPLACE INTO starter_games VALUES(?,?)').run(g.id,JSON.stringify(g));
+  }
+  function used(t,year){
+    return t.usage[year]??{normal:0,injury:0};
+  }
+  function available(t){
+    const c=club(t.id);
+    const status=admission.recruitment(t.id);
+    return c && !c.pending && status && status.group===t.group &&
+      incomingStatus(db,t.id,clock()).status==='eligible'?status.left:0;
+  }
+  function proposed(t,option,out){
+    const result=replace(rows(t.held),out,players.get(option));
+    const q=quote(result);
+    check(q.fee+q.wage<=available(t),'Check funding, controller and wage status.');
+    return result;
+  }
+  function schedule(id,sides,deadline,year,funded=false){
+    check(token(id) && !one('SELECT 1 FROM starter_games WHERE id=?',id) &&
+      Number.isSafeInteger(deadline) && deadline>=clock()+day && deadline<8640000000000000 &&
+      Number.isSafeInteger(year) && year>0 && sides.length===2 && sides[0]!==sides[1]);
+    const g={id,sides,year,deadline,funded,seed:randomBytes(32).toString('hex')};
+    for(const side of sides){
+      if(side===null)continue;
+      const t=ensure(side);
+      check(!t.game || game(t.game).result,'Finish the current fixture first.');
+      t.game=id;t.sheet=null;t.active=true;save(t);
+    }
+    putGame(g);
+  }
+  function open(cmd){
+    const {id,seed,commit,entries}=cmd;
+    check(token(id) && Array.isArray(entries) && entries.length%2===0 && typeof commit==='string' && /^[a-f0-9]{64}$/.test(commit));
+    const order=draw(seed,entries.map(e=>e.club));
+    const now=clock(),groups=new Set(),later=!!cmd.later;
+    const r={id,seed,commit,order,opens:now,closes:now+2*day,year:cmd.year,later,
+      options:ids(catalogue.pool),pairs:entries.map(e=>e.club)};
+    check(Number.isSafeInteger(r.year) && r.year>0);
+    if(later){
+      const prev=round(cmd.later);
+      check(prev?.published && prev.year===r.year && !prev.next && prev.results.every(x=>read(x.winner).bought));
+      r.options=prev.remaining;
+      prev.next=id;db.prepare('UPDATE starter_rounds SET doc=? WHERE id=?').run(JSON.stringify(prev),prev.id);
+    }else check(!one('SELECT 1 FROM starter_rounds'),'Pilot stock already allocated.');
+    for(const e of entries){
+      const t=ensure(e.club),s=admission.recruitment(e.club);
+      check(s && !groups.has(s.group) && !club(t.id).pending && ['upper','lower'].includes(e.tier));
+      groups.add(s.group);
+      check(!t.bought && !t.approved && (later?t.round===cmd.later && !t.won:!t.round));
+      if(!later)t.held=ids(catalogue.squads[order.indexOf(t.id)]);
+      t.round=id;t.tier=e.tier;t.group=s.group;t.choice=null;t.won=null;
+      check(available(t)>=quote(rows(t.held)).fee+quote(rows(t.held)).wage);
+      save(t);
+    }
+    db.prepare('INSERT INTO starter_rounds VALUES(?,?)').run(id,JSON.stringify(r));
+    return r;
+  }
+  function publish({id,secret}){
+    const r=round(id),now=clock();
+    check(typeof secret==='string' && secret.length>0 && secret.length<=128 && !r.published && now>=r.closes && digest('reveal',secret)===r.commit,'Draw closed, early or wrong reveal.');
+    const seed=digest('lottery',r.seed,secret);
+    const teams=r.order.map(read);
+    r.results=[];r.remaining=[];
+    for(const option of r.options){
+      const contenders=teams.filter(t=>t.choice?.option===option && t.choice.owner===club(t.id).owner &&
+        t.choice.cost<=available(t)).map(t=>t.id).sort();
+      if(!contenders.length){r.remaining.push(option);continue;}
+      const winner=drawWinner(seed,option,contenders);
+      const t=teams.find(t=>t.id===winner);
+      proposed(t,option,t.out);
+      t.won=option;
+      r.results.push({option,contenders,winner});
+    }
+    r.published=now;r.deadline=now+day;r.secret=secret;
+    for(const t of teams){
+      t.outcome=t.won?'won':t.choice?'original retained':'default';
+      // Bids are soft holds only. No treasury instruction exists before purchase approval.
+      t.choice=null;save(t);
+    }
+    db.prepare('UPDATE starter_rounds SET doc=? WHERE id=?').run(JSON.stringify(r),id);
+    return r;
+  }
+  function pack(t){
+    const list=t.won?replace(rows(t.held),t.out,players.get(t.won)):rows(t.held);
+    return list.map(p=>({...p,mint:title(p.id)}));
+  }
+  function sheetData(t,g){
+    const {xi,available:fit}=lineup(t.roster,t.absence,[g.id,t.id]);
+    const cover=allowance(t.roster,t.absence,used(t,g.year));
+    const other=g.sides.find(id=>id!==t.id);
+    return {fixture:g.id,opponent:other?club(other).name:'Riverside XI (team AI)',deadline:g.deadline,
+      xi,fit,cover,receipt:t.sheet?.receipt,result:g.result,computer:!other};
+  }
+  function view(id){
+    const t=ensure(id),r=round(t.round),g=game(t.game);
+    const proposed=r?pack(t):catalogue.squads[0];
+    const data={version:String(t.version),active:!!t.active,players:t.roster,academy:t.academy,
+      legal:legalXI(t.roster),projected:legalXI(t.roster.filter(p=>!t.retiring?.includes(p.id))),
+      free:digest('free',id,ids(t.roster)),sheet:g?sheetData(t,g):null,history:t.history,
+      offer:proposed,quote:quote(proposed),pool:r?rows(r.options):catalogue.pool};
+    if(r){
+      if(!r.published)data.pool=data.pool.map(option=>({...option,terms:Object.fromEntries(
+        proposed.filter(x=>x.position===option.position).map(x=>{
+          const q=quote(replace(proposed,x.id,option));
+          return [x.id,{...q,hash:digest(r.id,t.id,x.id,option,q)}];
+        }))}));
+      data.draw={...r,tier:t.tier,choice:t.choice?.option,hold:t.choice?.cost??0,outcome:t.outcome,
+        bought:!!t.bought,approved:!!t.approved,available:available(t),
+        ready:proposed.every(p=>!!p.mint),orderHash:digest(r.id,id,proposed)};
+    }
+    return data;
+  }
+  function sign(c,action,p,owner){
+    const t=ensure(c.id),r=round(t.round),now=clock();
+    check(p.version===String(t.version) && !c.pending,'Refresh your squad before signing.');
+    if(action==='squadFree'){
+      check(owner && !t.active && !t.approved && p.offer===digest('free',t.id,ids(t.roster)));
+      schedule('cup-'+digest(t.id).slice(0,32),[t.id,null],now+2*day,1);
+      return;
+    }
+    if(action==='squadPromote'){
+      check(owner && t.academy.length && (!t.game || game(t.game).result || game(t.game).deadline>now));
+      const player=t.academy.find(x=>x.id===p.player);
+      check(player && t.roster.length<30);
+      t.academy=t.academy.filter(x=>x!==player);
+      t.roster.push(player);save(t);return;
+    }
+    if(action==='squadSheet'){
+      const g=game(t.game);
+      check(g && p.fixture===g.id && now<g.deadline && !g.result,'Lineup deadline passed.');
+      const {xi,fit}=sheetData(t,g);
+      const chosen=p.xi.split(',');
+      check(chosen.length===11 && new Set(chosen).size===11);
+      const pool=[...fit,...xi.filter(x=>x.kind==='stand-in')];
+      check(chosen.every((id,i)=>pool.find(x=>x.id===id)?.position===xi[i].position));
+      const receipt={fixture:g.id,receivedAt:now,deadline:g.deadline,xi:chosen,number:digest(t.id,g.id,now,t.version,chosen)};
+      t.sheet={receipt};
+      db.prepare('INSERT INTO starter_receipts VALUES(?,?,?)').run(receipt.number,t.id,JSON.stringify(receipt));
+      save(t);return;
+    }
+    check(owner && r && p.round===r.id && !t.approved && !t.bought);
+    if(action==='squadBid'){
+      check(!r.published && now<r.closes && r.options.includes(p.option),'Recruitment window closed.');
+      const next=proposed(t,p.option,p.out),q=quote(next);
+      check(p.terms===digest(r.id,t.id,p.out,players.get(p.option),q));
+      t.out=p.out;t.choice={option:p.option,cost:q.fee+q.wage,owner:c.owner};
+    }else if(action==='squadKeep'){
+      check(!r.published && now<r.closes);
+      t.choice=null;
+    }else{
+      check(action==='squadApprove' && r.published && now<r.deadline && (!t.game || game(t.game).result || !game(t.game).funded));
+      const team=pack(t),q=quote(team);
+      check(team.every(p=>!!p.mint) && p.order===digest(r.id,t.id,team) &&
+        p.fee===String(q.fee) && p.wages===String(q.wage) && available(t)>=q.fee+q.wage);
+      t.approved={order:p.order,owner:c.owner,year:r.year};
+    }
+    save(t);
+  }
+
+  function order(t){
+    const team=pack(t);
+    check(t.approved && !t.bought && t.approved.owner===club(t.id).owner &&
+      t.approved.order===digest(t.round,t.id,team) && admission.recruitment(t.id)?.group===t.group &&
+      !club(t.id).pending && incomingStatus(db,t.id,clock()).status==='eligible','Recheck ownership and funding.');
+    return team;
+  }
+  function payment(bank,current,player,pool){
+    const t=read(current.id),item=order(t).find(p=>p.id===player);
+    const account=treasury.ledger('test').pools.get(pool);
+    check(item && account?.club===t.id);
+    const wage=account.purpose==='founderWage';
+    check(wage?account.unit===item.wage:account.purpose==='founderStarter' && account.unit===item.fee);
+    return admission.payment(bank,current,pool,wage?{mint:item.mint,year:t.approved.year}:item.mint);
+  }
+  function confirm(t){
+    const team=order(t),ledger=treasury.ledger('test');
+    for(const item of team){
+      const purchase=starterClaim(ledger,t.id,item.mint);
+      check(purchase?.funded===item.fee && ledger.receipts.some(e=>e.signature===purchase.signature && e.delivery===item.mint));
+      check(ledger.receipts.some(e=>e.club===t.id && e.purpose==='founderWage' && e.amount===item.wage &&
+        e.id===wageAllocation(t.id,e.recipient,item.wage,{mint:item.mint,year:t.approved.year})),'Wait for finalized title and payroll.');
+    }
+    // A signed sheet remains valid through its fixture. Finish it before replacing its roster.
+    check(!t.game || game(t.game).result,'Finish the submitted fixture before switching squads.');
+    const r=round(t.round);
+    if(t.won)r.remaining.push(t.out);
+    t.bought=clock();t.active=true;
+    t.academy.push(...t.roster.filter(p=>p.kind==='club-bound' && p.id.startsWith('bound-'+t.id+'-y')));
+    t.roster=team;t.absence={};t.sheet=null;t.game=null;t.retiring=[];
+    r.deadline=Math.max(r.deadline,clock()+day);
+    db.prepare('UPDATE starter_rounds SET doc=? WHERE id=?').run(JSON.stringify(r),r.id);
+    save(t);
+  }
+  function play(id){
+    const g=game(id);
+    check(g && clock()>=g.deadline && !g.result);
+    if(g.funded){
+      const sides=admission.fixture(g.sides,g.deadline);
+      check(sides.every((s,i)=>s.group===g.approved[i].group),'Reconcile fixture control first.');
+    }
+    const cover=[],times=[];
+    const sheets=g.sides.map((side,i)=>{
+      if(!side){
+        const players=clubStock('house');
+        return {id:'house',name:'Riverside XI',players,plan:{formation:'4-4-2',tactic:'balanced',xi:ids(players.slice(0,11))}};
+      }
+      const t=read(side);
+      check(t.game===id);
+      if(!t.sheet)return null;
+      const {xi,fit}=sheetData(t,g);
+      const selected=t.sheet.receipt.xi;
+      const plan=xi.map((p,j)=>fit.find(x=>x.id===selected[j])??p);
+      // Preserve still-eligible selections before filling vacancies.
+      const taken=new Set(selected.filter(k=>fit.some(p=>p.id===k)));
+      for(let j=0;j<11;j++){
+        if(taken.has(selected[j]))continue;
+        const backup=fit.find(p=>p.position===xi[j].position && !taken.has(p.id));
+        if(backup){plan[j]=backup;taken.add(backup.id);}
+        else plan[j]=xi.find(p=>p.kind==='stand-in' && p.position===xi[j].position && !taken.has(p.id));
+        taken.add(plan[j].id);
+      }
+      times[i]=t.sheet.receipt.receivedAt;
+      cover[i]=allowance(t.roster,t.absence,used(t,g.year));
+      const counter=used(t,g.year);
+      if(g.funded && cover[i].charge)counter[cover[i].charge]++;
+      t.usage[g.year]=counter;save(t);
+      return {id:side,name:club(side).name,players:[...plan,...fit.filter(p=>!taken.has(p.id)).slice(0,7)],
+        plan:{formation:'4-4-2',tactic:'balanced',xi:ids(plan)}};
+    });
+    const result=sheets.every(Boolean)?playSheets(sheets,g.seed):
+      sheets.some(Boolean)?{kind:'forfeit',score:sheets[0]?[3,0]:[0,3]}:{kind:'double-forfeit',score:null};
+    const state={schedule:{deadlineAt:g.deadline,kickoffAt:g.deadline,starter:true},computerAway:!g.sides[1],result,
+      plans:sheets.map(s=>s?.plan??null),receivedAt:times,kickoffCover:cover};
+    if(g.funded)state.budgetApproval={fixture:id,sides:g.approved,book:g.book};
+    const eligible=g.funded?appearanceSides(state):[];
+    g.state=state;g.result=result;
+    for(const [i,side] of g.sides.entries()){
+      if(!side)continue;
+      const t=read(side);
+      t.history.push({fixture:id,result,side:i,completion:eligible.includes(i),cover:cover[i]});
+      save(t);
+    }
+    putGame(g);return state;
+  }
+  function admin(cmd){
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      const result=operate(cmd);db.exec('COMMIT');return result;
+    }catch(e){db.exec('ROLLBACK');throw e;}
+  }
+  function operate(cmd){
+    switch(cmd.action){
+      case 'open':return open(cmd);
+      case 'publish':return publish(cmd);
+      case 'catalogue':{
+        for(const [player,mint] of Object.entries(cmd.titles)){
+          check(players.has(player) && key(mint));
+          db.prepare('INSERT INTO starter_titles VALUES(?,?)').run(player,mint);
+        }
+        return;
+      }
+      case 'schedule':{
+        const {id,sides,year,deadline,pools}=cmd;
+        check(Array.isArray(sides) && sides.every(s=>club(s)) && Array.isArray(pools) && pools.length===2);
+        const approval=admission.fixture(sides,deadline);
+        const ledger=treasury.ledger('test');
+        for(const [i,side] of sides.entries()){
+          const t=read(side),r=round(t.round),pool=ledger.pools.get(pools[i]);
+          check(r?.published && year===r.year && deadline>=r.deadline);
+          check(pool?.club===side && pool.purpose==='appearance' && pool.unit===8000 && pool.available>=8000);
+          approval[i].pool=pools[i];
+        }
+        schedule(id,sides,deadline,year,true);
+        putGame({...game(id),approved:approval,book:ledger.pools.get(pools[0]).book});return;
+      }
+      case 'play':return play(cmd.id);
+      case 'result':return game(cmd.id)?.state;
+    }
+    const t=ensure(cmd.club);
+    if(cmd.action==='confirm')return confirm(t);
+    if(cmd.action==='inventory')return view(t.id);
+    check(!t.game || game(t.game).result || clock()<game(t.game).deadline);
+    const list=cmd.players;
+    check(Array.isArray(list) && new Set(list).size===list.length && list.every(k=>t.roster.some(p=>p.id===k)));
+    if(cmd.action==='retiring')t.retiring=list;
+    else if(cmd.action==='retire'){
+      t.roster=t.roster.filter(p=>!list.includes(p.id));t.retiring=[];
+    }else if(['injury','suspended','fit'].includes(cmd.action)){
+      for(const id of list)t.absence[id]=cmd.action==='fit'?null:cmd.action;
+    }else check(false);
+    save(t);
+  }
+  function rotate(id){
+    const t=read(id);
+    if(!t)return;
+    t.choice=null;
+    if(!t.bought)t.approved=null;
+    save(t);
+  }
+  function marketTitle(id,player){
+    const p=read(id)?.roster.find(p=>p.id===player);
+    check(p?.mint && p.kind!=='club-bound' && p.mint===title(player),'Club-bound players cannot be sold or loaned.');
+    return p.mint;
+  }
+  function due(){
+    const waiting=db.prepare("SELECT id FROM starter_games WHERE json_extract(doc,'$.result') IS NULL AND json_extract(doc,'$.deadline')<=?").all(clock());
+    let failure;
+    for(const {id} of waiting){
+      try{admin({action:'play',id});}
+      catch(e){if(!game(id).result)failure=e;}
+    }
+    if(failure)throw failure;
+  }
+  return {admin,sign,view,ensure,rotate,payment,marketTitle,due};
+}

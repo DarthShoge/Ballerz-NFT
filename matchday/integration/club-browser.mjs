@@ -1,3 +1,5 @@
+import {DatabaseSync} from 'node:sqlite';
+import {digest} from '../src/starter-stock.js';
 import {walletLogin} from './wallet-login.mjs';
 import {clubWorld} from './club-world.mjs';
 import {PublicKey,Keypair} from '@solana/web3.js';
@@ -76,6 +78,18 @@ test('Solflare playtest from Match centre through name review, appointment, frie
     await click(page,'Reserve name');
     await click(page,'Confirm rename');
     const renamed=current();
+    await page.getByText('Preview funded recruitment',{exact:true}).click();
+    await page.getByText('Compare players',{exact:true}).waitFor();
+    await page.getByText(/Full swap pool/).click();
+    await page.getByRole('button',{name:/^Compare /}).nth(3).click();
+    await click(page,'Use free squad');
+    assert.ok(!current().squad.sheet.receipt);
+    await click(page,'Submit competitive sheet');
+    await page.getByText(/Sheet received/).waitFor();
+    await page.getByText(/Review starting XI/).click();
+    await click(page,'Revise competitive sheet');
+    assert.equal(current().squad.sheet.receipt.xi.length,11);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     const admin=cmd=>JSON.parse(execFileSync(process.execPath,
       [fileURLToPath(new URL('../scripts/founder-review.mjs',import.meta.url)),file],
       {input:JSON.stringify(cmd),encoding:'utf8'}));
@@ -94,6 +108,43 @@ test('Solflare playtest from Match centre through name review, appointment, frie
     await page.getByText(/250,000 test BB/).waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.ok(!(await (await guardian.request(origin+'/api/office')).text()).includes(queue().ticket));
+    // Temporary browser fixture only. The Agave journey tests production posting verification.
+    const rival=await member(1080);
+    await rival.page.goto(url);
+    await rival.page.getByLabel('Club name',{exact:true}).fill('Zephyr Meadow');
+    await click(rival.page,'Reserve name');await click(rival.page,'Register club');
+    await rival.page.getByText('Founder admission',{exact:true}).click();
+    await click(rival.page,'Use game credential');
+    const peer=admin({action:'queue'})[1];
+    admin({...peer,action:'verify',person:'c'.repeat(64),controller:'d'.repeat(64)});
+    const seedDB=new DatabaseSync(file);
+    try{
+      for(const club of [c.id,peer.club]){
+        for(const [purpose,unit,amount] of [['founderStarter',250000,5000000],['founderKit',5000,250000],['prize',1000,2700000]]){
+          const id=club+purpose;
+          const entry={id,club,source:'initial',purpose,unit,amount,action:'open',network:'test',fee:0,rent:0,funder:'pilot'};
+          seedDB.prepare("INSERT INTO treasury_postings VALUES('test',?,?)").run(id,JSON.stringify(entry));
+        }
+      }
+    }finally{seedDB.close();}
+    const starts=Date.now()+5*86400000;
+    for(const [seat,target] of [['home',page],['away',rival.page]]){
+      admin({action:'invite',starts,round:'one',seat});
+      await target.reload();await click(target,'Accept funded place');
+    }
+    store.office.starters.admin({action:'open',id:'intake',year:1,seed:'a'.repeat(64),commit:digest('reveal','synthetic'),
+      entries:[{club:c.id,tier:'lower'},{club:peer.club,tier:'upper'}]});
+    await page.reload();await rival.page.reload();
+    await click(page,'Choose for draw');await click(rival.page,'Choose for draw');
+    assert.equal(current().squad.draw.choice,'option-3');
+    await click(page,'Keep original squad');
+    assert.equal(current().squad.draw.hold,0);
+    await click(page,'Choose for draw');
+    const later=openStore(file,()=>Date.now()+2*86400000);
+    try{later.office.starters.admin({action:'publish',id:'intake',secret:'synthetic'});}finally{later.close();}
+    await page.reload();await rival.page.reload();
+    const results=await Promise.all([page,rival.page].map(p=>p.getByText(/Draw published/).textContent()));
+    assert.ok(results.some(s=>s.includes('won')) && results.some(s=>s.includes('original retained')));
     await page.getByText('Staff and recovery').click();
     await page.getByLabel('New guardian public address').fill(guardian.wallet);
     await click(page,'Invite guardian');

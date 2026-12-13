@@ -444,3 +444,7 @@ The audit runs against the local validator while settlement is paused. It reads 
 ### Founder playtest
 
 Sign in, open **Club office**, register a club and choose **Founder admission**. A reviewer processes both verification routes off the web server. Refresh the office to see the decision or funded invitation. Use synthetic game credentials only. See the [operator exercise and settlement checks](../docs/adr/0016-founder-admission.md).
+
+### First squad playtest
+
+In **Club office**, register a club, choose **Use free squad**, then **Review starting XI** and **Submit competitive sheet**. Check the dated receipt. Practice friendlies are optional. **Preview funded recruitment** compares the suggested squad with the full swap pool. Actual funded draws require the [league operator workflow](../docs/adr/0017-starter-squads.md).

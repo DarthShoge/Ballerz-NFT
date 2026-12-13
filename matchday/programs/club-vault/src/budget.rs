@@ -113,7 +113,7 @@ pub(super) fn run(program: &Pubkey, a: &[AccountInfo], x: &[u8]) -> ProgramResul
             require(
                 source != 2
                     && match purpose {
-                        5 => matches!(unit, 200000 | 250000),
+                        5 => matches!(unit, 200000 | 250000 | 1000000),
                         6 => unit <= 5000000,
                         7 => unit == 5000,
                         8 => unit == 10000,
@@ -189,7 +189,13 @@ pub(super) fn run(program: &Pubkey, a: &[AccountInfo], x: &[u8]) -> ProgramResul
     } else {
         require(x.len() == 74)?;
     }
-    let extra = if d[USE] >= 5 { 3 } else { 0 };
+    let extra = if op == 132 && d[USE] == 5 {
+        7
+    } else if d[USE] >= 5 {
+        3
+    } else {
+        0
+    };
     let receipt = &a[9];
     let (record, b) =
         Pubkey::find_program_address(&[b"obligation", book.as_ref(), reference.as_ref()], program);
