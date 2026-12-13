@@ -1,3 +1,4 @@
+import {walletLogin} from './wallet-login.mjs';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
@@ -41,8 +42,10 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
   try {
     const [output]=await once(server.stdout,'data');
     const origin=String(output).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+    const login=await walletLogin(origin,managers.borrower);
+    const parentLogin=await walletLogin(origin,managers.parent);
     async function api(path,token,body) {
-      const response=await fetch(origin+'/api/fixtures'+path,{method:body===undefined?'GET':'POST',
+      const response=await login.request(origin+'/api/fixtures'+path,{method:body===undefined?'GET':'POST',
         headers:token?{authorization:'Bearer '+token}:{},body:JSON.stringify(body)});
       const data=await response.json();assert.ok(response.ok,data.error);return data;
     }
@@ -59,8 +62,8 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     write();
     assert.equal((await api('/'+id,key)).transfers[0].reference,pending.reference);
     browser=await chromium.launch();
-    const page=await browser.newPage();
-    await page.addInitScript(({id,key})=>sessionStorage.setItem('ballerz.fixture.'+id,key),{id,key:away.key});
+    const page=await login.page(browser);
+    await page.addInitScript(({id,key,wallet})=>sessionStorage.setItem('ballerz.'+wallet+'.fixture.'+id,key),{id,key:away.key,wallet:login.wallet});
     await page.goto(origin+'/?fixture='+id);
     const registration=page.locator('section.registration');
     await registration.getByText(/Awaiting finalized settlement/).waitFor();
@@ -177,8 +180,8 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     assert.ok(borrowerView.clubs[0].squad.some(p=>p.id==='northbank-7'));
     assert.ok(!JSON.stringify(borrowerView).includes(agreement.terms.id));
     assert.deepEqual((await api('/'+id,away.key)).plans,sheet.plans);
-    const borrowerPage=await browser.newPage();
-    await borrowerPage.addInitScript(({id,key})=>sessionStorage.setItem('ballerz.fixture.'+id,key),loanGame);
+    const borrowerPage=await login.page(browser);
+    await borrowerPage.addInitScript(({id,key,wallet})=>sessionStorage.setItem('ballerz.'+wallet+'.fixture.'+id,key),{...loanGame,wallet:login.wallet});
     await borrowerPage.goto(origin+'/?fixture='+loanGame.id);
     await borrowerPage.getByText(/On loan to Northbank Athletic for this fixture/).waitFor();
     const ready=borrowerPage.waitForResponse(r=>r.url().endsWith('/ready') && r.request().method()==='POST');
@@ -206,7 +209,7 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
         assert.equal(Math.round(experience.playedMs/60000),minutes);
         assert.equal(experience.creditedMs,Math.min(experience.playedMs,5400000));
         assert.ok(experience.roles.every(r=>r.skills.includes('decisions') || r.skills.includes('offBall')));
-        const page=await browser.newPage();
+        const page=await parentLogin.page(browser);
         try {
           const manager=managers.parent, wallet=String(manager.publicKey);
           await page.exposeFunction('signExperienceReport',bytes=>{
@@ -284,9 +287,9 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
         } finally {await page.close();}
       } finally {ledger.close();}
       const url=origin+'/api/loans/'+agreement.terms.id;
-      assert.equal((await (await fetch(url)).json()).matchMinutes,minutes);
+      assert.equal((await (await login.request(url)).json()).matchMinutes,minutes);
     } finally {store.close();}
-    const buyerPage=await browser.newPage();
+    const buyerPage=await login.page(browser);
     await buyerPage.goto(origin);
     await buyerPage.getByRole('link',{name:'Transfer listings'}).click();
     await buyerPage.getByRole('link',{name:'Review loan and suspension terms'}).click();
@@ -298,7 +301,7 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
       configFile,String(trial.listing.playerMint),'1'],{env});
     await buyerPage.getByRole('button',{name:'Refresh review'}).click();
     await buyerPage.getByText(/1 match.*Verified/).waitFor();
-    let [{report}]=await (await fetch(origin+'/api/buyer-reviews')).json();
+    let [{report}]=await (await login.request(origin+'/api/buyer-reviews')).json();
     await buyerPage.getByText(/Year 1 retirement chance: 20%.*A buyer starts a new service spell/).waitFor();
     const wallet=String(managers.borrower.publicKey);
     await buyerPage.exposeFunction('reviewSignature',bytes=>{
@@ -322,8 +325,8 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     const matchStore=openStore(fixtureDb);
     try {
       approveFixture(matchStore,accounts,serving.id);
-      const suspendedPage=await browser.newPage();
-      await suspendedPage.addInitScript(({id,key})=>sessionStorage.setItem('ballerz.fixture.'+id,key),serving);
+      const suspendedPage=await login.page(browser);
+      await suspendedPage.addInitScript(({id,key,wallet})=>sessionStorage.setItem('ballerz.'+wallet+'.fixture.'+id,key),{...serving,wallet:login.wallet});
       await suspendedPage.goto(origin+'/?fixture='+serving.id);
       await suspendedPage.getByText(/Suspended for this fixture/).waitFor();
       await suspendedPage.close();
@@ -339,17 +342,17 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
       assert.ok(final.engineVersion && !final.kind);
       assert.ok(final.performances.flat().every(p=>p.playerId!=='northbank-7'));
     } finally {matchStore.close();}
-    const staleReview=await fetch(origin+'/api/buyer-reviews/acknowledge',{method:'POST',
+    const staleReview=await login.request(origin+'/api/buyer-reviews/acknowledge',{method:'POST',
       headers:{'Content-Type':'application/json'},body:JSON.stringify({wallet,mint:trial.listing.playerMint,signature:staleSignature})});
     assert.equal(staleReview.status,409);
-    [{report}]=await (await fetch(origin+'/api/buyer-reviews')).json();
+    [{report}]=await (await login.request(origin+'/api/buyer-reviews')).json();
     assert.equal(report.suspension.remaining,0);
     await buyerPage.getByRole('button',{name:'Refresh review'}).click();
     await buyerPage.getByText(/0 matches · Verified/).waitFor();
     // Run the real API and validator with a game clock at the four-week boundary.
     // Seed a closed wage balance in this disposable fixture, as payroll settlement
     // and partial/full repayment are exercised separately in wage-payroll.mjs.
-    const db=new DatabaseSync(fixtureDb), recallPage=await browser.newPage();
+    const db=new DatabaseSync(fixtureDb), recallPage=await parentLogin.page(browser);
     try {
       const now=startAt+4*GAME_WEEK_MS;
       const settings={...JSON.parse(JSON.stringify(config)),genesis:await rpc.getGenesisHash()};
@@ -388,7 +391,7 @@ export async function registrationJourney(rpc,world,trial,journal,settle,manager
     } finally {await recallPage.close();db.close();}
     // The pending request changes the inherited terms and requires a fresh acknowledgement.
     const beforeRecall=buyerMessage(report,wallet);
-    [{report}]=await (await fetch(origin+'/api/buyer-reviews')).json();
+    [{report}]=await (await login.request(origin+'/api/buyer-reviews')).json();
     assert.notEqual(buyerMessage(report,wallet),beforeRecall);
     await buyerPage.getByRole('button',{name:'Refresh review'}).click();
     await buyerPage.getByText(/Recall requested/).waitFor();

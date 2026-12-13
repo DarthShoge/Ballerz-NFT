@@ -6,13 +6,19 @@ Two managers take charge of Northbank Athletic and Eastport Rovers. Each club ha
 
 Choose **Play AI** to kick off immediately with the team sheet shown in the match centre. Expand **Schedule a fixture** to choose a kickoff time for a multiplayer playtest. Eastport selects a starting XI by position and opens in a counterattacking 4-4-2. Its manager reviews the score and fatigue at 55, 69 and 80 minutes, adjusts the team instructions and can queue a like-for-like substitution at a stoppage. **Invite a manager** starts a two-manager friendly.
 
-From this folder, use Node.js 22.13 or newer. The match engine and web server use Node built-ins. The optional Devnet settlement CLI uses the Solana packages in the lockfile.
+Use Node.js 22.13 or newer with the locked dependencies installed. Open the site in your dedicated Ballerz Chrome profile with Solflare on Devnet. Choose **Connect Solflare** and sign the message showing the local domain and wallet. No network fee is required to enter. Transfers and club approvals still have separate review screens.
 
 ```sh
 node server.js
 ```
 
-Open http://127.0.0.1:4173 and create a friendly to manage Northbank. Copy the away invitation and open it in another browser profile to manage Eastport. Each browser remembers its own manager key. Keep the fixture URL bookmarked to revisit the report with that browser profile.
+Open http://127.0.0.1:4173 and create a friendly to manage Northbank. Copy the away invitation and open it in another signed-in browser profile to manage Eastport. Fixture keys and drafts are saved separately by wallet in each profile. Old unscoped browser keys are left untouched and cannot automatically reopen a match under a new wallet.
+
+### Wallet-first access
+
+The Devnet playtest requires a verified wallet before sending game pages, scripts or API data. A one-use challenge binds the address, site, network and a two-minute deadline. The server verifies the Ed25519 signature and issues a one-hour, in-memory session using an HttpOnly, SameSite=Strict cookie. Reopening a link during that session preserves its destination. Use **Sign out** to revoke access across tabs. The app also signs out on wallet disconnect or account change events. Restarting the server expires all sessions.
+
+Any wallet can enter the shared playtest. Signing in alone cannot approve a club operation. Fixture access still uses separate manager keys. For shared computers use separate browser profiles since browser storage is accessible within a profile. The HTTP server targets trusted loopback development only. Cookies can reach other services on the same hostname. Use an isolated HTTPS origin, Secure cookies and deployment-specific session controls before hosting. The broader club permission and recovery work remains under [S05-03](../docs/studio/backlog.md#s05-03) and [S05-05](../docs/studio/backlog.md#s05-05).
 
 ### Run a funded Devnet fixture
 

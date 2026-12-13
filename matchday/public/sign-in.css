@@ -1,0 +1,24 @@
+*{box-sizing:border-box}
+:root{--lime:#d4fa73;color:#faf9f1;background:#10271f;font-family:system-ui,sans-serif}
+body{margin:0;min-height:100svh;position:relative;isolation:isolate;overflow-x:hidden;background:radial-gradient(ellipse at 86% 47%,#235740,transparent 65%);padding:0 clamp(24px,8vw,165px)}
+header{height:100px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #eefff42b}
+strong{font:bold italic 34px/1 Arial,sans-serif;letter-spacing:-2px;-webkit-text-stroke:1.4px}
+strong i{display:inline-block;width:20px;height:20px;transform:skew(-21deg) rotate(-10deg);margin-right:12px;background:repeating-linear-gradient(90deg,var(--lime) 0 4px,transparent 4px 7px)}
+span,.label{color:var(--lime)}
+small,.label{font-size:11px;text-transform:uppercase;letter-spacing:1.8px;font-weight:750}
+small:before{content:'';display:inline-block;margin-right:10px;border-radius:50%;width:7px;height:7px;background:var(--lime)}
+main{display:flex;align-items:center;min-height:calc(100svh - 100px);padding:65px 0 100px}
+.copy{max-width:560px}
+h1{font-size:clamp(50px,6.8vw,106px);letter-spacing:-.067em;line-height:.97;margin:23px 0;font-weight:800}
+p{color:#c9d9ce;max-width:380px;font-size:18px;line-height:1.5;margin:0 0 32px}
+button{border:0;border-radius:8px;padding:17px 22px;cursor:pointer;color:#10271f;background:var(--lime);font:750 17px system-ui;width:min(100%,355px);text-align:left}
+button span{float:right;color:inherit;font-size:24px;line-height:20px}
+button:hover{background:#e5ffa3}
+button:focus-visible{outline:3px solid white;outline-offset:4px}
+button:disabled{opacity:.65;cursor:wait}
+.note,#status{font-size:14px;line-height:1.5;margin-top:14px;color:#b7cbbe}
+#status{margin-bottom:0;color:#fff}#status:empty{display:none}
+#copy{background:none;color:var(--lime);font-size:14px;padding:10px 0;text-decoration:underline}
+svg{position:absolute;width:52%;right:0;top:18%;transform:rotate(15deg);pointer-events:none}
+.art{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+@media(max-width:800px){header{height:76px}strong{font-size:28px}small{font-size:10px;letter-spacing:1px}main{min-height:calc(100svh - 76px)}svg{top:20%;right:-34%;width:94%;opacity:.28}p{font-size:16px}h1{font-size:clamp(44px,11vw,76px)}}

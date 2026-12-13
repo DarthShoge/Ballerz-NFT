@@ -3,12 +3,17 @@ import { connectInjected, keyOf } from './listing-wallet.js';
 
 const registry=getWallets();
 
+function checkSession(address){
+  if(document.body.dataset.wallet && address!==document.body.dataset.wallet)throw Error('Use your signed-in wallet or sign out first.');
+}
+
 export async function connectLoanWallet() {
   const wallet=registry.get().find(w=>w.name==='Solflare');
   if (wallet?.features['solana:signMessage'] && wallet.features['standard:connect']) {
     const {accounts}=await wallet.features['standard:connect'].connect();
     const account=accounts[0];
     if (!account?.chains.includes('solana:devnet')) throw Error('Select your Ballerz Devnet account in Solflare.');
+    checkSession(account.address);
     return {address:account.address,watch(fn) { return wallet.features['standard:events']?.on('change',fn); },
     async payment(tx){
       if(wallet.accounts[0]?.address!==account.address)throw Error('Reconnect your manager wallet.');
@@ -26,6 +31,7 @@ export async function connectLoanWallet() {
     const injected=window.solflare;
     if (!injected?.signMessage) throw Error('Open this agreement in the browser profile with Solflare installed.');
     const address=(await connectInjected(injected)).toBase58();
+    checkSession(address);
     return {address,async payment(tx){
       if(keyOf(injected.publicKey)?.toBase58()!==address)throw Error('Reconnect your manager wallet.');
       return injected.signTransaction(tx);

@@ -3,9 +3,7 @@ import { getWallets } from '/vendor/wallet-standard.js';
 import { connectInjected, keyOf, standardSolflare } from './listing-wallet.js';
 const el = id => document.getElementById(id);
 const params=new URLSearchParams(location.search);
-const useSolflare=params.get('wallet')==='solflare';
 const registry=getWallets();
-if (useSolflare) el('connect').textContent='Connect Solflare';
 const suggestedPrice=Number(params.get('price'));
 if (Number.isSafeInteger(suggestedPrice) && suggestedPrice>0) el('price').value=String(suggestedPrice);
 let wallet, seller, state, draft, busy=false, generation=0;
@@ -53,14 +51,13 @@ async function run(fn) {
 }
 el('connect').onclick=()=>run(async()=>{
   const standard=registry.get().find(w=>w.name==='Solflare' && w.features['solana:signTransaction']);
-  const fallback=useSolflare ? undefined : (window.phantom?.solana || window.solana);
-  const provider=standard ? standardSolflare(standard) : (window.solflare?.signTransaction ? window.solflare : fallback);
-  if (useSolflare && !provider?.signTransaction) throw Error('Open this page in your Ballerz browser profile with Solflare installed.');
-  if (!provider?.signTransaction) throw Error('Open this page in a Solana wallet browser or connect a compatible wallet extension.');
+  const provider=standard ? standardSolflare(standard) : window.solflare;
+  if (!provider?.signTransaction) throw Error('Open this page in your Ballerz browser profile with Solflare installed.');
   unwatch?.();invalidate();wallet=undefined;seller=undefined;state=null;availability();
   el('message').textContent='Waiting for wallet connection approval…';
   const reset=()=>{invalidate();wallet=undefined;seller=undefined;state=null;el('account').textContent='Wallet changed. Reconnect to review terms.';availability();};
   const publicKey=standard ? await provider.connect() : await connectInjected(provider);
+  if(publicKey.toBase58()!==document.body.dataset.wallet)throw Error('Use your signed-in wallet or sign out first.');
   if (standard) unwatch=provider.watch(reset);
   else {
     provider.on?.('accountChanged',reset);provider.on?.('disconnect',reset);

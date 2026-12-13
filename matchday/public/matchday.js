@@ -69,7 +69,8 @@ profile.addEventListener("close", () => {
     (profileTrigger.isConnected ? profileTrigger : fallback)?.focus({preventScroll: true});
   }
 });
-const memoryKey = fixture => "ballerz.fixture." + fixture;
+const scope = "ballerz." + document.body.dataset.wallet + ".";
+const memoryKey = fixture => scope + "fixture." + fixture;
 const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 const side = () => model?.side ?? 0;
 const active = () => Boolean(id && key && model?.id);
@@ -84,7 +85,7 @@ function saveStored(storage,item,value) { try { storage.setItem(item,value); } c
 function remember(fixture, managerKey) {
   saveStored(sessionStorage,memoryKey(fixture),managerKey);
   saveStored(localStorage,memoryKey(fixture),managerKey);
-  saveStored(localStorage,"ballerz.last",fixture);
+  saveStored(localStorage,scope+"last",fixture);
 }
 function toast(message, duration=4000) {
   clearTimeout(deadline); notice.textContent = message;
@@ -106,7 +107,7 @@ async function api(path,{method="GET",token,body,idempotencyKey}={}) {
 }
 const fixturePath = () => "/api/fixtures/" + encodeURIComponent(id);
 function joinAttemptKey() {
-  const name = "ballerz.join." + id;
+  const name = scope+"join." + id;
   const previous = getStored(sessionStorage,name);
   if(previous) return previous;
   const value = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte=>byte.toString(16).padStart(2,"0")).join("");
@@ -172,7 +173,7 @@ function sheetChanged() {
     draft.xi.join(",") !== orderedLineup(model.clubs[side()], submitted.xi).join(",") || draft.xi.some(id => (draft.duties?.[id] ?? "support") !== (submitted.duties?.[id] ?? "support")) ||
     matchInstructions.some(({id}) => instructionValue(draft, id) !== instructionValue(submitted, id)));
 }
-function draftKey() {return "ballerz.draft." + id + "." + side();}
+function draftKey() {return scope+"draft." + id + "." + side();}
 function restoreDraft(base) {
   if (!active() || locked()) return clonePlan(base);
   try {
@@ -313,7 +314,7 @@ function heading() {
   } else if (model.playtestControls && model.schedule && !model.live && !model.result && model.ready.every(Boolean)) {
     action = button("kickoff-now", "Kick off now");
   }
-  const recent=getStored(localStorage,"ballerz.last");
+  const recent=getStored(localStorage,scope+"last");
   return '<div class="page-heading"><div><div class="eyebrow">Ballerz football</div><h1>Match centre</h1></div><div>'+action+'</div></div>'+
     (!active() && recent?'<p class="hint" style="margin:-5px 0 12px;text-align:right"><a href="?fixture='+encodeURIComponent(recent)+'">Reopen last fixture</a></p>':'');
 }
@@ -1548,7 +1549,7 @@ app.addEventListener("click",async event=>{
     }
     if(action==="join"){
       await enterSession(await api(fixturePath()+"/join",{method:"POST",token:inviteToken,idempotencyKey:joinAttemptKey()}));
-      try {sessionStorage.removeItem("ballerz.join."+id);} catch { /* Session storage is optional. */ }
+      try {sessionStorage.removeItem(scope+"join."+id);} catch { /* Session storage is optional. */ }
     }
     if(action==="ready"){applyModel(await api(fixturePath()+"/ready",{method:"POST",token:key,body:draft}));}
     if(action==="kickoff-now" || action==="fast-forward"){
