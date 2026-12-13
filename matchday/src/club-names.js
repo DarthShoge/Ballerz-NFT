@@ -67,7 +67,7 @@ export function suggestion(){
       for(const index of randomBytes(64))if(index<xs.length)return xs[index];
     }
   };
-  const place=choose(['Ash','River','Bracken','Silver','Willow','West','Red','East','Green','Fair','Holly','Stone'])+
-    choose(['brook','field','wick','ford','bridge','ton','mere','hill','haven','dale','mouth','chester']);
-  return place+' '+choose(['Rovers','City','Athletic','United','Wanderers','Town','Vale','Albion']);
+  const place=[choose(['Ash','River','Bracken','Silver','Willow','West','Red','East','Green','Fair','Holly','Stone']),
+    choose(['brook','field','wick','ford','bridge','ton','mere','hill','haven','dale','mouth','chester'])].join('');
+  return [place,choose(['Rovers','City','Athletic','United','Wanderers','Town','Vale','Albion'])].join(' ');
 }
