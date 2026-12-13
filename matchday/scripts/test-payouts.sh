@@ -46,9 +46,14 @@ export SOLANA_TEST_PROGRAM_DIR="$assets"
   # LiteSVM 0.8 runs v0. Validate the actual Devnet v3 build on Agave.
   cargo-build-sbf --skip-tools-install --no-rustup-override --arch v3 --tools-version v1.57 --manifest-path programs/paid-term/Cargo.toml --sbf-out-dir "$assets/v3" -- --locked
   export PAID_DEPLOY="$assets/v3/paid_term.so"
+  for arch in v0 v3; do
+    cargo-build-sbf --skip-tools-install --no-rustup-override --arch "$arch" --tools-version v1.57 --manifest-path programs/club-vault/Cargo.toml --sbf-out-dir "$assets/$arch" -- --locked
+  done
+  export CLUB_PROGRAM="$assets/v0/club_vault.so" CLUB_DEPLOY="$assets/v3/club_vault.so"
+  sha256sum "$CLUB_DEPLOY"
   export HOME="$original_home"
   sha256sum "$PAID_DEPLOY"
-  node --test integration/term-runtime.mjs integration/term-validator.mjs integration/paid-matchday.mjs integration/wallet-browser.mjs
+  node --test integration/club-runtime.mjs integration/term-runtime.mjs integration/term-validator.mjs integration/paid-matchday.mjs integration/wallet-browser.mjs
 ) &
 terms=$!
 node --test integration/payout-runtime.mjs integration/transfer-runtime.mjs integration/payouts.mjs integration/ranked-intake-browser.mjs integration/role-planner-browser.mjs
