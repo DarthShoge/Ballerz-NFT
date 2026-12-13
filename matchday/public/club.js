@@ -1,3 +1,4 @@
+import {squadPanel} from './starters.js';
 import {founderPanel} from './founder.js';
 import {connectLoanWallet} from './loan-wallet.js';
 import {clubMessage} from './club-message.js';
@@ -128,10 +129,11 @@ function panel(c){
     }
   }
   if(c.frozen)box.append(p('Changes to appointments and names are paused.'));
+  if(c.squad && !c.frozen)box.append(squadPanel(c,data.now,{el,p,button,details,date,sign}));
   if(owner && !c.frozen)box.append(founderPanel(c,data.founderStats,{el,p,button,details,date,sign}));
   if(c.matches){
     box.append(walletPanel(c));
-    box.append(p('Coach recommendation · '+(c.focus??'None yet')),p('Friendlies use the playtest squad. Results stay with the club.'));
+    box.append(p('Coach recommendation · '+(c.focus??'None yet')),p('Optional practice uses demo players. It awards no assets or progress. Results stay with the club.'));
     box.append(button('Play club friendly',()=>run(async()=>{
       const {id}=await api('fixtures',{clubId:c.id,opponent:'computer'});
       location.assign('/?fixture='+encodeURIComponent(id)+'&club=1');

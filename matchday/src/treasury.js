@@ -98,6 +98,12 @@ export function treasury({program,operator,trustees,mint,network}){
         const {club,owner,version,revision}=terms.founder;
         keys.push(meta(seat(club),true),meta(clubVault(club)),meta(owner,false,true));
         parts.push(u64(version),u64(revision));
+        if(terms.delivery){
+          check(code===4);
+          const title=key(terms.delivery),vendor=key(terms.recipient);
+          keys.push(meta(vendor,false,true),meta(title),meta(ata(title,vendor),true),
+            meta(ata(title,clubVault(club),true),true));
+        }
       }
     }
     return new TransactionInstruction({programId,keys,data:Buffer.concat(parts)});

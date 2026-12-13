@@ -236,3 +236,31 @@ test('private founder position follows signed recovery across restart without a 
   assert.ok(!find(a,id)?.founder);
   assert.throws(()=>act(b,'founderApply',{route:'manual'},id));
 });
+
+test('only current club authority signs roster and exact competition sheet, independent of a friendly',async t=>{
+  const {register,view,find,signed,submit,act,fixture,restart}=setup(t);
+  const {id}=register(a,'Cedar Meadow');
+  const squad=()=>find(a,id).squad;
+  const free={version:squad().version,offer:squad().free};
+  assert.ok(!find(x,id).squad);
+  assert.throws(()=>act(x,'squadFree',free,id));
+  act(a,'appoint',{role:'manager',wallet:addr(m)},id);act(m,'join',{role:'manager'},id);
+  assert.throws(()=>act(m,'squadFree',free,id));
+  assert.throws(()=>act(m,'squadPromote',{version:squad().version,player:squad().academy[0].id},id));
+  const friendly=await fixture(a,'',{opponent:'computer',clubId:id});
+  assert.equal(friendly.status,201);
+  assert.ok(!squad().active && !squad().sheet);
+  act(a,'squadFree',free,id);
+  assert.throws(()=>act(a,'squadFree',free,id));
+  const s=squad();
+  assert.ok(!s.sheet.receipt);
+  const args={fixture:s.sheet.fixture,version:s.version,xi:s.sheet.xi.map(x=>x.id).join(',')};
+  assert.throws(()=>act(a,'squadSheet',{...args,fixture:'wrong'},id));
+  assert.throws(()=>act(a,'squadSheet',{...args,xi:args.xi.replace(s.sheet.xi[0].id,s.sheet.xi[1].id)},id));
+  const request=signed(m,'squadSheet',args,id);
+  const stale=signed(a,'squadSheet',args,id);
+  submit(m,request);restart();
+  assert.throws(()=>submit(m,request));assert.throws(()=>submit(a,stale));
+  assert.ok(squad().sheet.receipt.receivedAt<squad().sheet.deadline);
+  assert.equal(view(a).clubs[0].wallet.unrestricted,0);
+});

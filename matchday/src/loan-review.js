@@ -34,6 +34,7 @@ export function loanTerms(parent, {borrower, startAt, endAt, borrowerWageBps = 1
 }
 
 export function registeredTitle(db,player) {
+  if(typeof player!=='string' || /^(bound-|ai-|stand-in-)/.test(player))return undefined;
   const latest = db.prepare(`SELECT p.genesis,p.bb,p.sponsor,p.mint,s.slot,s.reference,s.buyer AS parent,
       json_extract(s.terms,'$.buyer') AS wallet
     FROM sporting_sales s JOIN sporting_players p USING(player)

@@ -1,4 +1,4 @@
-import {randomInt} from 'node:crypto';
+import {randomBytes} from 'node:crypto';
 
 // Reserved handles and contextual terms are pilot moderation data, not legal findings.
 export const protectedNames=[
@@ -59,8 +59,15 @@ export function screening(name,handle,rules=protectedNames){
   return null;
 }
 export function suggestion(){
-  const choose=xs=>xs[randomInt(xs.length)];
-  const place=choose(['Ash','River','Bracken','Silver','Willow','West','Red','East','Green','Fair','Holly','Stone'])+
-    choose(['brook','field','wick','ford','bridge','ton','mere','hill','haven','dale','mouth','chester']);
-  return place+' '+choose(['Rovers','City','Athletic','United','Wanderers','Town','Vale','Albion']);
+  // Use fresh bytes for this cosmetic choice. Node's cached randomInt buffer
+  // can be detached after native validator setup in the same process.
+  // Each accepted byte names exactly one entry with equal probability.
+  const choose=xs=>{
+    for(;;){
+      for(const index of randomBytes(64))if(index<xs.length)return xs[index];
+    }
+  };
+  const place=[choose(['Ash','River','Bracken','Silver','Willow','West','Red','East','Green','Fair','Holly','Stone']),
+    choose(['brook','field','wick','ford','bridge','ton','mere','hill','haven','dale','mouth','chester'])].join('');
+  return [place,choose(['Rovers','City','Athletic','United','Wanderers','Town','Vale','Albion'])].join(' ');
 }
