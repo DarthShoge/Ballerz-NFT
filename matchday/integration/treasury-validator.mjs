@@ -1,3 +1,4 @@
+import {createAssociatedTokenAccountIdempotentInstruction as setup} from '@solana/spl-token';
 import {award,payments} from '../src/league.js';
 import {strict as assert} from 'node:assert';
 import {once} from 'node:events';
@@ -41,6 +42,19 @@ async function browserReceipt(file,key,signature){
     assert.ok(!(await (await spectator.request(origin+'/api/office')).text()).includes(signature));
     browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
     const page=await login.page(browser,{viewport:{width:390,height:850}});
+    await page.exposeFunction('approveCash',bytes=>{
+      const tx=Transaction.from(Buffer.from(bytes));
+      assert.equal(tx.instructions.length,1);
+      assert.equal(tx.instructions[0].data[0],12);
+      assert.equal(tx.instructions[0].data.readBigUInt64LE(9),500n);
+      tx.partialSign(key);
+      return [...tx.serialize({requireAllSignatures:false})];
+    });
+    await page.addInitScript(address=>{
+      window.solflare={publicKey:address,connect:async()=>({publicKey:address}),signMessage:async()=>{throw Error('transaction required');},
+        signTransaction:async tx=>solanaWeb3.Transaction.from(Uint8Array.from(await window.approveCash([...tx.serialize({requireAllSignatures:false})])))};
+    },login.wallet);
+    page.setDefaultTimeout(8000);
     await page.goto(origin+'/club.html');
     await page.getByText('8,000 test BB received').waitFor();
     await page.getByText('Payment receipts').click();
@@ -48,6 +62,12 @@ async function browserReceipt(file,key,signature){
     await page.getByText(signature,{exact:false}).waitFor();
     await page.getByText('What carries over?').click();
     await page.getByText(/0 live BB from testing/).waitFor();
+    await page.getByText('Available to withdraw 8,000 test BB').waitFor();
+    await page.getByLabel('Withdraw test BB').fill('500');
+    await page.getByRole('button',{name:'Review withdrawal'}).click();
+    await page.getByText(/Vault after payment 7,500/).waitFor();
+    await page.getByRole('button',{name:'Sign withdrawal in Solflare'}).click();
+    await page.getByText(/Withdrawal awaiting settlement/).waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   }finally{await browser?.close();server.kill();await stopped;}
 }
@@ -61,8 +81,9 @@ export async function treasuryJourney(t,validatorFor){
   const {bank,manifest,a,league,first,other,base,signers,approvals,ix,send}=world;
   const club=world.club(owner,identity.handle,identity.id,false);
   send([club.instruction('register',null,owner.publicKey,identity),club.setup(world.bb)],[owner]);
+  send(setup(league.publicKey,bank.account(owner.publicKey),owner.publicKey,world.bb));
   const rpc=await validatorFor(t,world);
-  const opening={lamports:await rpc.getBalance(league.publicKey),bb:{[String(a.publicKey)]:100000,[String(club.address)]:0}};
+  const opening={lamports:await rpc.getBalance(league.publicKey),bb:{[String(owner.publicKey)]:0,[String(a.publicKey)]:100000,[String(club.address)]:0}};
   const open={...base,amount:16000,club:identity.id,recipient:club.address};
   const approved={book:String(bank.book),fixture:'scheduled-final',sides:[
     {club:identity.id,pool:first,group:'home'},{club:world.buyer.read().id,pool:freshId(),group:'away'}]};
@@ -126,7 +147,24 @@ export async function treasuryJourney(t,validatorFor){
   const report=JSON.parse(execFileSync(process.execPath,[tool,file,config],{timeout:15000}));
   assert.equal(report.balances.find(p=>p.id===first).paid,8000);
   assert.equal(report.fees,summary.fees);
+  const cfg={network:'test',genesis:await rpc.getGenesisHash(),program:String(bank.programId),league:String(league.publicKey),bb:String(bank.bb)};
+  const cash=store.office.finance;
+  await cash.refresh(rpc,cfg,identity.id);
   await browserReceipt(file,owner,signature);
+  // Lose the RPC response after broadcast and recover only the exact signed message.
+  const lost=Object.create(rpc);
+  lost.sendRawTransaction=async bytes=>{
+    const sig=await rpc.sendRawTransaction(bytes);
+    await rpc.confirmTransaction(sig,'finalized');
+    throw Error('response lost');
+  };
+  await assert.rejects(cash.relay(lost,cfg,identity.id,league),/response lost/);
+  store.close();store=openStore(file);
+  const debit=await store.office.finance.relay(restart,cfg,identity.id,league);
+  assert.equal(debit.amount,500);assert.equal(debit.after,7500);
+  assert.equal(await store.office.finance.relay(restart,cfg,identity.id,league),null);
+  assert.equal((await rpc.getTokenAccountBalance(bank.account(owner.publicKey))).value.amount,'500');
+  assert.equal(store.treasury.ledger('test').cashouts.length,1);
   // Exercise the real reserve/accrue/pay jobs with the same finalized ledger as season close.
   const awards=[award(identity.id,'result','league-final',500),
     award(identity.id,'rank','opening',14000),award(identity.id,'completion','opening',20000)];

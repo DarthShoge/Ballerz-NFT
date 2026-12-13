@@ -23,6 +23,6 @@ export function clubWorld(epoch=1700000000,initial){
   send([seller.setup(mint),buyer.setup(mint),createTransferInstruction(ata(mint,a.publicKey),seller.vault(mint),a.publicKey,1),
     createTransferInstruction(ata(bb,b.publicKey),buyer.treasury,b.publicKey,4000)],[a,b]);
   const list=(key=a,expiry=epoch+432000)=>seller.ix('list',key,{mint,expiry,price:2500});
-  const buy=()=>seller.ix('buy',b,{buyer:buyer.read()});
+  const buy=(patch={})=>seller.ix('buy',b,{buyer:buyer.read(),annualBB:3000,quoted:epoch,end:epoch+13*86400,...patch});
   return {...world,epoch,guardian,next,coach,manager,seller,buyer,club,mint,list,buy,cfg};
 }

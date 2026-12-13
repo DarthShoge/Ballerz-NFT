@@ -112,7 +112,18 @@ fn move_tokens<'a>(
         if seeds.is_empty() { &[] } else { &sig },
     )
 }
-const LEN: usize = 384;
+const LEN: usize = 408;
+const RESERVED: usize = 384;
+const COMMITTED: usize = 392;
+const ARREARS: usize = 400;
+
+fn free(d: &[u8], balance: u64) -> Result<u64, ProgramError> {
+    require(num(d, ARREARS) == 0)?;
+    balance
+        .checked_sub(num(d, RESERVED))
+        .and_then(|n| n.checked_sub(num(d, COMMITTED)))
+        .ok_or(BAD)
+}
 const REV: usize = 0;
 const DUE: usize = 8;
 const PRICE: usize = 16;
@@ -202,7 +213,7 @@ fn process(program: &Pubkey, a: &[AccountInfo], input: &[u8]) -> ProgramResult {
     let sponsor = &a[1];
     let actor = &a[2];
     let league = sponsor.key;
-    require(sponsor.is_signer && actor.is_signer && actor.key != league)?;
+    require(sponsor.is_signer && actor.is_signer && (actor.key != league || input[0] == 13))?;
     let op = input[0];
     let rev = num(input, 1);
     let x = &input[9..];
@@ -267,6 +278,7 @@ fn process(program: &Pubkey, a: &[AccountInfo], input: &[u8]) -> ProgramResult {
         3 => guardian,
         5 => key(&d, NEXT),
         8 => *actor.key,
+        13 => *league,
         _ => owner,
     };
     require(*actor.key == who)?;
@@ -356,8 +368,8 @@ fn process(program: &Pubkey, a: &[AccountInfo], input: &[u8]) -> ProgramResult {
         }
         8 => {
             require(
-                a.len() == 10
-                    && x.len() == 48
+                a.len() == 11
+                    && x.len() == 72
                     && now < num(&d, EXPIRY)
                     && num(x, 8) == num(&d, PRICE)
                     && key(x, 16) == key(&d, TITLE),
@@ -381,6 +393,48 @@ fn process(program: &Pubkey, a: &[AccountInfo], input: &[u8]) -> ProgramResult {
             put(&mut b, REV, num(x, 0).checked_add(1).ok_or(BAD)?);
             let title = key(&d, TITLE);
             let price = num(&d, PRICE);
+            // The league attests the locked annual rate and wage-year boundary.
+            // Bind the maximum to the owner's quote, even if settlement is delayed.
+            let annual = num(x, 48);
+            let end = num(x, 56);
+            let quoted = num(x, 64);
+            require(
+                (3000..=40000).contains(&annual)
+                    && quoted <= now
+                    && now < end
+                    && now - quoted <= 120
+                    && end - quoted <= 52 * DAY,
+            )?;
+            let wages = (annual * (end - quoted)).div_ceil(52 * DAY);
+            check_token(&a[6], buyer.key, &bb)?;
+            require(
+                free(&b, num(&a[6].try_borrow_data()?, 64))?
+                    >= price.checked_add(wages).ok_or(BAD)?,
+            )?;
+            let total = num(&b, RESERVED).checked_add(wages).ok_or(BAD)?;
+            put(&mut b, RESERVED, total);
+            let revision = &x[..8];
+            let (hold, nonce) =
+                Pubkey::find_program_address(&[b"wage", buyer.key.as_ref(), revision], program);
+            require(*a[10].key == hold)?;
+            allocate(
+                program,
+                sponsor,
+                &a[10],
+                &a[3],
+                &[b"wage", buyer.key.as_ref(), revision, &[nonce]],
+                136,
+            )?;
+            {
+                let mut receipt = a[10].try_borrow_mut_data()?;
+                set(&mut receipt, 0, buyer.key);
+                set(&mut receipt, 32, &title);
+                put(&mut receipt, 64, wages);
+                put(&mut receipt, 72, now);
+                put(&mut receipt, 80, end);
+                put(&mut receipt, 88, annual);
+                set(&mut receipt, 104, club.key);
+            }
             cancel(&mut d);
             put(&mut d, REV, rev.checked_add(1).ok_or(BAD)?);
             drop(d);
@@ -403,6 +457,70 @@ fn process(program: &Pubkey, a: &[AccountInfo], input: &[u8]) -> ProgramResult {
                 1,
                 &[b"club", league.as_ref(), id.as_ref(), &[bump]],
             );
+        }
+        12 => {
+            require(a.len() == 7 && x.len() == 24)?;
+            let bb = key(&d, BB);
+            check_token(&a[5], club.key, &bb)?;
+            let balance = num(&a[5].try_borrow_data()?, 64);
+            let amount = num(x, 0);
+            require(
+                balance == num(x, 8)
+                    && amount <= free(&d, balance)?
+                    && now < num(x, 16)
+                    && num(x, 16) - now <= 120,
+            )?;
+            put(&mut d, REV, rev.checked_add(1).ok_or(BAD)?);
+            drop(d);
+            return move_tokens(
+                &a[5],
+                &a[6],
+                club,
+                &bb,
+                &owner,
+                amount,
+                &[b"club", league.as_ref(), id.as_ref(), &[bump]],
+            );
+        }
+        13 => {
+            // League-only reconciliation. This cannot move BB or release a player reserve.
+            require(a.len() == 5 && x.len() == 16)?;
+            put(&mut d, COMMITTED, num(x, 0));
+            put(&mut d, ARREARS, num(x, 8));
+        }
+        14 => {
+            require(a.len() == 9 && x.len() == 16)?;
+            let hold =
+                Pubkey::find_program_address(&[b"wage", club.key.as_ref(), &x[..8]], program).0;
+            require(*a[5].key == hold && a[5].owner == program)?;
+            let mut receipt = a[5].try_borrow_mut_data()?;
+            require(
+                receipt.len() == 136 && key(&receipt, 0) == *club.key && num(&receipt, 96) == 0,
+            )?;
+            if now < num(&receipt, 80) {
+                check_token(&a[8], club.key, &key(&receipt, 32))?;
+                require(num(&a[8].try_borrow_data()?, 64) == 0)?;
+            }
+            let wages = num(&receipt, 64);
+            let earned = num(x, 8);
+            require(earned <= wages)?;
+            let total = num(&d, RESERVED).checked_sub(wages).ok_or(BAD)?;
+            put(&mut d, RESERVED, total);
+            put(&mut receipt, 96, earned + 1);
+            if earned > 0 {
+                let bb = key(&d, BB);
+                put(&mut d, REV, rev.checked_add(1).ok_or(BAD)?);
+                drop(d);
+                return move_tokens(
+                    &a[6],
+                    &a[7],
+                    club,
+                    &bb,
+                    league,
+                    earned,
+                    &[b"club", league.as_ref(), id.as_ref(), &[bump]],
+                );
+            }
         }
         11 => {
             require(x.is_empty() && a.len() == 5)?;

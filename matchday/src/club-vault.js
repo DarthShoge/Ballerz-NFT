@@ -10,7 +10,7 @@ const u64=n=>{
 };
 export function decodeClub(raw){
   const b=Buffer.from(raw);
-  if(b.length!==384)throw Error('Unexpected club state.');
+  if(b.length!==408)throw Error('Unexpected club state.');
   const r={};
   for(const [i,k] of ['rev','due','price','expiry'].entries()){
     r[k]=Number(b.readBigUInt64LE(i*8));
@@ -19,6 +19,10 @@ export function decodeClub(raw){
   for(const [i,k] of ['league','id','bb','nameHash','metadata','owner','guardian','next','title','manager','coach'].entries()){
     const key=pk(b.subarray(32+i*32,64+i*32));
     r[k]=key.equals(PublicKey.default)?null:String(key);
+  }
+  for(const [i,k] of ['reserved','committed','arrears'].entries()){
+    r[k]=Number(b.readBigUInt64LE(384+i*8));
+    if(!Number.isSafeInteger(r[k]))throw Error('Unsafe club balance.');
   }
   return r;
 }
@@ -31,6 +35,7 @@ export function clubVault({program,league,bb},id){
   const address=derive('club',id);
   const vault=mint=>ata(pk(mint),address,true);
   const treasury=vault(bb);
+  const wage=revision=>PublicKey.findProgramAddressSync([Buffer.from('wage'),address.toBuffer(),u64(revision)],programId)[0];
   const setup=mint=>createAssociatedTokenAccountIdempotentInstruction(pk(league),vault(mint),address,pk(mint));
   function instruction(op,s,actor,p={}){
     const account=(key,isWritable=false,isSigner=false)=>({pubkey:pk(key),isWritable,isSigner});
@@ -57,11 +62,17 @@ export function clubVault({program,league,bb},id){
       case 'buy':{
         const buyer=clubVault({program,league,bb},p.buyer.id);
         return ix(8,[write(buyer.address),write(buyer.treasury),write(treasury),write(vault(s.title)),
-          write(buyer.vault(s.title))],u64(p.buyer.rev),u64(s.price),bytes(s.title));
+          write(buyer.vault(s.title)),write(buyer.wage(p.buyer.rev))],u64(p.buyer.rev),u64(s.price),bytes(s.title),
+          u64(p.annualBB),u64(p.end),u64(p.quoted));
       }
+      case 'withdraw':return ix(12,[write(treasury),write(ata(pk(bb),pk(s.owner)))],
+        u64(p.amount),u64(p.balance),u64(p.expires));
+      case 'checkpoint':return ix(13,[],u64(p.committed),u64(p.arrears));
+      case 'settle':return ix(14,[write(wage(p.revision)),write(treasury),write(ata(pk(bb),pk(league))),account(vault(p.mint))],
+        u64(p.revision),u64(p.earned));
       case 'cancel':return ix(11,[]);
       default:throw Error('Unknown custody operation.');
     }
   }
-  return {address,treasury,vault,setup,instruction};
+  return {programId,address,treasury,vault,setup,wage,instruction};
 }

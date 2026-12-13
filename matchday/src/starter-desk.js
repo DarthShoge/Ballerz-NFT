@@ -107,7 +107,9 @@ export function starterDesk(db,clock,admission,treasury){
       check(!t.bought && !t.approved && (later?t.round===cmd.later && !t.won:!t.round));
       if(!later)t.held=ids(catalogue.squads[order.indexOf(t.id)]);
       t.round=id;t.tier=e.tier;t.group=s.group;t.choice=null;t.won=null;t.outcome=null;
-      check(available(t)>=quote(rows(t.held)).fee+quote(rows(t.held)).wage);
+      // A ban affects acquisitions, never placement or use of an existing free squad.
+      if(incomingStatus(db,t.id,clock()).status==='eligible')
+        check(available(t)>=quote(rows(t.held)).fee+quote(rows(t.held)).wage);
       save(t);
     }
     db.prepare('INSERT INTO starter_rounds VALUES(?,?)').run(id,JSON.stringify(r));
