@@ -1,3 +1,4 @@
+import {walletLogin} from './wallet-login.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -13,9 +14,10 @@ test('a manager checks proposed keeper promises from Match centre and can revise
   try {
     const [line]=await Promise.race([once(server.stdout,'data'),stopped.then(()=>{throw Error('Matchday startup failed.');})]);
     const origin=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+    const login=await walletLogin(origin);
     browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
     for (const width of [390,1280]) {
-      const page=await browser.newPage({viewport:{width,height:844}});
+      const page=await login.page(browser,{viewport:{width,height:844}});
       await page.goto(origin);await page.getByRole('link',{name:'Role planner'}).click();
       const add=page.getByRole('button',{name:'Add to draft'});
       const players=page.getByLabel('Player',{exact:true});

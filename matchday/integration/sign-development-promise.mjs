@@ -1,9 +1,10 @@
+import {walletLogin} from './wallet-login.mjs';
 import assert from 'node:assert/strict';
 import {ed25519} from '@noble/curves/ed25519';
 import {loanApi} from '../src/loan-desk.js';
 
 export async function signRolePromise(browser,origin,manager,titleReference,playingDesk) {
-  const page=await browser.newPage(),wallet=String(manager.publicKey);let expected;
+  const page=await (await walletLogin(origin,manager)).page(browser),wallet=String(manager.publicKey);let expected;
   try {
     await page.exposeFunction('signDevelopment',bytes=>{
       const message=Buffer.from(bytes),text=message.toString();

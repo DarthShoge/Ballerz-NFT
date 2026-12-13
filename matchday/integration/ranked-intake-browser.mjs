@@ -1,3 +1,4 @@
+import {walletLogin} from './wallet-login.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile,spawn } from 'node:child_process';
@@ -18,8 +19,9 @@ test('manager signs ordered preferences from Match centre and the operator recor
   try {
     const [line]=await Promise.race([once(server.stdout,'data'),stopped.then(()=>{throw Error('Matchday startup failed.');})]);
     const origin=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+    const login=await walletLogin(origin,f.keys.northbank);
     browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
-    const page=await browser.newPage();
+    const page=await login.page(browser);
     await page.exposeFunction('signRanking',bytes=>Array.from(Buffer.from(signText(Buffer.from(bytes),f.keys.northbank),'base64')));
     await page.addInitScript(address=>{
       window.solflare={publicKey:address,connect:async()=>({publicKey:address}),
@@ -54,7 +56,7 @@ test('manager signs ordered preferences from Match centre and the operator recor
     const winner=evidence.find(row=>row.claim===f.claims[0]);
     assert.deepEqual(winner.seasons,[{year:1,weeks:26},{year:2,weeks:26}]);
     assert.equal(winner.skipped,false);
-    assert.ok(!JSON.stringify(await (await fetch(origin+'/api/intake')).json()).includes(f.claims[0]));
+    assert.ok(!JSON.stringify(await (await login.request(origin+'/api/intake')).json()).includes(f.claims[0]));
     await page.reload();
     await page.getByRole('heading',{name:'Allocation by pass'}).waitFor();
     assert.match(await page.locator('#picks').textContent(),/Pass 1 · northbank/);

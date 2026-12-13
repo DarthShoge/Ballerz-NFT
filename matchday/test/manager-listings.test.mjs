@@ -1,3 +1,4 @@
+import {walletLogin} from '../integration/wallet-login.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Keypair, PublicKey, Transaction } from '@solana/web3.js';
@@ -142,17 +143,18 @@ test('match centre serves the wallet page and stays available when sponsorship i
   t.after(async()=>{server.kill();await stopped;});
   const [line]=await once(server.stdout,'data');
   const origin=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
-  assert.match(await (await fetch(origin)).text(),/href="\/listings.html"/);
-  assert.equal((await fetch(origin+'/api/listings')).status,503);
-  const game=await fetch(origin+'/api/fixtures',{method:'POST',headers:{'Content-Type':'application/json'},
+  const login=await walletLogin(origin);
+  assert.match(await (await login.request(origin)).text(),/href="\/listings.html"/);
+  assert.equal((await login.request(origin+'/api/listings')).status,503);
+  const game=await login.request(origin+'/api/fixtures',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({opponent:'computer'})});
   assert.equal(game.status,201);
   const {id,key}=await game.json();
-  const view=await (await fetch(origin+'/api/fixtures/'+id,{headers:{authorization:'Bearer '+key}})).json();
-  const sheet=await fetch(origin+'/api/fixtures/'+id+'/ready',{method:'POST',
+  const view=await (await login.request(origin+'/api/fixtures/'+id,{headers:{authorization:'Bearer '+key}})).json();
+  const sheet=await login.request(origin+'/api/fixtures/'+id+'/ready',{method:'POST',
     headers:{authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(view.defaults[0])});
   assert.equal(sheet.status,200);
   assert.ok((await sheet.json()).live);
-  assert.match(await (await fetch(origin+'/listings.html')).text(),/Connect seller wallet/);
-  assert.match((await fetch(origin+'/vendor/solana.js')).headers.get('content-type'),/javascript/);
+  assert.match(await (await login.request(origin+'/listings.html')).text(),/Connect Solflare/);
+  assert.match((await login.request(origin+'/vendor/solana.js')).headers.get('content-type'),/javascript/);
 });

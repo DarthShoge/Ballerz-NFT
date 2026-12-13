@@ -1,20 +1,22 @@
+import {walletLogin} from './wallet-login.mjs';
 import assert from 'node:assert/strict';
 import { ed25519 } from '@noble/curves/ed25519';
 import { loanMessage } from '../public/loan-message.js';
 
 export async function managerLoanJourney(browser,origin,agreement,managers,checkPendingFixture,finishPassingSession) {
+  const parentLogin=await walletLogin(origin,managers.parent),borrowerLogin=await walletLogin(origin,managers.borrower);
   const url=origin+agreement.reviewPath;
   const api=origin+'/api/loans/'+agreement.terms.id;
-  assert.equal((await fetch(api+'/publish-rate',{method:'POST',headers:{'Content-Type':'application/json'},
+  assert.equal((await parentLogin.request(api+'/publish-rate',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({mint:agreement.terms.mint,year:1,annualBB:0})})).status,404);
-  const withoutSignature=await fetch(api+'/approve',{method:'POST',headers:{'Content-Type':'application/json'},
+  const withoutSignature=await parentLogin.request(api+'/approve',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({wallet:agreement.terms.ownerWallet,signature:''})});
   assert.equal(withoutSignature.status,403);
-  const altered=await fetch(api+'/approve',{method:'POST',headers:{'Content-Type':'application/json'},
+  const altered=await parentLogin.request(api+'/approve',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({wallet:agreement.terms.ownerWallet,signature:'',borrowerWageBps:0})});
   assert.equal(altered.status,400);
   async function managerPage(role) {
-    const page=await browser.newPage();
+    const page=await (role==='parent'?parentLogin:borrowerLogin).page(browser);
     const manager=managers[role];
     await page.exposeFunction('signReviewed',base64=>{
       const message=Buffer.from(base64,'base64');
@@ -90,9 +92,9 @@ export async function managerLoanJourney(browser,origin,agreement,managers,check
     assert.equal(second.view.status,'scheduled');
     await parent.getByRole('button',{name:'Refresh agreement'}).click();
     await parent.getByText(/Agreement scheduled · Parent approved · Borrower approved/).waitFor();
-    const retry=await fetch(api+'/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(second.body)});
+    const retry=await borrowerLogin.request(api+'/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(second.body)});
     assert.deepEqual(await retry.json(),second.view);
-    assert.deepEqual(await (await fetch(api)).json(),second.view);
+    assert.deepEqual(await (await parentLogin.request(api)).json(),second.view);
     for (const page of [borrower,parent]) {
       await page.getByRole('link',{name:'Focused training'}).click();
       await page.getByRole('button',{name:'Open training report with Solflare'}).click();

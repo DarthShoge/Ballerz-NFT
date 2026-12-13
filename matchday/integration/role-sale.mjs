@@ -1,3 +1,4 @@
+import {walletLogin} from './wallet-login.mjs';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {join} from 'node:path';
@@ -59,7 +60,7 @@ export async function roleSale(rpc,payer,world) {
     const [output]=await once(server.stdout,'data'),origin=String(output).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
     browser=await chromium.launch();
     async function signRole(key,action) {
-      const page=await browser.newPage({viewport:{width:390,height:850}}),wallet=String(key.publicKey);
+      const page=await (await walletLogin(origin,key)).page(browser,{viewport:{width:390,height:850}}),wallet=String(key.publicKey);
       let expected;
       try {
         await page.exposeFunction('approveRoleMessage',bytes=>{

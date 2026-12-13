@@ -1,0 +1,4 @@
+#wallet-session{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:6px 4vw;background:#10271f;color:#fff;font:600 12px system-ui}
+#wallet-session span:first-child{color:#d4fa73}
+#wallet-session button{font:inherit;color:#fff;padding:4px 9px;border-radius:5px;border:1px solid #aec3b8;background:transparent;cursor:pointer;width:auto;min-height:0}
+#wallet-session button:hover{color:#10271f;background:#d4fa73}

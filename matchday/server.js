@@ -9,6 +9,7 @@ import { Connection, Keypair } from '@solana/web3.js';
 import { listingApi, openListingDesk } from './src/manager-listings.js';
 import { loanApi, openLoanDesk } from './src/loan-desk.js';
 import { buyerReviewApi } from './src/buyer-review.js';
+import { walletAccess } from './src/wallet-access.js';
 
 const configuredEpoch = process.env.WORLD_START_UTC;
 const configuredStart = configuredEpoch === undefined ? null : Date.parse(configuredEpoch);
@@ -69,10 +70,26 @@ const web3 = createRequire(import.meta.url).resolve('@solana/web3.js');
 assets.set('/vendor/wallet-standard.js',{data:readFileSync(new URL('wallets.js',import.meta.resolve('@wallet-standard/app'))),type:'application/javascript'});
 assets.set('/vendor/solana.js',{data:readFileSync(join(web3,'..','index.iife.min.js')),type:'application/javascript'});
 
+const access=walletAccess();
+const entryAssets=new Set(['/sign-in.css','/sign-in.js','/sign-in-message.js','/loan-wallet.js',
+  '/listing-wallet.js','/vendor/solana.js','/vendor/wallet-standard.js']);
 const server = http.createServer(async (req, res) => {
+  res.setHeader('Cache-Control','private, no-store');
+  res.setHeader('Referrer-Policy','no-referrer');
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+  res.setHeader('Content-Security-Policy',"frame-ancestors 'none'; base-uri 'none'; form-action 'none'; script-src 'self'; connect-src 'self'; object-src 'none'");
   try {
+    const context=access.inspect(req,server.address().port);
+    if(!context){res.writeHead(403).end();return;}
+    const {session}=context;
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname.startsWith('/api/')) {
+      const signing=url.pathname.startsWith('/api/auth/');
+      if(!session && !signing){
+        res.writeHead(401,{'Content-Type':'application/json'}).end(JSON.stringify({error:'Sign in with your Ballerz wallet.'}));
+        return;
+      }
       const parts = [];
       let size = 0;
       for await (const part of req) {
@@ -80,7 +97,28 @@ const server = http.createServer(async (req, res) => {
         if (size > 8192) { res.writeHead(413).end(); return; }
         parts.push(part);
       }
-      const request = new Request(url, {method:req.method, headers:req.headers, body: parts.length ? Buffer.concat(parts) : undefined});
+      // A sign-out or expiry while reading the body must invalidate the request.
+      const current=access.inspect(req,server.address().port);
+      if(current.session!==session){res.writeHead(401).end();return;}
+      if(signing){
+        const response=current.auth(url.pathname,Buffer.concat(parts).toString('utf8'));
+        res.writeHead(response.status,Object.fromEntries(response.headers)).end(await response.text());
+        return;
+      }
+      const headers=new Headers(req.headers);
+      headers.delete('cookie');
+      const request = new Request(url, {method:req.method, headers, body: parts.length ? Buffer.concat(parts) : undefined});
+      if(url.pathname==='/api/listings' && url.searchParams.has('seller') && url.searchParams.get('seller')!==session.wallet){
+        res.writeHead(403).end();return;
+      }
+      if(request.method==='POST' && /^\/api\/(loans|listings|buyer-reviews)(\/|$)/.test(url.pathname)){
+        const data=await request.clone().json().catch(()=>null);
+        const signers=[data?.wallet,data?.seller,data?.quote?.seller,data?.order?.wallet,data?.promise?.wallet,data?.offer?.wallet];
+        if(signers.some(w=>w!==undefined && w!==session.wallet)){
+          res.writeHead(403,{'Content-Type':'application/json'}).end(JSON.stringify({error:'Use the wallet that signed in.'}));
+          return;
+        }
+      }
       const career=/^\/api\/careers\/([a-z]+-\d+)$/.exec(url.pathname);
       const response = career ? (req.method==='GET' ?
         Response.json(db.careers.player(career[1]),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))
@@ -95,10 +133,24 @@ const server = http.createServer(async (req, res) => {
       res.end(await response.text());
       return;
     }
-    const asset = assets.get(url.pathname === '/' ? '/index.html' : url.pathname);
+    let path=url.pathname==='/'?'/index.html':url.pathname;
+    if(!session && !entryAssets.has(path)){
+      if(!path.endsWith('.html')){res.writeHead(401).end();return;}
+      path='/sign-in.html';
+    }
+    const asset = assets.get(path);
     if (!asset || !['GET','HEAD'].includes(req.method)) { res.writeHead(404).end(); return; }
-    res.writeHead(200, {'Content-Type':asset.type, 'Referrer-Policy':'no-referrer','Cache-Control':'no-cache'});
-    res.end(req.method === 'HEAD' ? undefined : asset.data);
+    let data=asset.data;
+    if(session && asset.type==='text/html' && path!=='/sign-in.html'){
+      const {wallet,expires}=session;
+      const bar='<link rel="stylesheet" href="/session.css"><script type="module" src="/session.js"></script></head>'+
+        '<body data-wallet="'+wallet+'" data-expires="'+expires+'"><aside id="wallet-session">'+
+        '<span>Devnet</span><span title="'+wallet+'">'+wallet.slice(0,5)+'…'+wallet.slice(-5)+'</span>'+
+        '<button type="button" id="sign-out" disabled>Sign out</button></aside>';
+      data=data.toString().replace(/<\/head>\s*<body>/i,bar);
+    }
+    res.writeHead(200, {'Content-Type':asset.type});
+    res.end(req.method === 'HEAD' ? undefined : data);
   } catch (err) {
     console.error(err.message);
     if (!res.headersSent) res.writeHead(500, {'Content-Type':'application/json'});

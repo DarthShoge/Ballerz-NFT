@@ -1,3 +1,4 @@
+import {walletLogin} from './wallet-login.mjs';
 import assert from 'node:assert/strict';
 import { execFile,spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -26,14 +27,15 @@ export async function intakePublication(rpc,world,config,ledger,sporting,creditM
   try {
     const [line]=await Promise.race([once(server.stdout,'data'),stopped.then(()=>{throw Error('Matchday startup failed.');})]);
     const origin=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+    const login=await walletLogin(origin);
     browser=await chromium.launch();
-    const page=await browser.newPage();
+    const page=await login.page(browser);
     await page.goto(origin);
     await page.getByRole('link',{name:'Youth intake'}).click();
     await page.getByRole('heading',{name:'Places by position'}).waitFor();
     assert.deepEqual(await page.getByRole('row',{name:/Forwards/}).getByRole('cell').allTextContents(),['1','0','1']);
-    assert.equal((await fetch(origin+'/api/intake',{method:'POST'})).status,405);
-    assert.deepEqual(await (await fetch(origin+'/api/intake')).json(),report);
+    assert.equal((await login.request(origin+'/api/intake',{method:'POST'})).status,405);
+    assert.deepEqual(await (await login.request(origin+'/api/intake')).json(),report);
     assert.ok(!JSON.stringify(report).includes(creditMint));
   } finally {
     try {await browser?.close();} finally {server.kill();await stopped;}

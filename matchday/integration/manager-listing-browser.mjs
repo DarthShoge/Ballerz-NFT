@@ -37,6 +37,7 @@ export async function managerListingJourney(rpc,sponsor,seller,other,world) {
     browser=await chromium.launch();
     const page=await browser.newPage();
     const address=seller.publicKey.toBase58();
+    await page.addInitScript(address=>document.addEventListener('DOMContentLoaded',()=>{document.body.dataset.wallet=address;}),address);
     let deny=true;
     await page.exposeFunction('testSign',wire=>{
       if (deny) throw Error('Manager declined the wallet request.');
@@ -138,13 +139,16 @@ export async function managerListingJourney(rpc,sponsor,seller,other,world) {
     assert.equal((await request('/approve',{...packet,signed})).status,409);
     await page.goto(origin+'/listings.html');
     await page.evaluate(()=>{delete window.solflare;});
-    await button('Connect seller wallet').click();
+    await button('Connect Solflare').click();
+    await page.getByText(/Solflare installed/).waitFor();
+    await page.reload();
+    await button('Connect Solflare').click();
     await page.getByText('Seller wallet · '+address).waitFor();
     await page.getByText(/Cancellation is still sponsored/).waitFor();
     assert.ok(await button('Review listing').isDisabled());
     await page.reload();
     await page.evaluate(()=>{delete window.solana;});
-    await button('Connect seller wallet').click();
+    await button('Connect Solflare').click();
     await button('Review cancellation').click();await button('Approve cancellation in wallet').click();
     await page.getByText(/Approval recorded/).waitFor();
     market=await finalized();

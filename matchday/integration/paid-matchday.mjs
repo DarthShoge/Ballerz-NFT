@@ -1,3 +1,4 @@
+import {walletLogin} from './wallet-login.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
@@ -202,7 +203,7 @@ test('phone-width browser reads the public pool and approves the exact transacti
  t.after(()=>server.kill());
  const [line]=await once(server.stdout,'data'),url=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
  const browser=await chromium.launch();t.after(()=>browser.close());
- const page=await browser.newPage({viewport:{width:390,height:840}});page.setDefaultTimeout(7000);
+ const page=await (await walletLogin(url,a)).page(browser,{viewport:{width:390,height:840}});page.setDefaultTimeout(7000);
  const wallet=String(a.publicKey);
  const template=report(a).payments[0].template;
  await page.route('**/api/loans/**',async route=>{
