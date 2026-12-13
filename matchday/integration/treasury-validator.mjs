@@ -16,7 +16,7 @@ import {treasuryWorld,freshId} from './treasury-world.mjs';
 import {appearanceOrder,treasury} from '../src/treasury.js';
 import {verifyPosting,reconcile} from '../src/treasury-journal.js';
 
-function register(store,key){
+export function register(store,key){
   const wallet=String(key.publicKey),origin='http://localhost:4173';
   const sign=(action,params)=>{
     const order={origin,wallet,action,params,id:'',rev:0,epoch:0,nonce:randomBytes(24).toString('hex'),expires:Date.now()+60000};

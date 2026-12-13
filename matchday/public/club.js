@@ -1,3 +1,4 @@
+import {founderPanel} from './founder.js';
 import {connectLoanWallet} from './loan-wallet.js';
 import {clubMessage} from './club-message.js';
 
@@ -121,11 +122,13 @@ function panel(c){
       p('Can accept from '+date(t.due)+'. Acceptance ends all appointments and requires a fresh sign-in.'));
     if(owner)box.append(button(t.recovery?'Challenge and remove guardian':'Cancel handover',()=>sign(c,'challenge')));
     if(t.target){
+      box.append(p('Club free-agent slots remaining over seven days · '+t.slots+' of 2. Group limits also apply.'));
       if(t.due>data.now)box.append(p('Refresh after the deadline to accept.'));
       else box.append(button('Accept ownership',()=>sign(c,'accept')));
     }
   }
   if(c.frozen)box.append(p('Changes to appointments and names are paused.'));
+  if(owner && !c.frozen)box.append(founderPanel(c,data.founderStats,{el,p,button,details,date,sign}));
   if(c.matches){
     box.append(walletPanel(c));
     box.append(p('Coach recommendation · '+(c.focus??'None yet')),p('Friendlies use the playtest squad. Results stay with the club.'));

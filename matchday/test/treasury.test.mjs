@@ -67,3 +67,18 @@ test('journal entries are immutable and migration exports sporting history witho
   const profile={id:club,name:'West',handle:'west',aliases:[{name:'East',handle:'east'}],matches:[{id:'f',finished:1,score:[1,0]}]};
   assert.deepEqual(launchIdentity({...profile,owner:pk(),guardian:pk(),wallet:{unrestricted:1e12},convertedBB:9}),{...profile,convertedBB:0});
 });
+
+test('founder journal rejects duplicated group, rank, overdraw and payments while frozen',()=>{
+  const activate={...opening,action:'activate',id:club,version:0,rank:100000,group:pk()};
+  const kit={...opening,purpose:'founderKit',unit:5000,amount:5000};
+  const claim={...step('reserve'),amount:5000};
+  const first={...activate,rank:1};
+  for(const duplicate of [{...first,id:pk(),group:pk()},{...first,id:pk(),rank:2}])
+    assert.throws(()=>projectLedger([first,duplicate]));
+  assert.throws(()=>projectLedger([kit,claim]));
+  assert.throws(()=>projectLedger([kit,activate,claim]));
+  const freeze={...first,action:'freeze',version:1};
+  assert.throws(()=>projectLedger([kit,first,claim,freeze,{...claim,action:'accrue'}]));
+  const ledger=projectLedger([kit,first,claim,freeze,{...first,action:'resume',version:2},{...claim,action:'accrue'}]);
+  assert.equal(ledger.seats.get(club).credit,245000);
+});

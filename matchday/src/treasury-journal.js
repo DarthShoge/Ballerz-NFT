@@ -1,7 +1,8 @@
+import {credit} from './founder-runway.js';
 import {Transaction,PublicKey} from '@solana/web3.js';
 import {TOKEN_PROGRAM_ID} from '@solana/spl-token';
 import {isDeepStrictEqual} from 'node:util';
-import {obligation,poolState,treasury} from './treasury.js';
+import {founderState,obligation,poolState,treasury} from './treasury.js';
 
 function ensure(ok){if(!ok)throw Error('Treasury reconciliation failed. Pause settlement.');}
 function money(n){ensure(Number.isSafeInteger(n) && n>=0);return n;}
@@ -27,7 +28,10 @@ export function verifyPosting(bank,job,signature,result){
   const message=tx.message;
   const reviewed=new Transaction({feePayer:bank.worker,recentBlockhash:message.recentBlockhash});
   if(setup)reviewed.add(bank.setup(id));
-  reviewed.add(bank.instruction(action,id,terms,approvals));
+  const membership=['activate','freeze','resume'].includes(action);
+  if(membership)ensure(address(id)===address(terms.club));
+  const instruction=membership?bank.membership(action,terms):bank.instruction(action,id,terms,approvals);
+  reviewed.add(instruction);
   ensure(reviewed.serializeMessage().equals(Buffer.from(message.serialize())) &&
     Transaction.populate(message,tx.signatures).verifySignatures());
   const keys=message.accountKeys;
@@ -35,7 +39,7 @@ export function verifyPosting(bank,job,signature,result){
   ensure(meta.preBalances.length===keys.length && meta.postBalances.length===keys.length);
   const rent=money(money(meta.preBalances[0])-money(meta.postBalances[0])-fee);
   const pool=bank.address(id),escrow=bank.account(pool);
-  const allowed=action==='open'?[pool,escrow,bank.binding]:['reserve','move'].includes(action)?[bank.receipt(terms.reference)]:[];
+  const allowed=action==='activate'?[7,10,11].map(i=>instruction.keys[i].pubkey):action==='open'?[pool,escrow,bank.binding]:['reserve','move'].includes(action)?[bank.receipt(terms.reference)]:[];
   let locked=0;
   for(let i=1;i<keys.length;i++){
     const increase=money(money(meta.postBalances[i])-money(meta.preBalances[i]));
@@ -43,6 +47,8 @@ export function verifyPosting(bank,job,signature,result){
     locked=money(locked+increase);
   }
   ensure(locked===rent);
+  if(membership)return {book:String(bank.book),program:String(bank.programId),mint:String(bank.bb),network:bank.network,
+    action,id:address(id),group:address(terms.group),version:money(terms.version),rank:money(terms.rank),signature,slot:money(slot),fee,rent};
   const amount=money(terms.amount);
   const change=action==='open'?amount:['pay','move'].includes(action)?-amount:0;
   if(change){
@@ -66,7 +72,8 @@ export function verifyPosting(bank,job,signature,result){
 }
 
 export function projectLedger(rows){
-  const pools=new Map(),claims=new Map(),changes=new Map(),receipts=[];
+  const ranks=new Set(),groups=new Set();
+  const seats=new Map(),pools=new Map(),claims=new Map(),changes=new Map(),receipts=[];
   let fees=0,rent=0;
   function adjust(account,value){
     const next=(changes.get(account)??0)+value;
@@ -75,7 +82,20 @@ export function projectLedger(rows){
   for(const e of rows){
     ensure(e.book===rows[0].book && e.program===rows[0].program && e.network===rows[0].network && e.mint===rows[0].mint);
     fees=money(fees+money(e.fee));rent=money(rent+money(e.rent));
-    const {action,id,reference}=e,n=money(e.amount);
+    const {action,id,reference}=e;
+    if(action==='activate'){
+      ensure(!seats.has(id) && e.version===0 && !ranks.has(e.rank) && !groups.has(e.group));
+      ranks.add(e.rank);groups.add(e.group);
+      seats.set(id,{book:e.book,club:id,group:e.group,rank:e.rank,left:5000000,credit:credit(e.rank),version:1,active:true});
+      continue;
+    }
+    if(action==='freeze' || action==='resume'){
+      const s=seats.get(id);
+      ensure(s && s.rank===e.rank && s.group===e.group && s.version===e.version && s.active===(action==='freeze'));
+      s.active=!s.active;s.version++;
+      continue;
+    }
+    const n=money(e.amount);
     ensure(n>0);
     if(action==='open'){
       ensure(!pools.has(id) && money(e.unit)>0 && n%e.unit===0 && (e.source!=='sponsor'||e.purpose==='presentation'));
@@ -87,9 +107,17 @@ export function projectLedger(rows){
     }
     const p=pools.get(id),prior=claims.get(reference);
     ensure(p && n%p.unit===0);
+    if(p.purpose.startsWith('founder')){
+      const s=seats.get(p.club);
+      ensure(s?.active && action!=='move');
+      if(action==='reserve'){
+        const k=['founderKit','founderMedia'].includes(p.purpose)?'credit':'left';
+        s[k]=money(s[k]-n);
+      }
+    }
     if(action==='move'){
       const dest=pools.get(e.to);
-      ensure(!prior && dest && dest!==p && p.source===dest.source && n%dest.unit===0);
+      ensure(!prior && dest && !dest.purpose.startsWith('founder') && dest!==p && p.source===dest.source && n%dest.unit===0);
       p.available=money(p.available-n);p.escrow=money(p.escrow-n);p.outbound=money(p.outbound+n);
       dest.available=money(dest.available+n);dest.escrow=money(dest.escrow+n);dest.inbound=money(dest.inbound+n);
     }else if(action==='reserve'){
@@ -109,7 +137,7 @@ export function projectLedger(rows){
     }
     claims.set(reference,e);
   }
-  return {pools,claims,fees,rent,changes,receipts};
+  return {seats,pools,claims,fees,rent,changes,receipts};
 }
 
 export function treasuryJournal(db){
@@ -160,6 +188,7 @@ export async function reconcile(rpc,manifest,state,opening){
     ...[...state.changes.keys()].map(k=>bank.account(k))];
   ensure(pools.length>0);
   for(const ref of state.claims.keys())accounts.push(bank.receipt(ref));
+  for(const id of state.seats.keys())accounts.push(bank.seat(id));
   const data=[];
   let minContextSlot=0;
   for(let i=0;i<accounts.length;i+=100){
@@ -186,6 +215,10 @@ export async function reconcile(rpc,manifest,state,opening){
     const destination=e.action==='move'?String(bank.address(e.to)):state.pools.get(e.id).recipient;
     ensure(info?.owner.equals(bank.programId) && isDeepStrictEqual(obligation(info.data),{
       pool:String(bank.address(e.id)),reference,destination,amount:e.amount,action:e.action}));
+  }
+  for(const expected of state.seats.values()){
+    const info=data[index++];
+    ensure(info?.owner.equals(bank.programId) && isDeepStrictEqual(founderState(info.data),expected));
   }
   return {fees:state.fees,rent:state.rent,pools:pools.length,settled:state.receipts.length};
 }

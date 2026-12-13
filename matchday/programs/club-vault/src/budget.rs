@@ -70,6 +70,9 @@ pub(super) fn run(program: &Pubkey, a: &[AccountInfo], x: &[u8]) -> ProgramResul
         program,
     )
     .0;
+    if op >= 133 {
+        return founder::change(program, &book, a, x);
+    }
     let id = key(x, 2);
     let reference = key(x, 34);
     let amount = num(x, 66);
@@ -96,7 +99,7 @@ pub(super) fn run(program: &Pubkey, a: &[AccountInfo], x: &[u8]) -> ProgramResul
         let club = key(x, 116);
         require(
             source <= 2
-                && purpose <= 4
+                && purpose <= 8
                 && unit > 0
                 && unit <= amount
                 && amount % unit == 0
@@ -106,6 +109,18 @@ pub(super) fn run(program: &Pubkey, a: &[AccountInfo], x: &[u8]) -> ProgramResul
         )?;
         // Sponsor money is exclusively for presentation services. Rewards pay only a club vault.
         require(source != 2 || purpose == 3)?;
+        if purpose >= 5 {
+            require(
+                source != 2
+                    && match purpose {
+                        5 => matches!(unit, 200000 | 250000),
+                        6 => unit <= 5000000,
+                        7 => unit == 5000,
+                        8 => unit == 10000,
+                        _ => false,
+                    },
+            )?;
+        }
         if purpose == 0 || purpose == 4 {
             let owner = Pubkey::find_program_address(
                 &[b"club", operator.key.as_ref(), club.as_ref()],
@@ -165,9 +180,16 @@ pub(super) fn run(program: &Pubkey, a: &[AccountInfo], x: &[u8]) -> ProgramResul
         drop(mint);
         return move_tokens(&a[10], vault, &a[9], bb.key, &address, amount, &[]);
     }
-    require(x.len() == 74 && reference != Pubkey::default() && account.owner == program)?;
+    require(reference != Pubkey::default() && account.owner == program)?;
     let mut d = account.try_borrow_mut_data()?;
     require(d.len() == SIZE && key(&d, 0) == book && key(&d, 32) == id)?;
+    if d[USE] >= 5 {
+        require(op != 129)?;
+        founder::debit(program, &book, a, x, &d)?;
+    } else {
+        require(x.len() == 74)?;
+    }
+    let extra = if d[USE] >= 5 { 3 } else { 0 };
     let receipt = &a[9];
     let (record, b) =
         Pubkey::find_program_address(&[b"obligation", book.as_ref(), reference.as_ref()], program);
@@ -188,7 +210,7 @@ pub(super) fn run(program: &Pubkey, a: &[AccountInfo], x: &[u8]) -> ProgramResul
         put(&mut r, 96, amount);
         r[104] = op;
         if op == 130 {
-            require(a.len() == 10 && amount == num(&d, UNIT))?;
+            require(a.len() == 10 + extra && amount == num(&d, UNIT))?;
             set(&mut r, 64, &key(&d, 64));
             return plus(&mut d, RESERVED, amount);
         }
@@ -198,6 +220,7 @@ pub(super) fn run(program: &Pubkey, a: &[AccountInfo], x: &[u8]) -> ProgramResul
             dest.len() == SIZE
                 && key(&dest, 0) == book
                 && pool(program, &book, &key(&dest, 32)).0 == *a[10].key
+                && dest[USE] < 5
                 && d[SOURCE] == dest[SOURCE]
                 && amount % num(&dest, UNIT) == 0,
         )?;
@@ -219,12 +242,12 @@ pub(super) fn run(program: &Pubkey, a: &[AccountInfo], x: &[u8]) -> ProgramResul
             && num(&r, 96) == amount,
     )?;
     if op == 131 {
-        require(a.len() == 10 && r[104] == 130)?;
+        require(a.len() == 10 + extra && r[104] == 130)?;
         r[104] = 131;
         minus(&mut d, RESERVED, amount)?;
         return plus(&mut d, ACCRUED, amount);
     }
-    require(op == 132 && a.len() == 11 && r[104] == 131)?;
+    require(op == 132 && a.len() == 11 + extra && r[104] == 131)?;
     r[104] = 132;
     minus(&mut d, ACCRUED, amount)?;
     plus(&mut d, PAID, amount)?;

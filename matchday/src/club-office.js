@@ -1,3 +1,4 @@
+import {founders} from './founder-admission.js';
 import {launchIdentity} from './treasury-journal.js';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {ed25519} from '@noble/curves/ed25519';
@@ -10,6 +11,8 @@ const hour=3600000,day=24*hour,holdTime=600000;
 const staff=['manager','coach','guardian'];
 const roles=['owner',...staff];
 const fields={
+  founderApply:['route'],founderAppeal:['version'],founderReady:['version'],founderExit:['version'],
+  founderAccept:['token','version'],founderSkip:['token','version'],
   reserve:['name','handle'],confirm:['name','handle','expires'],release:['handle','expires'],
   report:['evidence'],appeal:['ticket','evidence'],appoint:['wallet','role'],join:['role'],
   recover:['wallet'],handover:['wallet'],challenge:[],accept:[],recommend:['focus']
@@ -47,6 +50,7 @@ export function clubOffice(db,clock=Date.now,treasury){
     CREATE TABLE IF NOT EXISTS office_actions(wallet TEXT,nonce TEXT,at INTEGER,action TEXT,PRIMARY KEY(wallet,nonce));
     CREATE INDEX IF NOT EXISTS office_fixture ON fixtures(json_extract(state,'$.officeClub')) WHERE json_extract(state,'$.officeClub') IS NOT NULL;
   `);
+  const admission=founders(db,clock,treasury);
   const run=(q,...p)=>db.prepare(q).run(...p);
   const one=(q,...p)=>db.prepare(q).get(...p);
   const all=(q,...p)=>db.prepare(q).all(...p);
@@ -113,6 +117,10 @@ export function clubOffice(db,clock=Date.now,treasury){
     const c=id?club(id):null;
     check((id==='' && rev===0)||(c && c.rev===rev),'Club changed. Refresh before approving.');
     const owner=c?.owner===w;
+    if(action.startsWith('founder')){
+      check(owner && !c.pending);
+      return admission.signed(c,action,p);
+    }
     if(action==='report'){
       check(c && !owner);
       limit(w,action,3);
@@ -162,6 +170,7 @@ export function clubOffice(db,clock=Date.now,treasury){
         notify(c[k],'Control changed for @'+c.handle+'. Previous appointments have ended.');
         revoke(c[k]);c[k]=null;
       }
+      admission.rotation(c.id,c.pending.recovery,w);
       cancelHold(w);revoke(w);
       c.owner=w;c.pending=null;
     }else if(action==='recover'||action==='handover'){
@@ -239,16 +248,17 @@ export function clubOffice(db,clock=Date.now,treasury){
   }
   function view(w){
     return atomic(now=>{
+      admission.advance();
       const clubs=all('SELECT doc FROM office_clubs ORDER BY handle').map(({doc})=>{
         const c=JSON.parse(doc),r=role(c,w),target=c.pending?.wallet===w;
         const aliases=all('SELECT name,handle FROM office_history WHERE club=? ORDER BY rowid DESC',c.id);
         const out={id:c.id,rev:c.rev,name:c.name,handle:c.handle,aliases,metadata:c.metadata,role:r};
         out.invited=staff.find(k=>c.invites?.[k]===w);
-        if(r==='owner')Object.assign(out,{invites:c.invites,manager:c.manager,coach:c.coach,guardian:c.guardian});
+        if(r==='owner')Object.assign(out,{founder:admission.view(c.id),invites:c.invites,manager:c.manager,coach:c.coach,guardian:c.guardian});
         if(r!=='spectator'||target){
           out.focus=c.focus;
           out.frozen=!!c.pending;
-          if(c.pending && (target||r==='owner'||r==='guardian'))out.pending={...c.pending,target};
+          if(c.pending && (target||r==='owner'||r==='guardian'))out.pending={...c.pending,target,slots:admission.slots(c.id)};
         }
         if(r==='owner'||r==='manager'){
           out.matches=all(`SELECT id,json_extract(state,'$.result') IS NOT NULL finished,json_extract(state,'$.result.score') score
@@ -263,7 +273,7 @@ export function clubOffice(db,clock=Date.now,treasury){
         const candidate=suggestion(),h=handleFor(candidate);
         if(available(h,'',now) && !screening(candidate,h)){name=candidate;break;}
       }
-      return {now,clubs,suggestion:name,epoch:version(w),hold:hold(w),
+      return {now,clubs,founderStats:admission.summary(),suggestion:name,epoch:version(w),hold:hold(w),
         notices:all('SELECT at,body FROM office_notices WHERE wallet=? ORDER BY rowid DESC LIMIT 20',w),
         appeals:all(`SELECT ticket,club,handle FROM office_cases t WHERE wallet=? AND status='rejected' AND kind='review'
           AND NOT EXISTS(SELECT 1 FROM office_cases WHERE parent=t.ticket)`,w)};
@@ -274,7 +284,7 @@ export function clubOffice(db,clock=Date.now,treasury){
     if(w && c && (w===c.owner || w===c.manager))return {name:c.name,shortName:c.handle.slice(0,3).toUpperCase()};
     return null;
   }
-  return {view,submit,version,team,resolve,queue:()=>atomic(()=>all("SELECT * FROM office_cases WHERE status='open' ORDER BY opened"))};
+  return {admission,view,submit,version,team,resolve,queue:()=>atomic(()=>all("SELECT * FROM office_cases WHERE status='open' ORDER BY opened"))};
 }
 
 export async function officeApi(request,office,session){

@@ -3,8 +3,8 @@ import {createTransferInstruction,getAssociatedTokenAddressSync as ata} from '@s
 import {clubVault,decodeClub} from '../src/club-vault.js';
 import {termWorld} from './term-world.mjs';
 
-export function clubWorld(epoch=1700000000){
-  const world=termWorld(epoch),{svm,a,b,bb,league,programs,send}=world;
+export function clubWorld(epoch=1700000000,initial){
+  const world=termWorld(epoch,initial),{svm,a,b,bb,league,programs,send}=world;
   const program=Keypair.generate().publicKey;
   programs.push([program,process.env.CLUB_PROGRAM]);
   svm.addProgramFromFile(program,process.env.CLUB_PROGRAM);
