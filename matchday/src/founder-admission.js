@@ -420,5 +420,5 @@ export function founders(db,clock,treasury){
     if(!coverage(ledger,id,r.rank,false) || (s && !s.active))return null;
     return {group:hash(['draw',r.controller]),left:s?.left??5000000};
   }
-  return {admin,signed,slots,recruitment,fixture,rotation,advance,summary,view,membership,payment,appearance,withdrawal};
+  return {control:id=>hash(['draw',get(id).controller]),admin,signed,slots,recruitment,fixture,rotation,advance,summary,view,membership,payment,appearance,withdrawal};
 }

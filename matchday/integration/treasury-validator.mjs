@@ -1,3 +1,4 @@
+import {award,payments} from '../src/league.js';
 import {strict as assert} from 'node:assert';
 import {once} from 'node:events';
 import {spawn,execFileSync} from 'node:child_process';
@@ -126,4 +127,23 @@ export async function treasuryJourney(t,validatorFor){
   assert.equal(report.balances.find(p=>p.id===first).paid,8000);
   assert.equal(report.fees,summary.fees);
   await browserReceipt(file,owner,signature);
+  // Exercise the real reserve/accrue/pay jobs with the same finalized ledger as season close.
+  const awards=[award(identity.id,'result','league-final',500),
+    award(identity.id,'rank','opening',14000),award(identity.id,'completion','opening',20000)];
+  await Promise.all(awards.map(({amount})=>settle(job('open',freshId(),{
+    ...open,purpose:'prize',unit:amount,amount}),[a,...signers])));
+  const progress=()=>payments(awards,store.treasury.ledger('test'),String(bank.book));
+  for(const action of ['reserve','accrue','pay']){
+    const {jobs,missing}=progress();
+    assert.equal(missing.length,0);assert.equal(jobs.length,3);
+    for(const j of jobs)assert.equal(j.action,action);
+    const posted=await Promise.all(jobs.map(j=>settle(j)));
+    if(action==='pay'){
+      await reject(build(jobs[1]));
+      await store.treasury.recover(restart,manifest,jobs[0],posted[0].signature);
+    }
+  }
+  assert.equal(progress().paid,34500);
+  assert.equal(progress().jobs.length,0);
+  assert.equal((await reconcile(restart,manifest,store.treasury.ledger('test'),opening)).settled,4);
 }

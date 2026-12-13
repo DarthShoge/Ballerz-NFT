@@ -90,3 +90,23 @@ test('a launch rehearsal needs its own approved, funded grant and cannot draw on
   assert.equal(balance(first),24000);
   assert.notEqual(String(live.book),String(bank.book));
 });
+
+import {award} from '../src/league.js';
+test('S09 prize claims pay the approved club once per reference and cannot redirect or inflate',()=>{
+  for(const [kind,amount] of [['result',500],['result',1000],['completion',20000],['rank',14000]]){
+    const {create,send,first,other,base,ix,balance,buyer}=treasuryWorld();
+    create(first,{purpose:'prize',unit:amount,amount});
+    create(other,{purpose:'prize',unit:amount,amount});
+    const {reference}=award(base.club,kind,'inaugural',amount);
+    const terms={reference,amount,recipient:base.recipient};
+    send(ix('reserve',first,{...terms,amount:amount*2}),[],true);
+    send(ix('reserve',first,terms));
+    send(ix('reserve',other,terms),[],true);
+    send(ix('accrue',first,terms));
+    send(ix('pay',first,{...terms,recipient:buyer.address}),[],true);
+    assert.equal(balance(first),amount);
+    send(ix('pay',first,terms));
+    send(ix('pay',first,terms),[],true);
+    assert.equal(balance(first),0);
+  }
+});

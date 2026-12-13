@@ -1,3 +1,4 @@
+import {leagueJourney} from './league-validator.mjs';
 import {founderJourney} from './founder-validator.mjs';
 import {treasuryJourney} from './treasury-validator.mjs';
 import {clubWorld} from './club-world.mjs';
@@ -18,7 +19,7 @@ import {termWorld} from './term-world.mjs';
 import {DAY,decodeTerm} from '../src/paid-term.js';
 
 // Choose ports before native runtime execution. Validator tests run sequentially.
-const ports=[randomInt(32000,36400),randomInt(36600,41000),randomInt(41300,45400),randomInt(45500,48000)];
+const ports=[randomInt(32000,36400),randomInt(36600,41000),randomInt(41300,45400),randomInt(45500,48000),randomInt(48100,49900)];
 
 // Seed accounts by executing the same source in LiteSVM in the past. No time
 // override, secret test instruction or shortened deadline in the binary.
@@ -129,3 +130,5 @@ test('Agave confirms fee-free club entry, metadata, pending-deal cancellation an
 test('Funded pools, audited receipts and test-only browser balance on Agave',{timeout:180000},t=>treasuryJourney(t,validatorFor));
 
 test('Agave verifies founder funds, grants, frozen exit and control correction',{timeout:240000},t=>founderJourney(t,validatorFor));
+
+test('Agave reconciles 90 fixtures and the last signed award after restart',{timeout:135000},t=>leagueJourney(t,validatorFor));

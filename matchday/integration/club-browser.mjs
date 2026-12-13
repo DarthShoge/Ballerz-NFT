@@ -192,3 +192,69 @@ test('Solflare playtest from Match centre through name review, appointment, frie
     rmSync(dir,{recursive:true,force:true});
   }
 });
+
+import {leagueWorld} from './league-world.mjs';
+import {day,lock} from '../src/league.js';
+
+test('S09 office publishes the draw, signed neutral sheet, league deadlines, table and final references',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'league-browser-')),file=join(dir,'game.sqlite');
+  const starts=Date.now()+60000;
+  let now=starts,browser;
+  const store=openStore(file,()=>now),{db,key,clubs,pay}=leagueWorld(file,starts);
+  const {league,starters}=store.office;
+  const op=(action,extra={})=>league.admin({action,round:'open',...extra});
+  const server=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{
+    env:{...process.env,HOST:'127.0.0.1',PORT:'0',FIXTURE_DB:file},stdio:['ignore','pipe','inherit']});
+  const stopped=once(server,'close');
+  try{
+    const [line]=await once(server.stdout,'data'),origin=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+    const login=await walletLogin(origin,key);
+    browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
+    const page=await login.page(browser,{viewport:{width:390,height:850}});
+    page.setDefaultTimeout(9000);
+    await page.exposeFunction('testSign',bytes=>[...ed25519.sign(Buffer.from(bytes),key.secretKey.slice(0,32))]);
+    await page.addInitScript(address=>{
+      window.solflare={connect:async()=>({publicKey:address}),publicKey:address,
+        signMessage:async bytes=>Uint8Array.from(await window.testSign([...bytes]))};
+    },login.wallet);
+    op('start',{year:1});
+    await page.goto(origin+'/club.html');
+    const viewer=await walletLogin(origin);
+    const visitor=await viewer.page(browser,{viewport:{width:1200,height:850}});
+    await visitor.goto(origin+'/club.html');
+    await visitor.getByLabel('Follow a club').selectOption(clubs[1]);
+    await visitor.getByText(/Qualifying group /).waitFor();
+    assert.equal(await visitor.getByLabel('Qualifier tactics').count(),0);
+    await visitor.close();
+    await page.getByText(/Qualifying group /).waitFor();
+    await page.getByLabel('Qualifier tactics').selectOption('counter');
+    await page.getByRole('button',{name:'Submit competitive sheet'}).click();
+    await page.getByText(/Sheet received/).waitFor();
+    assert.equal(starters.view(clubs[0]).sheet.receipt.tactic,'counter');
+    await page.getByText('All groups and rules').click();
+    assert.equal(await page.locator('.season summary').filter({hasText:/Group \d+ · Pair/}).count(),20);
+    const kick=n=>{now=starts+n*day+lock;league.due();};
+    for(const n of [1,2,3])kick(n);
+    op('recruit',{commit:digest('reveal','trial')});
+    now=starts+6*day;op('publish',{secret:'trial'});
+    await page.reload();
+    await page.getByText(/16 needed for completion/).waitFor();
+    await page.getByText('My fixtures',{exact:true}).click();
+    await page.getByText(/Reserve deadlines/).waitFor();
+    assert.equal(await page.locator('.season tbody tr.own').count(),3);
+    await page.getByRole('button',{name:'Submit competitive sheet'}).click();
+    await page.getByText(/Sheet received/).waitFor();
+    for(let n=8;n<=42;n+=2)kick(n);
+    now=starts+52*day;pay(league);
+    const closed=op('close');
+    assert.equal(closed.paid,8000);
+    await page.reload();
+    await page.getByText('Final standings',{exact:true}).waitFor();
+    await page.getByText('League payments',{exact:true}).click();
+    await page.getByText('Reference '+closed.receipts[0].reference,{exact:true}).waitFor();
+    await page.getByText('Next season · full',{exact:true}).click();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }finally{
+    await browser?.close();server.kill();await stopped;store.close();db.close();rmSync(dir,{recursive:true,force:true});
+  }
+});
