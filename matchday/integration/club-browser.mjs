@@ -1,0 +1,124 @@
+import {walletLogin} from './wallet-login.mjs';
+import {clubWorld} from './club-world.mjs';
+import {PublicKey,Keypair} from '@solana/web3.js';
+import {ed25519} from '@noble/curves/ed25519';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {fileURLToPath} from 'node:url';
+import {chromium} from 'playwright';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {openStore} from '../src/local-store.js';
+
+test('Solflare playtest from Match centre through name review, appointment, friendly, recovery and handover',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'club-browser-')),file=join(dir,'fixtures.sqlite');
+  const server=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{
+    env:{...process.env,HOST:'127.0.0.1',PORT:'0',FIXTURE_DB:file},stdio:['ignore','pipe','inherit']});
+  const stopped=once(server,'close');
+  let browser,store;
+  try{
+    const [line]=await Promise.race([once(server.stdout,'data'),stopped.then(()=>{throw Error('Startup failed.');})]);
+    const origin=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+    store=openStore(file);
+    browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
+    async function member(width,key=Keypair.generate()){
+      const login=await walletLogin(origin,key);
+      const page=await login.page(browser,{viewport:{width,height:850}});
+      page.setDefaultTimeout(8000);
+      page.on('pageerror',e=>console.error(e.message));
+      await page.exposeFunction('approveClub',bytes=>{
+        const message=Buffer.from(bytes);
+        assert.ok(message.toString().startsWith('Ballerz club office'));
+        assert.ok(message.toString().includes(login.wallet));
+        return [...ed25519.sign(message,key.secretKey.slice(0,32))];
+      });
+      await page.addInitScript(address=>{
+        window.solflare={publicKey:address,connect:async()=>({publicKey:address}),
+          signMessage:async bytes=>Uint8Array.from(await window.approveClub([...bytes]))};
+      },login.wallet);
+      return {...login,page};
+    }
+    async function click(page,name){
+      const response=page.waitForResponse(r=>r.url()===origin+'/api/office' && r.request().method()==='POST');
+      await page.getByRole('button',{name,exact:true}).click();
+      const r=await response;
+      assert.equal(r.status(),200,name);
+      if(name!=='Accept ownership')await page.getByText('Club office updated.',{exact:true}).waitFor();
+    }
+    // Only the test harness holds the disposable sponsor. The HTTP process never receives its key.
+    const a=Keypair.generate(),g=Keypair.generate(),b=Keypair.generate();
+    const owner=await member(390,a),guardian=await member(1280,g),next=await member(390,b);
+    const page=owner.page,url=origin+'/club.html';
+    assert.equal((await fetch(origin+'/api/office')).status,401);
+    assert.equal((await owner.request(origin+'/api/office',{method:'POST',body:'{}'})).status,403);
+    await page.goto(origin);
+    await page.getByRole('link',{name:'Club office'}).click();
+    assert.ok(await page.getByLabel('Club name',{exact:true}).inputValue());
+    await page.getByLabel('Club name',{exact:true}).fill('Arsenal FC');
+    await click(page,'Reserve name');
+    await page.getByText(/Under review until/).waitFor();
+    const [review]=store.office.queue();
+    store.office.resolve(review.ticket,'rejected','Protected brand');
+    await page.reload();
+    await page.getByText('Appeal @arsenal-fc').click();
+    await page.getByLabel('Supporting evidence').fill('Test evidence');
+    await click(page,'Submit appeal');
+    await click(page,'Release name');
+    await page.getByLabel('Club name',{exact:true}).fill('Hazel Vale');
+    await click(page,'Reserve name');await click(page,'Register club');
+    const current=()=>store.office.view(owner.wallet).clubs[0];
+    const c=current();
+    await page.getByText('Rename club',{exact:true}).click();
+    await page.getByLabel('Club name',{exact:true}).fill('Hazel Athletic');
+    await click(page,'Reserve name');
+    await click(page,'Confirm rename');
+    const renamed=current();
+    await page.getByText('Staff and recovery').click();
+    await page.getByLabel('New guardian public address').fill(guardian.wallet);
+    await click(page,'Invite guardian');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.getByRole('button',{name:'Play club friendly'}).click();
+    await page.locator('.team-name').filter({hasText:'Hazel Athletic'}).waitFor();
+    const fixture=new URL(page.url()).searchParams.get('fixture');
+    await guardian.page.goto(url);
+    await click(guardian.page,'Accept guardian role');
+    await guardian.page.getByLabel('Replacement public address').fill(next.wallet);
+    await click(guardian.page,'Start recovery');
+    await page.goto(url);
+    await click(page,'Challenge and remove guardian');
+    await page.getByText('Transfer ownership',{exact:true}).click();
+    await page.getByLabel('New owner public address').fill(next.wallet);
+    await click(page,'Propose handover');
+    await next.page.goto(url);
+    await click(next.page,'Accept ownership');
+    for(const w of [owner,guardian,next])assert.equal((await w.request(origin+'/api/office')).status,401);
+    const record=store.office.view(next.wallet).clubs[0];
+    assert.equal(record.role,'owner');assert.equal(record.matches[0].id,fixture);
+
+    // Keep simulation after all random name generation and browser actions.
+    const world=clubWorld(),api=world.club(a,c.handle,c.id,false);
+    function matchIdentity(expected){
+      const chain=api.read();
+      assert.equal(chain.id,expected.id);
+      assert.equal(new PublicKey(chain.metadata).toBuffer().toString('hex'),expected.metadata);
+    }
+    world.send(api.instruction('register',null,a.publicKey,c),[a]);
+    matchIdentity(c);
+    world.send(api.ix('rename',a,renamed),[a]);
+    matchIdentity(renamed);
+    world.send(api.ix('guardian',a,{wallet:g.publicKey}),[a]);
+    world.send(api.ix('recover',g,{wallet:b.publicKey}),[g]);
+    assert.equal(api.read().next,next.wallet);
+    world.send(api.ix('challenge',a),[a]);
+    assert.equal(api.read().guardian,null);
+    world.send(api.ix('handover',a,{wallet:b.publicKey}),[a,b]);
+    matchIdentity(record);
+    assert.equal(api.read().owner,next.wallet);
+  }finally{
+    await browser?.close();store?.close();server.kill();await stopped;
+    rmSync(dir,{recursive:true,force:true});
+  }
+});

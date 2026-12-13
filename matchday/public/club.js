@@ -1,0 +1,160 @@
+import {connectLoanWallet} from './loan-wallet.js';
+import {clubMessage} from './club-message.js';
+
+const byId=id=>document.getElementById(id);
+const workspace=byId('workspace'),status=byId('status'),search=byId('search');
+let data,busy=false;
+function el(tag,...items){
+  const node=document.createElement(tag);
+  node.append(...items);
+  return node;
+}
+const p=text=>el('p',text);
+const date=ms=>new Date(ms).toLocaleString();
+const details=(title,...nodes)=>el('details',el('summary',title),...nodes);
+function button(label,fn,secondary=false){
+  const b=el('button',label);
+  b.type='button';b.onclick=fn;
+  if(secondary)b.className='secondary';
+  return b;
+}
+function field(label,name,value='',optional=false){
+  const input=el('input');
+  input.name=name;input.value=value;input.required=!optional;input.autocomplete='off';
+  input.maxLength=name==='evidence'?400:100;
+  return el('label',label,input);
+}
+function form(title,fn,...inputs){
+  const f=el('form',...inputs,el('button',title));
+  f.onsubmit=e=>{e.preventDefault();fn(Object.fromEntries(new FormData(f)));};
+  return f;
+}
+async function api(path,body){
+  const res=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+  if(res.status===401){location.reload();throw Error('Sign in again.');}
+  const out=await res.json();
+  if(!res.ok)throw Error(out.error||'Request failed.');
+  return out;
+}
+async function run(fn){
+  if(busy)return;
+  busy=true;
+  document.querySelectorAll('main button').forEach(b=>b.disabled=true);
+  try{await fn();}catch(e){status.textContent=e.message;}
+  finally{
+    document.querySelectorAll('main button').forEach(b=>b.disabled=false);
+    busy=false;
+  }
+}
+function sign(c,action,params={}){
+  run(async()=>{
+    status.textContent='Check the action and wallet in Solflare before signing.';
+    const {address,sign}=await connectLoanWallet();
+    const nonce=Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('');
+    const order={origin:location.origin,wallet:address,epoch:data.epoch,action,id:c?.id??'',rev:c?.rev??0,
+      params,nonce,expires:Date.now()+90000};
+    const bytes=await sign(new TextEncoder().encode(clubMessage(order)));
+    await api('office',{order,signature:btoa(String.fromCharCode(...bytes))});
+    if(action==='accept'){location.reload();return;}
+    await refresh('Club office updated.');
+  });
+}
+function naming(c){
+  const h=data.hold;
+  if(h){
+    if(h.club!==(c?.id??''))return p('Finish your other reservation first.');
+    const {name,handle,expires}=h;
+    const box=el('div',el('h3',name+' · @'+handle),p((h.ticket?'Under review until ':'Reserved until ')+date(expires)));
+    if(!h.ticket)box.append(button(c?'Confirm rename':'Register club',()=>sign(c,'confirm',{name,handle,expires})));
+    box.append(button('Release name',()=>sign(c,'release',{handle,expires}),true));
+    return box;
+  }
+  const name=field('Club name','name',c?.name??data.suggestion??'');
+  const handle=field('Handle (optional)','handle','',true);
+  const box=el('div',p('Use a suggestion or enter a name. Leave the handle blank to derive it from the name. A reservation lasts 10 minutes after approval.'),
+    form('Reserve name',params=>sign(c,'reserve',params),name,handle));
+  box.append(button('Suggest another name',()=>run(async()=>{
+    const next=await api('office');
+    name.querySelector('input').value=next.suggestion??'';
+    handle.querySelector('input').value='';
+  }),true));
+  for(const t of data.appeals.filter(t=>t.club===(c?.id??''))){
+    box.append(details('Appeal @'+t.handle,form('Submit appeal',params=>sign(c,'appeal',{...params,ticket:t.ticket}),field('Supporting evidence','evidence'))));
+  }
+  return box;
+}
+function directory(){
+  const list=byId('list');
+  list.replaceChildren();
+  const q=search.value.trim().toLowerCase();
+  for(const c of data.clubs){
+    if(![c,...c.aliases].some(t=>(t.name+' @'+t.handle).toLowerCase().includes(q)))continue;
+    const row=el('article',el('strong',c.name),p('@'+c.handle+' · '+c.role));
+    if(c.aliases.length)row.append(p('Previously '+c.aliases.map(a=>a.name+' @'+a.handle).join(', ')));
+    if(c.role!=='owner')row.append(details('Report this name',form('Submit report',params=>sign(c,'report',params),field('Evidence for the reviewer','evidence'))));
+    list.append(row);
+  }
+  if(!list.childElementCount)list.append(p(q?'No matching clubs.':'No clubs registered yet.'));
+}
+function panel(c){
+  const owner=c.role==='owner';
+  const box=el('section',el('small',c.role+' · @'+c.handle),el('h2',c.name));
+  if(c.invited)box.append(button('Accept '+c.invited+' role',()=>sign(c,'join',{role:c.invited})));
+  if(c.pending){
+    const t=c.pending;
+    box.append(el('h3',t.recovery?'Recovery requested':'Handover proposed'),p('New owner · '+t.wallet),
+      p('Can accept from '+date(t.due)+'. Acceptance ends all appointments and requires a fresh sign-in.'));
+    if(owner)box.append(button(t.recovery?'Challenge and remove guardian':'Cancel handover',()=>sign(c,'challenge')));
+    if(t.target){
+      if(t.due>data.now)box.append(p('Refresh after the deadline to accept.'));
+      else box.append(button('Accept ownership',()=>sign(c,'accept')));
+    }
+  }
+  if(c.frozen)box.append(p('Changes to appointments and names are paused.'));
+  if(c.matches){
+    box.append(p('Coach recommendation · '+(c.focus??'None yet')),p('Friendlies use the playtest squad. Results stay with the club.'));
+    box.append(button('Play club friendly',()=>run(async()=>{
+      const {id}=await api('fixtures',{clubId:c.id,opponent:'computer'});
+      location.assign('/?fixture='+encodeURIComponent(id)+'&club=1');
+    })));
+    c.matches.forEach((m,i)=>{
+      const a=el('a','Friendly '+(c.matches.length-i)+' · '+(m.finished?'Result':'Resume'));
+      a.href='/?fixture='+encodeURIComponent(m.id)+'&club=1';
+      box.append(el('p',a));
+    });
+  }
+  if(!c.frozen && (owner||c.role==='coach')){
+    const select=el('select',...['Defending','Passing','Finishing'].map(t=>el('option',t)));
+    select.name='focus';if(c.focus)select.value=c.focus;
+    box.append(details('Coaching',form('Send recommendation',params=>sign(c,'recommend',params),el('label','Training focus',select))));
+  }
+  if(owner && !c.frozen){
+    const roles=details('Staff and recovery',p('Use separate wallets. A guardian can propose a new owner after a lost key. You have at least 72 hours to challenge.'));
+    for(const role of ['manager','coach','guardian']){
+      roles.append(p('Current '+role+' · '+(c[role]??'Vacant')),form('Invite '+role,params=>sign(c,'appoint',{role,...params}),field('New '+role+' public address','wallet')));
+      if(c.invites?.[role])roles.append(p('Invited '+c.invites[role]));
+      if(c[role]||c.invites?.[role])roles.append(button('Remove '+role+' and clear invitation',()=>sign(c,'appoint',{role,wallet:''}),true));
+    }
+    const rename=details('Rename club',naming(c));
+    rename.open=data.hold?.club===c.id;
+    box.append(roles,rename,details('Transfer ownership',p('Appointments end when the new owner accepts.'),
+      form('Propose handover',params=>sign(c,'handover',params),field('New owner public address','wallet'))));
+  }
+  if(c.role==='guardian' && !c.pending?.recovery)box.append(p('Recovery cancels any handover and pauses club changes for at least 72 hours.'),
+    form('Start recovery',params=>sign(c,'recover',params),field('Replacement public address','wallet')));
+  box.append(details('Club identity',p('Permanent ID · '+c.id),p('Metadata digest · '+c.metadata)));
+  return box;
+}
+async function refresh(message=''){
+  data=await api('office');
+  workspace.replaceChildren();
+  for(const c of data.clubs)if(c.role!=='spectator'||c.pending?.target||c.invited)workspace.append(panel(c));
+  if(!data.clubs.some(c=>c.role==='owner'))workspace.append(el('section',el('h2','Found your club'),naming(null)));
+  const alerts=byId('alerts');
+  alerts.replaceChildren(...data.notices.map(n=>el('article',el('small',date(n.at)),p(n.body))));
+  if(!data.notices.length)alerts.append(p('No new notices.'));
+  alerts.append(button('Refresh office',()=>run(()=>refresh()),true));
+  directory();status.textContent=message;
+}
+search.oninput=()=>{if(data)directory();};
+run(()=>refresh());

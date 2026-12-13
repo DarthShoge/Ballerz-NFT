@@ -6,7 +6,7 @@ import {ed25519} from '@noble/curves/ed25519';
 const nonce=()=>randomBytes(32).toString('hex');
 const lifetime=3600, challengeSeconds=120;
 
-export function walletAccess(clock=Date.now){
+export function walletAccess(clock=Date.now,version=()=>0){
   const challenges=new Map(),sessions=new Map();
   function prune(map,now){
     for(const [key,item] of map){
@@ -29,7 +29,7 @@ export function walletAccess(clock=Date.now){
       return parts.length===1?parts[0].slice(key.length+1):undefined;
     }
     const token=read(name),current=sessions.get(token);
-    const session=current?.origin===origin && current.expires>now?current:null;
+    const session=current?.origin===origin && current.expires>now && current.epoch===version(current.wallet)?current:null;
     const pending=name+'_challenge',ticket=read(pending);
     function auth(path,body){
       const deny=(status=401)=>Response.json({error:'Sign in with your Ballerz wallet.'},{status});
@@ -54,13 +54,13 @@ export function walletAccess(clock=Date.now){
           if(challenges.size>=512)return deny(429);
           const id=nonce(),handle=nonce(),issued=clock(),expires=issued+challengeSeconds*1000;
           const message=signInMessage(origin,wallet,id,issued,expires);
-          challenges.set(handle,{origin,wallet,key,message,expires});
+          challenges.set(handle,{origin,wallet,key,message,expires,epoch:version(wallet)});
           return Response.json({id,issued,expires},{headers:{'Set-Cookie':cookie(pending,handle,challengeSeconds)}});
         }
         if(path!=='/api/auth/verify')return deny(404);
         const challenge=challenges.get(ticket);
         challenges.delete(ticket);
-        if(!challenge || challenge.origin!==origin || challenge.expires<=clock() ||
+        if(!challenge || challenge.epoch!==version(challenge.wallet) || challenge.origin!==origin || challenge.expires<=clock() ||
            data.wallet!==challenge.wallet || typeof data.signature!=='string')return deny();
         const sig=Buffer.from(data.signature,'base64');
         if(sig.length!==64 || sig.toString('base64')!==data.signature ||
@@ -68,7 +68,7 @@ export function walletAccess(clock=Date.now){
         if(sessions.size>=2048 && !session)return deny(429);
         if(session)sessions.delete(token);
         const fresh=nonce(),expires=clock()+lifetime*1000;
-        sessions.set(fresh,{origin,wallet:data.wallet,expires});
+        sessions.set(fresh,{origin,wallet:data.wallet,expires,epoch:challenge.epoch});
         return Response.json({wallet:data.wallet,expires},{headers:{'Set-Cookie':cookie(name,fresh,lifetime)}});
       }catch{return deny(400);}
     }

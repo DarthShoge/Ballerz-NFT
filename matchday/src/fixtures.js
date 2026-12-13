@@ -84,7 +84,7 @@ export async function playDueFixtures(store, time = Date.now()) {
   }
 }
 
-export async function fixtureApi(request, store, {worldStart = null, receivedAt = Date.now(), playtest = false} = {}) {
+export async function fixtureApi(request, store, {wallet, worldStart = null, receivedAt = Date.now(), playtest = false} = {}) {
   const url = new URL(request.url);
   const path = url.pathname;
   const after = Number(url.searchParams.get('after') ?? -1);
@@ -101,12 +101,13 @@ export async function fixtureApi(request, store, {worldStart = null, receivedAt 
 
   if (method === 'POST' && path === '/api/fixtures') {
     let schedule;
-    let computerAway = false;
+    let computerAway = false, clubId;
     if (request.body) {
       let options;
       try { options = await request.json(); } catch { return error('Invalid fixture settings.', 400); }
       if (options?.opponent !== undefined && !['human', 'computer'].includes(options.opponent)) return error('Choose a human or computer opponent.', 400);
       computerAway = options?.opponent === 'computer';
+      clubId=options?.clubId;
       if (!options?.opponent || Object.hasOwn(options, 'kickoffAt')) {
         const kickoffAt = options?.kickoffAt;
         if (!Number.isSafeInteger(kickoffAt) || !Number.isFinite(new Date(kickoffAt).getTime())) {
@@ -128,8 +129,12 @@ export async function fixtureApi(request, store, {worldStart = null, receivedAt 
       state.plans[1] = computerPlan(clubs[1]);
     }
     if (schedule) state.schedule = schedule;
+    if(clubId!==undefined){
+      if(schedule || !computerAway || !store.office?.team(clubId,wallet))return error('Club friendly unavailable.',403);
+      state.officeClub=clubId;
+    }
     await store.create(id, state,receivedAt);
-    return json({id, key}, 201);
+    return json({id, key:state.officeClub?'club':key}, 201);
   }
 
   const match = /^\/api\/fixtures\/([a-f0-9-]{36})(?:\/(join|ready|preview|touchline|kickoff-now|fast-forward))?$/.exec(path);
@@ -137,13 +142,15 @@ export async function fixtureApi(request, store, {worldStart = null, receivedAt 
   const [, id, action] = match;
   const playtestAction = action === 'kickoff-now' || action === 'fast-forward';
   if (method !== (action ? 'POST' : 'GET')) return error('Unsupported method.', 405);
-  const auth = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get('Authorization') || '');
+  const auth = /^Bearer ([a-f0-9]{64}|club)$/.exec(request.headers.get('Authorization') || '');
   if (!auth) return error('A manager key or invitation is required.', 401);
   const token = auth[1];
   const hash = await digest(token);
   store.registration?.advance(receivedAt);
+  let home;
   const response = (state, side) => {
     const data=view(id, state, side, receivedAt, after, playtest, !url.searchParams.has('after'));
+    if(home)data.clubs=[{...data.clubs[0],...home},data.clubs[1]];
     if (state.schedule && !state.result && store.registration) data.transfers=store.registration.status();
     return json(data);
   };
@@ -159,6 +166,11 @@ export async function fixtureApi(request, store, {worldStart = null, receivedAt 
     const row = await store.read(id);
     if (!row) return error('Fixture not found.', 404);
     const state = readFixture(row.state);
+    // Office fixtures never accept bearer invitations. Re-read membership on every retry.
+    if(state.officeClub){
+      home=store.office?.team(state.officeClub,wallet);
+      if(!home || token!=='club' || action==='join')return error('Club access required.',403);
+    }else if(token==='club')return error('Club fixture required.',403);
     if (action === 'join') {
       // An invite alone is single-use. The original client can recover a lost claim response.
       const nonce = request.headers.get('Idempotency-Key');
@@ -172,7 +184,7 @@ export async function fixtureApi(request, store, {worldStart = null, receivedAt 
       continue;
     }
 
-    const side = state.managers.indexOf(hash);
+    const side = home ? 0 : state.managers.indexOf(hash);
     if (side < 0) return error('This manager key does not match the fixture.', 403);
     if (!action) return response(state, side);
     const rosters=fixtureClubs(state.registrations);

@@ -1,3 +1,4 @@
+import {officeApi} from './src/club-office.js';
 import http from 'node:http';
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -70,7 +71,7 @@ const web3 = createRequire(import.meta.url).resolve('@solana/web3.js');
 assets.set('/vendor/wallet-standard.js',{data:readFileSync(new URL('wallets.js',import.meta.resolve('@wallet-standard/app'))),type:'application/javascript'});
 assets.set('/vendor/solana.js',{data:readFileSync(join(web3,'..','index.iife.min.js')),type:'application/javascript'});
 
-const access=walletAccess();
+const access=walletAccess(Date.now,db.office.version);
 const entryAssets=new Set(['/sign-in.css','/sign-in.js','/sign-in-message.js','/loan-wallet.js',
   '/listing-wallet.js','/vendor/solana.js','/vendor/wallet-standard.js']);
 const server = http.createServer(async (req, res) => {
@@ -120,7 +121,7 @@ const server = http.createServer(async (req, res) => {
         }
       }
       const career=/^\/api\/careers\/([a-z]+-\d+)$/.exec(url.pathname);
-      const response = career ? (req.method==='GET' ?
+      const response = url.pathname==='/api/office' ? await officeApi(request,db.office,session) : career ? (req.method==='GET' ?
         Response.json(db.careers.player(career[1]),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))
         : url.pathname==='/api/intake' ? (req.method==='GET' ?
           Response.json(intakeView(),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))
@@ -128,7 +129,7 @@ const server = http.createServer(async (req, res) => {
         ? await listingApi(request,await getListingDesk())
         : url.pathname.startsWith('/api/buyer-reviews') ? await buyerReviewApi(request,loanDesk)
         : url.pathname.startsWith('/api/loans/') ? await loanApi(request,loanDesk)
-        : await fixtureApi(request, db, {worldStart, playtest});
+        : await fixtureApi(request, db, {worldStart, playtest, wallet:session.wallet});
       res.writeHead(response.status, Object.fromEntries(response.headers));
       res.end(await response.text());
       return;

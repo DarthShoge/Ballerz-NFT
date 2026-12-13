@@ -1,3 +1,4 @@
+import {clubOffice} from './club-office.js';
 import { DatabaseSync } from 'node:sqlite';
 import { sql } from './store.js';
 import { sportingRegister } from './sporting-register.js';
@@ -27,6 +28,7 @@ export function openStore(filename,clock=Date.now) {
       SELECT 1 FROM json_each(state,'$.registrations') r JOIN sporting_loans l
       ON l.agreement=json_extract(r.value,'$.loan') WHERE l.returned=1))`);
   return {
+    office:clubOffice(db,clock),
     registration,
     careers: retirementPilot(db,clock),
     intake: intakeReports(db,clock),
