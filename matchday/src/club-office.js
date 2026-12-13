@@ -1,3 +1,4 @@
+import {launchIdentity} from './treasury-journal.js';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {ed25519} from '@noble/curves/ed25519';
 import bs58 from 'bs58';
@@ -34,7 +35,7 @@ function reason(text){
   check(typeof text==='string' && text.trim().length>=6 && text.length<=400 && !/\p{C}/u.test(text),'Give 6–400 visible characters of evidence.');
   return text.trim();
 }
-export function clubOffice(db,clock=Date.now){
+export function clubOffice(db,clock=Date.now,treasury){
   db.exec(`
     CREATE TABLE IF NOT EXISTS office_clubs(id TEXT PRIMARY KEY,owner TEXT UNIQUE,handle TEXT UNIQUE,doc TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS office_holds(handle TEXT PRIMARY KEY,wallet TEXT UNIQUE,club TEXT,name TEXT,expires INTEGER,ticket TEXT);
@@ -249,8 +250,12 @@ export function clubOffice(db,clock=Date.now){
           out.frozen=!!c.pending;
           if(c.pending && (target||r==='owner'||r==='guardian'))out.pending={...c.pending,target};
         }
-        if(r==='owner'||r==='manager')out.matches=all(`SELECT id,json_extract(state,'$.result') IS NOT NULL finished
-           FROM fixtures WHERE json_extract(state,'$.officeClub')=? ORDER BY rowid DESC`,c.id);
+        if(r==='owner'||r==='manager'){
+          out.matches=all(`SELECT id,json_extract(state,'$.result') IS NOT NULL finished,json_extract(state,'$.result.score') score
+           FROM fixtures WHERE json_extract(state,'$.officeClub')=? ORDER BY rowid DESC`,c.id).map(m=>({...m,score:JSON.parse(m.score)}));
+          out.wallet=treasury.wallet(c.id);
+          out.launch=launchIdentity(out);
+        }
         return out;
       });
       let name;

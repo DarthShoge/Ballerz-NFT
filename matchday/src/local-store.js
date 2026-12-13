@@ -1,3 +1,4 @@
+import {treasuryJournal} from './treasury-journal.js';
 import {clubOffice} from './club-office.js';
 import { DatabaseSync } from 'node:sqlite';
 import { sql } from './store.js';
@@ -27,8 +28,9 @@ export function openStore(filename,clock=Date.now) {
     json_extract(state,'$.plans')=? OR NOT EXISTS (
       SELECT 1 FROM json_each(state,'$.registrations') r JOIN sporting_loans l
       ON l.agreement=json_extract(r.value,'$.loan') WHERE l.returned=1))`);
+  const treasury=treasuryJournal(db);
   return {
-    office:clubOffice(db,clock),
+    treasury,office:clubOffice(db,clock,treasury),
     registration,
     careers: retirementPilot(db,clock),
     intake: intakeReports(db,clock),

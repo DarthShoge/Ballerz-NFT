@@ -428,3 +428,15 @@ Run `node scripts/paid-term.mjs operator.json` followed by one of the operations
 5. After the seven-day lock, the existing loan process checks custody. For paid resale use the role invitation and current buyer disclosure first, then `sale` with buyer `club` and a positive whole-BB `sale` price. Both managers approve the combined fee, grant recovery and wage reserve. This path requires no open loan or published renewal. Legacy wallet listings cannot sell a custodied title.
 
 The pilot trusts the private operator for signed eligibility, attendance corrections, seed generation, prompt publication, timely finality reconciliation and group mapping. The public ledger exposes timing, reserve amounts and eligibility restrictions. Private role histories and group names stay off the public feed. Do not use personal funds. Independent security review, payroll reconciliation, signer recovery and upgrade governance remain funded-release gates.
+
+### Funded treasury rehearsal
+
+[S06](../docs/studio/backlog.md#s06) · [Pilot decision and stress results](../docs/adr/0015-fund-treasury-obligations.md)
+
+From Match centre choose **Club office** as an owner or accepted manager. The club wallet separates received rewards, restricted provider payments, commitments and outstanding earnings. The totals cover imported test treasury receipts only. They exclude personal assets and legacy listings. Private practice friendlies have no payments. **What carries over?** shows the migration rule.
+
+Run `node scripts/founder-runway.mjs` for the 80-club and full-cohort calculations. Run `bash scripts/test-payouts.sh` on the supported Linux environment for the compiled governance, payout, recovery and browser rehearsals. The [validator journey](integration/treasury-validator.mjs) creates a disposable manifest, opening snapshot and signed transactions, then tests replay and the audit tool.
+
+For an existing isolated test ledger, use `node scripts/treasury-audit.mjs data/fixtures.sqlite audit.json`. The trusted local JSON file contains the numeric validator RPC port, a manifest and an opening snapshot. The manifest specifies network "test", program, operator, trustees (three distinct public keys) and mint. Opening contains lamports for the dedicated fee payer and bb keyed by the public address of every funding and receiving authority. Capture them before the first transaction. Use public identifiers only. No private key is needed.
+
+The audit runs against the local validator while settlement is paused. It reads the journal, pool balances, obligation references, recipient and source balances, fees and rent. On a mismatch stop payments. Investigate unreported receipts or external balance changes before continuing. Rebuild a missing entry with the trusted operator's original manifest, job and finalized signature through `store.treasury.recover`. Do this in posting order. Recovery never submits a transaction. Do not mix ledger environments, post new balance adjustments to cover a discrepancy, or redirect the legacy payout worker to these accounts.

@@ -1,3 +1,4 @@
+import {treasuryJourney} from './treasury-validator.mjs';
 import {clubWorld} from './club-world.mjs';
 import {decodeClub,clubMetadata} from '../src/club-vault.js';
 import {Keypair,PublicKey} from '@solana/web3.js';
@@ -15,8 +16,8 @@ import {getAssociatedTokenAddressSync as ata} from '@solana/spl-token';
 import {termWorld} from './term-world.mjs';
 import {DAY,decodeTerm} from '../src/paid-term.js';
 
-// Choose ports before native runtime execution. Both tests run sequentially.
-const ports=[randomInt(32000,36400),randomInt(36600,41000)];
+// Choose ports before native runtime execution. Validator tests run sequentially.
+const ports=[randomInt(32000,36400),randomInt(36600,41000),randomInt(41300,45400)];
 
 // Seed accounts by executing the same source in LiteSVM in the past. No time
 // override, secret test instruction or shortened deadline in the binary.
@@ -123,3 +124,5 @@ test('Agave confirms fee-free club entry, metadata, pending-deal cancellation an
  assert.equal((await fresh().getSignatureStatuses([receipt],{searchTransactionHistory:true})).value[0].confirmationStatus,'finalized');
  assert.deepEqual(await Promise.all([buyer.vault(mint),seller.vault(mint),seller.treasury,buyer.treasury].map(balance)),[1,0,2500,1500]);
 });
+
+test('Funded pools, audited receipts and test-only browser balance on Agave',{timeout:180000},t=>treasuryJourney(t,validatorFor));
