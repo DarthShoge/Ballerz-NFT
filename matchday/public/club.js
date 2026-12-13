@@ -1,3 +1,4 @@
+import {leaguePanel} from './league.js';
 import {squadPanel} from './starters.js';
 import {founderPanel} from './founder.js';
 import {connectLoanWallet} from './loan-wallet.js';
@@ -129,6 +130,8 @@ function panel(c){
     }
   }
   if(c.frozen)box.append(p('Changes to appointments and names are paused.'));
+  const season=data.league && leaguePanel(c,data,{el,p,details,date});
+  if(season)box.append(season);
   if(c.squad && !c.frozen)box.append(squadPanel(c,data.now,{el,p,button,details,date,sign}));
   if(owner && !c.frozen)box.append(founderPanel(c,data.founderStats,{el,p,button,details,date,sign}));
   if(c.matches){
@@ -170,6 +173,18 @@ async function refresh(message=''){
   data=await api('office');
   workspace.replaceChildren();
   for(const c of data.clubs)if(c.role!=='spectator'||c.pending?.target||c.invited)workspace.append(panel(c));
+  if(!data.league){
+    workspace.append(el('section',el('h2','League season'),p('Waiting for the inaugural draw. Once 80 places are confirmed, your group, fixtures and deadlines will appear here.')));
+  }else if(!workspace.querySelector('.season')){
+    const pick=el('select'),target=el('div');
+    const names=new Map(data.clubs.map(c=>[c.id,c.name]));
+    for(const id of data.league.draw.flat()){
+      const option=el('option',names.get(id)??id);option.value=id;pick.append(option);
+    }
+    pick.onchange=()=>target.replaceChildren(leaguePanel({id:pick.value},data,{el,p,details,date}));
+    pick.onchange();
+    workspace.append(el('section',el('h2','League season'),el('label','Follow a club',pick),target));
+  }
   if(!data.clubs.some(c=>c.role==='owner'))workspace.append(el('section',el('h2','Found your club'),naming(null)));
   const alerts=byId('alerts');
   alerts.replaceChildren(...data.notices.map(n=>el('article',el('small',date(n.at)),p(n.body))));

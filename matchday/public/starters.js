@@ -14,20 +14,20 @@ export function squadPanel(c,now,{el,p,button,details,date,sign}){
     return details(title,...players.map(x=>row(x,action?.(x))));
   }
   box.append(el('h3',t.active?'First team':'Choose your first squad'));
-  if(!t.active){
+  if(!t.active && !g?.neutral){
     box.append(p('Start with 18 free players and 12 academy reserves. They stay with your club and have no wages or resale value.'));
     if(owner)box.append(button('Use free squad',()=>send('squadFree',{offer:t.free})));
     box.append(p(r?'Use your free players for scheduled fixtures while recruitment is pending.':'Enter the free opening cup against a computer team. No BB rewards. Your founder application is separate.'));
   }
   if(g){
-    const fixture=el('div',el('small',g.computer?'Opening cup · Free play':'League · Two managers'),
+    const fixture=el('div',el('small',g.neutral?'Neutral qualifier / Temporary squad / No rewards':g.computer?'Opening cup · Free play':'League · Two managers'),
       el('h3','vs '+g.opponent),p('Lineup closes '+date(g.deadline)+' local time'));
     fixture.className='starter-fixture';
     if(g.receipt)fixture.append(p('Sheet received '+date(g.receipt.receivedAt)+' · Receipt '+g.receipt.number.slice(0,12)));
-    if(g.result)fixture.append(el('strong',g.result.score?.join(' – ')??'Double forfeit'),p(g.result.kind??'Full time'));
+    if(g.result)fixture.append(el('strong',g.result.score?.join(' – ')??g.result.kind),p(g.result.kind??'Full time'));
     else if(now>=g.deadline)fixture.append(p('Team sheet locked. Refresh for the result.'));
     else{
-      if(g.cover.need)fixture.append(p(g.cover.need+' fixture-only AI stand-ins. '+(g.computer?'No cup rewards.':
+      if(g.cover.need && !g.neutral)fixture.append(p(g.cover.need+' fixture-only AI stand-ins. '+(g.computer?'No cup rewards.':
         g.cover.eligible?'Within the reward allowance.':'Points only. No BB or completion credit.')));
       const fields=g.xi.map((x,i)=>{
         const select=el('select');
@@ -37,11 +37,15 @@ export function squadPanel(c,now,{el,p,button,details,date,sign}){
         select.value=[...select.options].some(o=>o.value===g.receipt?.xi[i])?g.receipt.xi[i]:x.id;
         return el('label',x.position+' '+(i+1),select);
       });
-      const review=details('Review starting XI · 4-4-2',...fields,
+      const tactic=el('select');
+      for(const name of g.tactics??[])tactic.append(el('option',name));
+      tactic.value=g.receipt?.tactic??'balanced';
+      const extra=g.neutral?[el('label','Qualifier tactics',tactic)]:[];
+      const review=details('Review starting XI · 4-4-2',...extra,...fields,
         button(g.receipt?'Revise competitive sheet':'Submit competitive sheet',()=>{
           const xi=fields.map(f=>f.querySelector('select').value);
           if(new Set(xi).size<11){document.getElementById('status').textContent='Select eleven different players.';return;}
-          send('squadSheet',{fixture:g.fixture,xi:xi.join(',')});
+          send(g.neutral?'qualifierSheet':'squadSheet',{fixture:g.fixture,xi:xi.join(','),...(g.neutral?{tactic:tactic.value}:{})});
         }));
       review.open=!g.receipt;
       fixture.append(review);
@@ -99,7 +103,7 @@ export function squadPanel(c,now,{el,p,button,details,date,sign}){
     if(owner && r && now<r.closes)window.append(button('Keep original squad',()=>send('squadKeep',{round:r.id}),true));
   }
   if(t.history.length)box.append(details('Fixture history',...t.history.map(h=>
-    p(h.fixture+' / '+(h.result.score?.join(' - ')??'Double forfeit')+' / '+(h.completion?'Completion credited':'No completion credit')))));
+    p(h.fixture+' / '+(h.result.score?.join(' - ')??h.result.kind)+' / '+(h.completion?'Completion credited':'No completion credit')))));
   box.append(window);
   return box;
 }

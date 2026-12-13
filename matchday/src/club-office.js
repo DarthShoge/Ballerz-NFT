@@ -1,3 +1,4 @@
+import {leagueDesk} from './league-desk.js';
 import {starterDesk} from './starter-desk.js';
 import {founders} from './founder-admission.js';
 import {launchIdentity} from './treasury-journal.js';
@@ -12,7 +13,7 @@ const hour=3600000,day=24*hour,holdTime=600000;
 const staff=['manager','coach','guardian'];
 const roles=['owner',...staff];
 const fields={
-  squadFree:['version','offer'],squadSheet:['version','fixture','xi'],squadPromote:['version','player'],
+  qualifierSheet:['version','fixture','xi','tactic'],squadFree:['version','offer'],squadSheet:['version','fixture','xi'],squadPromote:['version','player'],
   squadKeep:['version','round'],squadBid:['version','round','option','out','terms'],
   squadApprove:['version','round','order','fee','wages'],
   founderApply:['route'],founderAppeal:['version'],founderReady:['version'],founderExit:['version'],
@@ -56,6 +57,7 @@ export function clubOffice(db,clock=Date.now,treasury){
   `);
   const admission=founders(db,clock,treasury);
   const starters=starterDesk(db,clock,admission,treasury);
+  const league=leagueDesk(db,clock,admission,starters,treasury);
   const run=(q,...p)=>db.prepare(q).run(...p);
   const one=(q,...p)=>db.prepare(q).get(...p);
   const all=(q,...p)=>db.prepare(q).all(...p);
@@ -122,12 +124,17 @@ export function clubOffice(db,clock=Date.now,treasury){
     const c=id?club(id):null;
     check((id==='' && rev===0)||(c && c.rev===rev),'Club changed. Refresh before approving.');
     const owner=c?.owner===w;
+    if(action==='qualifierSheet' || action==='squadSheet'){
+      check((owner || c?.manager===w) && !c.pending && league.participating(id));
+      return starters.sign(c,action,p,owner);
+    }
     if(action.startsWith('squad')){
-      check(owner || (action==='squadSheet' && c?.manager===w));
+      check(owner);
       return starters.sign(c,action,p,owner);
     }
     if(action.startsWith('founder')){
       check(owner && !c.pending);
+      if(action==='founderExit')league.exit(c.id,'withdrawn');
       return admission.signed(c,action,p);
     }
     if(action==='report'){
@@ -286,7 +293,7 @@ export function clubOffice(db,clock=Date.now,treasury){
         const candidate=suggestion(),h=handleFor(candidate);
         if(available(h,'',now) && !screening(candidate,h)){name=candidate;break;}
       }
-      return {now,clubs,founderStats:admission.summary(),suggestion:name,epoch:version(w),hold:hold(w),
+      return {now,clubs,league:league.view(),founderStats:admission.summary(),suggestion:name,epoch:version(w),hold:hold(w),
         notices:all('SELECT at,body FROM office_notices WHERE wallet=? ORDER BY rowid DESC LIMIT 20',w),
         appeals:all(`SELECT ticket,club,handle FROM office_cases t WHERE wallet=? AND status='rejected' AND kind='review'
           AND NOT EXISTS(SELECT 1 FROM office_cases WHERE parent=t.ticket)`,w)};
@@ -297,7 +304,7 @@ export function clubOffice(db,clock=Date.now,treasury){
     if(w && c && (w===c.owner || w===c.manager))return {name:c.name,shortName:c.handle.slice(0,3).toUpperCase()};
     return null;
   }
-  return {admission,starters,view,submit,version,team,resolve,queue:()=>atomic(()=>all("SELECT * FROM office_cases WHERE status='open' ORDER BY opened"))};
+  return {admission,starters,league,view,submit,version,team,resolve,queue:()=>atomic(()=>all("SELECT * FROM office_cases WHERE status='open' ORDER BY opened"))};
 }
 
 export async function officeApi(request,office,session){

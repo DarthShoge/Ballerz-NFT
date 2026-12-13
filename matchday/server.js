@@ -172,6 +172,7 @@ const port = Number(process.env.PORT || 4173), host = process.env.HOST || '127.0
     try {
       await playDueFixtures(db);
       db.office.starters.due();
+      db.office.league.due();
     } catch (error) {
       console.error('Scheduled kickoff failed:', error.message);
     } finally {

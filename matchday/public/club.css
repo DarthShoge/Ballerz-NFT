@@ -35,3 +35,11 @@
 .starter-fixture select{font-weight:400}
 .starter-fixture label{display:grid;grid-template-columns:4.5rem minmax(0,1fr);align-items:center}
 .starter-fixture button{margin-top:.7rem}
+
+.season { margin:1rem 0; border-left:4px solid #abce40; padding:1rem; overflow-wrap:anywhere; }
+.season table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:.88rem; }
+.season td,.season th { text-align:right; padding:.45rem .2rem; border-bottom:1px solid #d5dbcb; }
+.season :is(th,td):nth-child(2) { text-align:left; }
+.season .own { background:#e3f4ba; font-weight:700; }
+.season article { display:block; margin:.5rem 0; }
+.season details { min-width:0; }
