@@ -12,13 +12,13 @@ import { GAME_YEAR_MS,GAME_WEEK_MS } from '../src/world-clock.js';
 import { developmentAbility } from '../src/development-ability.js';
 
 export const signText=(text,key)=>Buffer.from(ed25519.sign(Buffer.from(text),key.secretKey.slice(0,32))).toString('base64');
-export function rankingFixture(t,opensAt=Date.now()-2000) {
+export function rankingFixture(t,opensAt=Date.now()-2000,genesis='pilot') {
   const dir=mkdtempSync(join(tmpdir(),'ballerz-rank-')),file=join(dir,'sport.sqlite'),ledger=join(dir,'sales.sqlite');
   const closesAt=opensAt+90000,epoch=opensAt-8*GAME_YEAR_MS;
   let now=opensAt-500;
   const store=openStore(file,()=>now);
   store.worldStart(epoch);
-  const db=new DatabaseSync(file),genesis='pilot';
+  const db=new DatabaseSync(file);
   const treasury=Keypair.generate().publicKey,treasuryWallet=String(treasury);
   const keys={northbank:Keypair.generate(),eastport:Keypair.generate()};
   const managers=Object.fromEntries(Object.entries(keys).map(([club,k])=>[club,String(k.publicKey)]));

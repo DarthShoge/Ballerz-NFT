@@ -29,10 +29,11 @@ export function openStore(filename,clock=Date.now) {
       SELECT 1 FROM json_each(state,'$.registrations') r JOIN sporting_loans l
       ON l.agreement=json_extract(r.value,'$.loan') WHERE l.returned=1))`);
   const treasury=treasuryJournal(db);
+  const careers=retirementPilot(db,clock);
   return {
     treasury,office:clubOffice(db,clock,treasury),
     registration,
-    careers: retirementPilot(db,clock),
+    careers,
     intake: intakeReports(db,clock),
     intakeDraw: rankings.publicView,
     currentRankingSupply() {

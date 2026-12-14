@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Scouting · Ballerz</title>
+  <link rel="stylesheet" href="/matchday.css"><link rel="stylesheet" href="/club.css">
+  <link rel="stylesheet" href="/scouting.css">
+</head>
+<body>
+  <header class="mast"><div class="wrap mast-inner">
+    <a class="brand" href="/">Ballerz<span>.</span></a><div class="mast-rule"></div>
+    <nav class="club-nav" aria-label="Club management"><a href="/">Match centre</a><a href="/club.html">Club office</a><a href="/intake.html">Youth intake</a></nav>
+  </div></header>
+  <main class="wrap office">
+    <div class="eyebrow">Recruitment · Test BB</div><h1>Scouting</h1>
+    <p>Every club starts with the same report. Follow one player for free to refine the estimate after three competitive appearances.</p>
+    <p id="status" role="status">Checking reports…</p>
+    <div class="scout-grid">
+      <section><h2>Prospects</h2>
+        <label>Find by name or position<input id="filter" type="search" autocomplete="off"></label>
+        <div id="shortlist"></div>
+      </section>
+      <div id="workspace"><section id="report" aria-label="Scouting report"></section></div>
+    </div>
+    <button class="secondary" id="refresh">Refresh reports</button>
+  </main>
+  <script src="/vendor/solana.js"></script><script type="module" src="/scouting.js"></script>
+</body>
+</html>

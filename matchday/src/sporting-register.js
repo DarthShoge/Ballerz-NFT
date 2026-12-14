@@ -5,6 +5,7 @@ import { fixtureLoans } from './fixture-loans.js';
 import {transferRole} from './role-register.js';
 import {projectPaid} from './paid-records.js';
 import { leagueExperience } from './league-experience.js';
+import {observeScouts} from './scouting.js';
 import { fixtureSuspensions } from './fixture-suspensions.js';
 import { TEAM_SHEET_LOCK_MS, worldDate } from './world-clock.js';
 
@@ -126,6 +127,7 @@ export function sportingRegister(db,clock=Date.now) {
         if (first) {
           discipline.finish(id,state,now);
           experience.record(id,state);
+          observeScouts(db,id,state.schedule.deadlineAt,now);
         }
         loans.recordMinutes(id,state);
         if (loans.release(id) || first) refreshOpen(now);

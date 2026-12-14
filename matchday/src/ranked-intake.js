@@ -5,6 +5,7 @@ import { realpathSync } from 'node:fs';
 import { youthDiscount } from './youth-credits.js';
 import { clubWallets } from './club-wallets.js';
 import { incomingStatus } from './incoming-transfers.js';
+import {intakeProfile} from './scouting.js';
 import { drawOrder,rankPasses } from './ranked-allocation.js';
 import { rankingMessage } from '../public/intake-ranking-message.js';
 import { GAME_YEAR_MS } from './world-clock.js';
@@ -79,6 +80,11 @@ export function rankedIntake(db,clock=Date.now) {
         if (typeof mint!=='string' || String(new PublicKey(mint))!==mint || !p || p.kind!=='tradeable' || p.wonderkid!==true ||
             typeof p.name!=='string' || !p.name.trim() || p.name.length>100 || !['GK','DF','MF','FW'].includes(p.position))
           throw Error('Expected a catalogued tradeable wonderkid.');
+        const official=intakeProfile(db,mint,market,opensAt,closesAt);
+        if(official){
+          if(p.position!==official.position)throw Error('Intake position differs from the committed profile.');
+          return {...official,afterCredit:official.fee-youthDiscount(official.fee)};
+        }
         transferTerms({price:p.fee,wages:p.wages});
         if (!Number.isInteger(p.ability) || p.ability<0 || p.ability>1000 ||
             typeof p.scoutingReport!=='string' || !p.scoutingReport.trim() || p.scoutingReport.length>250)
