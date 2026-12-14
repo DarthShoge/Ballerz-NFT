@@ -142,6 +142,7 @@ test('weekly signatures bind the complete plan, wallet, origin, authority, skill
     assert.equal((await post({...o,...changed})).status,403);
   }
   assert.equal((await post(o,key(borrower))).status,403);
+  assert.throws(()=>weekly.submit(wallet,origin,{order:o,signature:{length:64}}),/Sign the exact/);
   assert.equal((await post(o,wallet,'https://other.example')).status,403);
   assert.deepEqual(view(borrower).teams,[]);
   assert.throws(()=>send({...o,primary:{...o.primary,proof:'wrong'}}),/eligible/);
@@ -248,6 +249,45 @@ test('office training respects coach boundaries, revoked managers, payroll linka
   assert.equal(desk.finish(manual.id,'completed').status,'skipped');
   assert.throws(()=>weekly.absence(manual.mint,epoch-1,'fit'));
   c.pending={};update();assert.deepEqual(view(borrower).teams,[]);
+});
+
+test('combining office and registered allowances after booking cannot settle a seventh session',t=>{
+  const {weekly,db,book,send,order,parent,submit,desk,epoch,tick,team}=planner(t);
+  const manual=order(parent);submit(parent,manual);
+  send(book(1,2));
+  for(let i=0;i<6;i++){
+    db.prepare(`INSERT INTO focused_sessions VALUES(?,?,?,?,'local','w','a','passing','proof','completed',100,?)`)
+      .run('session'+i,'player'+i,'mint'+i,epoch,epoch);
+  }
+  db.exec("INSERT INTO office_payroll_links VALUES('local','eastport')");
+  assert.equal(desk.finish(manual.id,'completed').status,'skipped');
+  tick(62000);weekly.tick();
+  assert.equal(team().report[0].note,'Club at weekly limit');
+  assert.equal(team().players[1].remaining,2);
+  assert.equal(team().available,0);
+});
+
+test('unassessed titles get no invented readings, issued caps and retired players survive restart',t=>{
+  const {weekly,restart,db,book,send,tick,team,view}=planner(t);
+  db.exec(`DELETE FROM wage_mint_assessments WHERE mint='mint-northbank-1';
+    INSERT INTO prospect_issues VALUES('mint-northbank-7','ref','{"skills":[["passing",12]]}',181,
+      'secret salt','commitment','private wire',1,'batch','request')`);
+  send(book(0,undefined,true));send(book(1));
+  tick(63000);weekly.tick();
+  assert.equal(team().players[1].ability,null);
+  assert.equal(team().report.find(r=>r.gain===null).weight,100);
+  assert.equal(db.prepare('SELECT beforeMilli FROM development_skill_changes').get().beforeMilli,12000);
+  assert.doesNotMatch(JSON.stringify(view()),/secret salt|private wire|ceiling/);
+  for(let i=1;i<5;i++){
+    tick(i*GAME_WEEK_MS);weekly.tick();
+    tick(i*GAME_WEEK_MS+61000);restart.tick();
+  }
+  assert.equal(team().players[0].ability,181);
+  assert.equal(team().report[0].gain,0);
+  db.exec("INSERT INTO career_year_ends VALUES('mint-northbank-7',1,39,100,1,'{}')");
+  restart.tick();
+  assert.equal(team().plans.length,0);
+  assert.ok(!team().players.some(p=>p.mint==='mint-northbank-7'));
 });
 
 test('private operator command accepts a current rest day and rejects a stale week',t=>{

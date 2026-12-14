@@ -233,7 +233,8 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
         return {status:row.status,weight:row.weight};
       }
       const world=snapshot();
-      const status=!valid(row,world)?'released':load.absent(row.mint,row.week)?'skipped':outcome;
+      const status=!valid(row,world)?'released':
+        load.absent(row.mint,row.week) || !load.canComplete(row.club,row.week)?'skipped':outcome;
       const weight=status==='completed'?load.weight(row.mint,row.week):null;
       if (result!==undefined) {
         if (status!=='completed') throw new LoanError('Training authority changed before development was settled.');

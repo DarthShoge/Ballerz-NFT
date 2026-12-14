@@ -72,6 +72,7 @@ export function weeklyTraining(db,clock=Date.now){
     check(team?.managers.includes(wallet));
     let valid=false;
     try{
+      if(typeof signature!=='string' || !/^[A-Za-z0-9+/]{86}==$/.test(signature))throw Error();
       const sig=Buffer.from(signature,'base64');
       valid=sig.length===64 && sig.toString('base64')===signature &&
         ed25519.verify(sig,Buffer.from(weekMessage(order)),bs58.decode(wallet),{zip215:false});
@@ -108,6 +109,11 @@ export function weeklyTraining(db,clock=Date.now){
 
   function complete(world,team,order,p,row){
     const {week,now}=world;
+    // A payroll link can combine two existing sets of reservations midweek.
+    if(!load.canComplete(p.club,week)){
+      release(row.id,'skipped','Club at weekly limit');
+      return;
+    }
     let target=order.primary,note='Completed';
     if(p.absence){
       const backup=validTarget(team,order.backup);

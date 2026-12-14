@@ -19,10 +19,13 @@ export function trainingLoad(db){
   const alias=links?' OR club=(SELECT club FROM office_payroll_links WHERE payroll=:club)':'';
   const team=db.prepare(`SELECT COUNT(*) n FROM focused_sessions WHERE (club=:club${alias}) AND week=:week
     AND status IN ('reserved','completed')`);
+  const completed=db.prepare(`SELECT COUNT(*) n FROM focused_sessions WHERE (club=:club${alias})
+    AND week=:week AND status='completed'`);
   const done=db.prepare("SELECT COUNT(*) n FROM focused_sessions WHERE mint=? AND week=? AND status='completed'");
   return {
     absent:(mint,week)=>!!db.prepare('SELECT 1 FROM training_absences WHERE mint=? AND week=?').get(mint,week),
     remaining:(mint,week)=>Math.max(0,playerLimit-used.get(mint,week).n),
+    canComplete:(club,week)=>completed.get({club,week}).n<clubLimit,
     slots:(club,week)=>Math.max(0,clubLimit-team.get({club,week}).n),
     weight(mint,week){
       const n=done.get(mint,week).n;
