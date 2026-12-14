@@ -14,6 +14,7 @@ export function decodeTerms({listing,buyer}) {
   if (listing.grant) {
     const {revision,claim,relationship,treasury,buyer}=listing.grant;
     decoded.grant={revision,claim,relationship,treasury,buyer};
+    if (listing.grant.intakeHold) decoded.grant.intakeHold=listing.grant.intakeHold;
     if (listing.grant.wageBursary) decoded.grant.wageBursary=listing.grant.wageBursary;
   }
   for (const field of ['playerMint','bbMint','sponsor','seller','version']) decoded[field]=new PublicKey(listing[field]);
@@ -27,6 +28,8 @@ function observe(register,config,journal) {
   const mint=listing.playerMint.toBase58(), bb=listing.bbMint.toBase58(), sponsor=listing.sponsor.toBase58();
   const player=config.players[mint], destination=config.wallets[buyer.toBase58()];
   const isIntake=config.youthTreasuryWallet===String(listing.seller);
+  if(listing.grant?.intakeHold && (!isIntake || player!==listing.grant.intakeHold.player))
+    throw Error('The ranked signing must use its reserved sporting player ID and treasury.');
   const seller=isIntake?'treasury':config.wallets[listing.seller.toBase58()];
   if (listing.grant?.wageBursary && config.wallets[listing.grant.wageBursary.owner])
     throw Error('Restricted wage funding must use a separate wallet.');
@@ -55,6 +58,14 @@ function observe(register,config,journal) {
         WHERE s.signature=? AND s.revision=0 AND s.mint=? AND p.club=?`).get(reference,mint,destination);
       if (!sale) throw Error('Unknown treasury youth signing or allocation.');
       if (!sale.receipt) return;
+      const settled=JSON.parse(sale.receipt);
+      if(settled.grant?.intakeHold || listing.grant.intakeHold){
+        if(!settled.grant?.intakeHold || !listing.grant.intakeHold ||
+           settled.grant.intakeHold.player!==player ||
+           settled.grant.intakeHold.reference!==listing.grant.intakeHold.reference ||
+           ledger.prepare('SELECT player FROM ranked_youth_slots WHERE mint=?').get(mint)?.player!==player)
+          throw Error('The ranked signing receipt does not match the award.');
+      }
     } finally {ledger.close();}
   }
   register.observe({reference,player,mint,bb,sponsor,seller,buyer:destination,genesis:config.genesis,

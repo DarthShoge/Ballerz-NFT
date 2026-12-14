@@ -12,15 +12,15 @@ import { GAME_YEAR_MS,GAME_WEEK_MS } from '../src/world-clock.js';
 import { developmentAbility } from '../src/development-ability.js';
 
 export const signText=(text,key)=>Buffer.from(ed25519.sign(Buffer.from(text),key.secretKey.slice(0,32))).toString('base64');
-export function rankingFixture(t,opensAt=Date.now()-2000,genesis='pilot') {
+export function rankingFixture(t,opensAt=Date.now()-2000,genesis='pilot',market={}) {
   const dir=mkdtempSync(join(tmpdir(),'ballerz-rank-')),file=join(dir,'sport.sqlite'),ledger=join(dir,'sales.sqlite');
   const closesAt=opensAt+90000,epoch=opensAt-8*GAME_YEAR_MS;
   let now=opensAt-500;
   const store=openStore(file,()=>now);
   store.worldStart(epoch);
   const db=new DatabaseSync(file);
-  const treasury=Keypair.generate().publicKey,treasuryWallet=String(treasury);
-  const keys={northbank:Keypair.generate(),eastport:Keypair.generate()};
+  const treasury=Keypair.generate().publicKey,treasuryWallet=String(market.seller??treasury);
+  const keys={northbank:market.buyer??Keypair.generate(),eastport:Keypair.generate()};
   const managers=Object.fromEntries(Object.entries(keys).map(([club,k])=>[club,String(k.publicKey)]));
   const controlGroups={[treasuryWallet]:'office',[managers.northbank]:'north',[managers.eastport]:'east'};
   openGrantLedger(ledger,{genesis,treasury,controlGroups:new Map(Object.entries(controlGroups))}).close();
@@ -32,7 +32,7 @@ export function rankingFixture(t,opensAt=Date.now()-2000,genesis='pilot') {
   for (const [id,club,year] of [['northbank-9','northbank',5],['northbank-10','northbank',7],['eastport-9','eastport',7]]) {
     const mint=String(Keypair.generate().publicKey);
     titles.set(mint,{position:'FW',kind:'tradeable'});claims.push(mint);
-    db.prepare('INSERT INTO sporting_players VALUES(?,?,?,?,?)').run(id,mint,genesis,'bb','sponsor');
+    db.prepare('INSERT INTO sporting_players VALUES(?,?,?,?,?)').run(id,mint,genesis,market.bb??'bb',market.sponsor??'sponsor');
     db.prepare("INSERT INTO sporting_sales VALUES(?,?,?,?,?,'finalized',1,0,?,?)")
       .run('joining-'+mint,id,'treasury',club,'{}',epoch,epoch);
     const week=db.prepare('INSERT INTO wage_weekly_ability VALUES(?,?,750,?)');
@@ -49,7 +49,7 @@ export function rankingFixture(t,opensAt=Date.now()-2000,genesis='pilot') {
   supply.publish({opensAt:previous,throughYear:5},snapshot);
   now=opensAt-500;
   supply.publish({opensAt,throughYear:7,expansion:{approval:'pilot',mix:{GK:0,DF:0,MF:0,FW:8}}},snapshot);
-  const config={treasuryWallet,managers,controlGroups,successionHolds};
+  const config={treasuryWallet,managers,controlGroups,successionHolds,rehearsal:true};
   const catalogue=Array.from({length:10},(_,i)=>({mint:String(Keypair.generate().publicKey),name:'Prospect '+i,kind:'tradeable',
     wonderkid:true,position:'FW',ability:180+i,scoutingReport:'High potential',fee:100000+100*i,wages:1000}));
   const manifest={opensAt,closesAt,wonderkids:catalogue.map(p=>p.mint)};
@@ -58,6 +58,6 @@ export function rankingFixture(t,opensAt=Date.now()-2000,genesis='pilot') {
     const request={opensAt,claim,club,choices,revision};
     return {...request,signature:signText(desk.review(request,config),keys[club])};
   }
-  return {dir,file,ledger,db,desk,store,supply,snapshot,config,catalogue,manifest,opensAt,closesAt,previous,claims,keys,signed,
+  return {dir,file,ledger,db,treasury,desk,store,supply,snapshot,config,catalogue,manifest,opensAt,closesAt,previous,claims,keys,signed,
     time:instant=>{now=instant;},publish:()=>desk.publish(manifest,catalogue,config)};
 }

@@ -1,3 +1,5 @@
+import {isDeepStrictEqual} from 'node:util';
+import {fundingRule} from './intake-escrow.js';
 import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -16,7 +18,9 @@ export function youthDiscount(fee) {
 // Only a checked reservation can spend a credit. Historical transfer journal
 // extensions were not signed youth terms and cannot establish a claim.
 export function youthIntake(db, filename, genesis, config) {
-  db.exec(`CREATE TABLE IF NOT EXISTS treasury_youth_places(
+  db.exec(`CREATE TABLE IF NOT EXISTS ranked_youth_slots(
+    mint TEXT PRIMARY KEY,player TEXT UNIQUE NOT NULL) STRICT;
+    CREATE TABLE IF NOT EXISTS treasury_youth_places(
     mint TEXT PRIMARY KEY,club TEXT NOT NULL,fee INTEGER NOT NULL,wages INTEGER NOT NULL,
     opensAt INTEGER NOT NULL,closesAt INTEGER NOT NULL,register TEXT NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS youth_credit_uses(retiredMint TEXT PRIMARY KEY,prospect TEXT UNIQUE NOT NULL,
@@ -24,6 +28,45 @@ export function youthIntake(db, filename, genesis, config) {
   function source() {
     if (!config?.sporting || !config.treasuryWallet) throw Error('Configure the private youth intake market.');
     return realpathSync(config.sporting);
+  }
+  function ranked(sport,terms,place,buyer){
+    const mint=String(terms.playerMint);
+    if(!sport.prepare("SELECT 1 FROM sqlite_schema WHERE name='intake_draw_prospects'").get())return;
+    if(terms.creditMint!==undefined){
+      const used=sport.prepare(`SELECT mint FROM intake_draw_awards WHERE claim=?`).get(terms.creditMint);
+      const pending=sport.prepare(`SELECT 1 FROM intake_rankings r JOIN intake_draws d USING(opensAt)
+        WHERE claim=? AND choices<>'[]' AND d.result IS NULL`).get(terms.creditMint);
+      if(pending || (used && used.mint!==mint))throw Error('This credit belongs to a ranked intake.');
+    }
+    const row=sport.prepare(`SELECT d.* FROM intake_draw_prospects p JOIN intake_draws d USING(opensAt)
+      WHERE p.mint=?`).get(mint);
+    if(!row)return;
+    const pool=JSON.parse(row.pool),result=JSON.parse(row.result);
+    const prospect=pool.prospects.find(p=>p.mint===mint);
+    if(!result || pool.funding!==fundingRule || !prospect || !place || place.opensAt<result.allocatedAt ||
+        place.fee!==prospect.fee || place.wages!==prospect.wages)
+      throw Error('Use the final funded allocation and its published fee and wages.');
+    if(result.regular.includes(mint))return;
+    const pick=result.picks.find(p=>p.mint===mint);
+    const award=sport.prepare(`SELECT r.* FROM intake_draw_awards a JOIN intake_rankings r USING(claim,opensAt)
+      WHERE a.mint=? AND a.opensAt=?`).get(mint,pool.opensAt);
+    if(!pick || !award || award.claim!==pick.claim || pick.club!==place.club || award.club!==pick.club ||
+       !JSON.parse(award.choices).includes(mint) || award.bb<prospect.afterCredit ||
+       (buyer && (String(buyer)!==award.wallet || terms.creditMint!==award.claim)))
+      throw Error('Only the winning club, funding wallet and awarded credit can sign this prospect.');
+    const player=config?.players?.[mint];
+    if(!clubs.some(c=>c.squad.some(p=>p.id===player && p.position===prospect.position)) ||
+       sport.prepare('SELECT 1 FROM sporting_players WHERE (player=? AND mint<>?) OR (mint=? AND player<>?)').get(player,mint,mint,player) ||
+       (buyer && db.prepare('SELECT player FROM ranked_youth_slots WHERE mint=?').get(mint)?.player!==player))
+      throw Error('Reserve a matching, available sporting player ID for the award.');
+    return {reference:award.booking,bb:award.bb,opensAt:pool.opensAt,player};
+  }
+  function guardStandalone(terms){
+    if(!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='intake_supply_register'").get())return;
+    const binding=db.prepare('SELECT register FROM intake_supply_register WHERE id=1').get();
+    if(!binding)return;
+    const sport=new DatabaseSync(binding.register,{readOnly:true});
+    try{ranked(sport,terms,null);}finally{sport.close();}
   }
   function bind(terms,place) {
     const file=source();
@@ -39,6 +82,9 @@ export function youthIntake(db, filename, genesis, config) {
       sport.exec('PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
       // Fail before pinning if the configured file has not been migrated.
       sport.prepare('SELECT mint FROM regular_youth_credits LIMIT 0').all();
+      const award=ranked(sport,terms,place);
+      if(award && place.closesAt<=Date.now())throw Error('The signing deadline has passed.');
+      if(award)db.prepare('INSERT INTO ranked_youth_slots VALUES(?,?)').run(String(terms.playerMint),award.player);
       if (sport.prepare("SELECT 1 FROM sqlite_schema WHERE name='intake_supply_market'").get()) {
         const supply=sport.prepare('SELECT ledger,genesis,treasury FROM intake_supply_market WHERE id=1').get();
         if (supply && (supply.ledger!==realpathSync(filename) || supply.genesis!==genesis || supply.treasury!==String(terms.seller)))
@@ -94,11 +140,17 @@ export function youthIntake(db, filename, genesis, config) {
     if (source()!==place.register || config.treasuryWallet!==String(terms.seller))
       throw Error('The configured intake register or treasury wallet changed.');
     const sport=new DatabaseSync(place.register,{readOnly:true});
-    try {checkMarket(sport,terms);checkClub(sport,place.club,buyer);} finally {sport.close();}
+    try {
+      checkMarket(sport,terms);checkClub(sport,place.club,buyer);
+      const hold=ranked(sport,terms,place,buyer);
+      if(hold && Date.now()>=place.closesAt)throw Error('The signing deadline has passed.');
+      if(!isDeepStrictEqual(hold,terms.grant?.intakeHold))throw Error('The intake funding proof changed.');
+    } finally {sport.close();}
   }
   function review(terms,buyer,revision,relationship) {
     const place=firstPlace(terms,revision);
     if (!place) {
+      if(revision===0)guardStandalone(terms);
       if (terms.creditMint!==undefined) throw Error('A credit requires an allocated treasury youth signing.');
       return null;
     }
@@ -110,6 +162,7 @@ export function youthIntake(db, filename, genesis, config) {
     try {
       checkMarket(sport,terms);
       checkClub(sport,place.club,buyer);
+      const hold=ranked(sport,terms,place,buyer);
       let credit=null;
       if (terms.creditMint!==undefined) {
         const earned=sport.prepare(`SELECT c.mint,c.club,c.earnedYear FROM regular_youth_credits c JOIN world_clock w ON w.id=1
@@ -119,12 +172,12 @@ export function youthIntake(db, filename, genesis, config) {
         if (!earned || !discountBB) throw Error('No eligible regular credit for this intake.');
         if (db.prepare('SELECT 1 FROM youth_credit_uses WHERE retiredMint=?').get(earned.mint))
           throw Error('The youth credit is already reserved or redeemed.');
-        credit={...earned,publishedFee:place.fee,discountBB};
+        credit={...earned,publishedFee:place.fee,discountBB,...(hold && {hold})};
       }
       return {credit,price:place.fee-(credit?.discountBB ?? 0),wages:place.wages};
     } finally {sport.close();}
   }
-  return {bind,review,credits,checkBeforeSend,firstPlace};
+  return {bind,review,credits,checkBeforeSend,firstPlace,guardStandalone};
 }
 
 export function signingDisclosure(credit,sportingDigest) {
