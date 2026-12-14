@@ -117,7 +117,7 @@ export function weeklyTraining(db,clock=Date.now){
     let target=order.primary,note='Completed';
     if(p.absence){
       const backup=validTarget(team,order.backup);
-      const why=p.name+' · '+p.absence;
+      const why=p.absence;
       if(!backup || backup.absence || !load.remaining(backup.mint,week)){
         release(row.id,'skipped',why+' · '+(!order.backup?'no backup':!backup?'backup no longer eligible':
           backup.absence?'backup unavailable':'backup at limit'));
@@ -181,7 +181,7 @@ export function weeklyTraining(db,clock=Date.now){
         const {id,label,club}=team;
         const players=[...team.players.values()].map(p=>({
           mint:p.mint,name:p.name,position:p.position,proof:p.proof,skills:p.skills,
-          remaining:load.remaining(p.mint,week),absence:p.absence,ability:progress.ability(p.mint)??null
+          remaining:load.remaining(p.mint,week),absence:p.absence,ability:progress.ability(p.mint)??p.starter?.ability??null
         }));
         const plans=db.prepare('SELECT id,terms FROM training_plans WHERE team=? AND active=1 ORDER BY rowid').all(id)
           .map(r=>{

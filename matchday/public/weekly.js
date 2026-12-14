@@ -19,7 +19,7 @@ function target(id,s){
   return p?{mint:p.mint,name:p.name,proof:p.proof,skill:$(s).value}:null;
 }
 function playerLabel(p){
-  return [p.name,p.position,p.remaining+' left',p.absence,p.ability===null?'Unassessed':'Ability '+p.ability].filter(Boolean).join(' · ');
+  return [p.name,p.position,p.remaining+' left'].join(' · ');
 }
 function update(){
   const p=selected('player');
@@ -27,12 +27,15 @@ function update(){
   choices('backup',[['','Release slot if unavailable'],...current().players.filter(q=>q!==p && q.remaining && !q.absence)
     .map(q=>[q.mint,playerLabel(q)])]);
   const b=selected('backup');
+  $('condition').textContent=[p.ability===null?'Unassessed':'Ability '+p.ability+' / 1,000',
+    p.absence?'Unavailable · '+p.absence:'Available for training'].join(' · ');
   $('other').hidden=!b;
   choices('alternative',(b?.skills??[]).map(s=>[s,skill(s)]));
   const text=[describe(target('player','skill')),b?'Backup · '+describe(target('backup','alternative')):'',
     $('repeat').checked?'Repeats until stopped or control changes.':'This week only.'];
   if(!current().available)text.push('No club sessions left.');
   if(!p.remaining)text.push('This player has no sessions left.');
+  if(p.absence && !b)text.push('Will skip if still unavailable.');
   if(p.ability===null)text.push('Workload only until a verified assessment arrives.');
   $('summary').textContent=text.filter(Boolean).join(' — ');
   $('save').disabled=busy || !current().available || !p.remaining;

@@ -33,7 +33,8 @@
             <h2>Plan a session</h2>
             <p>Each player gets two sessions across all clubs. The first counts in full and the second at 50%.</p>
             <form id="plan">
-              <label>Player<select id="player"></select></label>
+              <label>Player<select id="player" aria-describedby="condition"></select></label>
+              <div id="condition"></div>
               <label>Technical skill<select id="skill"></select></label>
               <label>Backup player (optional)<select id="backup"></select></label>
               <label hidden id="other">Backup skill<select id="alternative"></select></label>

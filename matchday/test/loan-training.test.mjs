@@ -227,6 +227,8 @@ test('office training respects coach boundaries, revoked managers, payroll linka
     absence:{'bound-local-s0':'injury'}}));
   assert.deepEqual(view(buyer).teams,[]);
   const local=team(borrower);
+  assert.equal(local.players[0].ability,200);
+  assert.equal(local.players[0].absence,'injury');
   const target=({mint,proof,name})=>({mint,proof,name,skill:'handling'});
   const o={action:'book',origin,wallet:c.manager,epoch:0,team:local.id,id:randomUUID(),week:epoch,
     expires:epoch+90000,primary:target(local.players[0]),backup:target(local.players[1]),repeat:true};
@@ -236,6 +238,7 @@ test('office training respects coach boundaries, revoked managers, payroll linka
   tick(61000);weekly.tick();
   assert.equal(team(borrower).report[0].weight,100);
   assert.equal(team(borrower).report[0].skillGain,120);
+  assert.equal(team(borrower).report[0].note,'injury · backup Starter 1');
   assert.equal(team(borrower).available,5);
   const second={...o,id:randomUUID(),repeat:false};send(second,borrower);
   db.prepare('INSERT INTO office_versions VALUES(?,1)').run(c.manager);

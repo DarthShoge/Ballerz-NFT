@@ -86,6 +86,7 @@ test('Solflare playtest from Match centre through name review, appointment, frie
     assert.equal((await fetch(origin+'/api/training')).status,401);
     await page.getByRole('link',{name:'Training',exact:true}).click();
     await page.getByText('6 / 6',{exact:true}).waitFor();
+    await page.locator('#condition').getByText(/Ability 200 .*Available for training/).waitFor();
     await page.locator('#backup').selectOption({index:1});
     await page.locator('#alternative').selectOption('passing');
     await page.getByLabel('Repeat every game week').check();
