@@ -1,3 +1,4 @@
+import {preference} from './manager-context.js';
 import {leaguePanel} from './league.js';
 import {squadPanel} from './starters.js';
 import {founderPanel} from './founder.js';
@@ -37,6 +38,9 @@ async function api(path,body){
   if(res.status===401){location.reload();throw Error('Sign in again.');}
   const out=await res.json();
   if(!res.ok)throw Error(out.error||'Request failed.');
+  if(path==='office' && !body && out.wallet!==document.body.dataset.wallet){
+    location.reload();throw Error('Wallet changed. Sign in again.');
+  }
   return out;
 }
 async function run(fn){
@@ -60,6 +64,15 @@ function sign(c,action,params={}){
     await api('office',{order,signature:btoa(String.fromCharCode(...bytes))});
     if(action==='accept'){location.reload();return;}
     await refresh('Club office updated.');
+    if(action==='confirm'){
+      const owner=data.clubs.find(item=>item.role==='owner');
+      if(owner){
+        preference(document.body.dataset.wallet).set(owner.id);
+        const home=el('a','Go to manager home');home.href='/';
+        status.append(' '+owner.name+(c?' renamed. ':' registered. '),home);
+        status.scrollIntoView({block:'center'});
+      }
+    }
   });
 }
 function naming(c){
@@ -68,6 +81,8 @@ function naming(c){
     if(h.club!==(c?.id??''))return p('Finish your other reservation first.');
     const {name,handle,expires}=h;
     const box=el('div',el('h3',name+' · @'+handle),p((h.ticket?'Under review until ':'Reserved until ')+date(expires)));
+    box.append(p(h.ticket?'Your name needs a review. Wait for a decision in your inbox or release it to choose another name.':
+      c?'Confirm to update this club. Your squad and club ID stay the same.':'Your club is not registered yet. Sign once more before the reservation expires.'));
     if(!h.ticket)box.append(button(c?'Confirm rename':'Register club',()=>sign(c,'confirm',{name,handle,expires})));
     box.append(button('Release name',()=>sign(c,'release',{handle,expires}),true));
     return box;
@@ -117,6 +132,7 @@ function walletPanel({wallet:w,launch}){
 function panel(c){
   const owner=c.role==='owner';
   const box=el('section',el('small',c.role+' · @'+c.handle),el('h2',c.name));
+  box.id='club-'+c.id;
   if(c.invited)box.append(button('Accept '+c.invited+' role',()=>sign(c,'join',{role:c.invited})));
   if(c.pending){
     const t=c.pending;
@@ -132,10 +148,14 @@ function panel(c){
   if(c.frozen)box.append(p('Changes to appointments and names are paused.'));
   const season=data.league && leaguePanel(c,data,{el,p,details,date});
   if(season)box.append(season);
-  if(c.squad && !c.frozen)box.append(squadPanel(c,data.now,{el,p,button,details,date,sign}));
+  if(c.squad && !c.frozen){
+    const squad=squadPanel(c,data.now,{el,p,button,details,date,sign});
+    squad.id='squad-'+c.id;box.append(squad);
+  }
   if(owner && !c.frozen)box.append(founderPanel(c,data.founderStats,{el,p,button,details,date,sign}));
   if(c.matches){
-    box.append(walletPanel(c));
+    const wallet=walletPanel(c);
+    wallet.id='wallet-'+c.id;box.append(wallet);
     if(c.cash)box.append(cashPanel(c));
     box.append(p('Coach recommendation · '+(c.focus??'None yet')),p('Optional practice uses demo players. It awards no assets or progress. Results stay with the club.'));
     box.append(button('Play club friendly',()=>run(async()=>{
@@ -161,7 +181,8 @@ function panel(c){
       if(c[role]||c.invites?.[role])roles.append(button('Remove '+role+' and clear invitation',()=>sign(c,'appoint',{role,wallet:''}),true));
     }
     const rename=details('Rename club',naming(c));
-    rename.open=data.hold?.club===c.id;
+    rename.id='rename-'+c.id;
+    rename.open=data.hold?.club===c.id || location.hash==='#'+rename.id;
     box.append(roles,rename,details('Transfer ownership',p('Appointments end when the new owner accepts. An outstanding founder offer is skipped and counts if funded play has started.'),
       form('Propose handover',params=>sign(c,'handover',params),field('New owner public address','wallet'))));
   }
@@ -186,12 +207,21 @@ async function refresh(message=''){
     pick.onchange();
     workspace.append(el('section',el('h2','League season'),el('label','Follow a club',pick),target));
   }
-  if(!data.clubs.some(c=>c.role==='owner'))workspace.append(el('section',el('h2','Found your club'),naming(null)));
+  if(!data.clubs.some(c=>c.role==='owner')){
+    const start=el('section',el('h2',data.hold?'Continue registration':'Found your club'),naming(null));
+    start.id='registration';workspace.prepend(start);
+  }
   const alerts=byId('alerts');
   alerts.replaceChildren(...data.notices.map(n=>el('article',el('small',date(n.at)),p(n.body))));
   if(!data.notices.length)alerts.append(p('No new notices.'));
   alerts.append(button('Refresh office',()=>run(()=>refresh()),true));
   directory();status.textContent=message;
+  if(!message && location.hash){
+    const target=byId(location.hash.slice(1));
+    if(target && workspace.parentElement.contains(target)){
+      target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'});
+    }
+  }
 }
 search.oninput=()=>{if(data)directory();};
 run(()=>refresh());

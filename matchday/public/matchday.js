@@ -315,7 +315,7 @@ function heading() {
     action = button("kickoff-now", "Kick off now");
   }
   const recent=getStored(localStorage,scope+"last");
-  return '<div class="page-heading"><div><div class="eyebrow">Ballerz football</div><h1>Match centre</h1></div><div>'+action+'</div></div>'+
+  return '<div class="page-heading"><div><div class="eyebrow">'+(active()?'Ballerz football':'Practice · Demo players')+'</div><h1>Match centre</h1></div><div>'+action+'</div></div>'+
     (!active() && recent?'<p class="hint" style="margin:-5px 0 12px;text-align:right"><a href="?fixture='+encodeURIComponent(recent)+'">Reopen last fixture</a></p>':'');
 }
 function scheduleTiming() {
@@ -1251,7 +1251,7 @@ function render() {
   if (control) app.querySelector(control)?.focus({preventScroll: true});
 }
 function gate(title,message,action="",label="") {
-  app.innerHTML='<section class="gate"><div class="eyebrow">Matchday 01</div><h1>'+esc(title)+'</h1><p>'+esc(message)+'</p>'+(action?button(action,label):'')+' <a class="plain" href="/">Match centre</a></section>';
+  app.innerHTML='<section class="gate"><div class="eyebrow">Matchday 01</div><h1>'+esc(title)+'</h1><p>'+esc(message)+'</p>'+(action?button(action,label):'')+' <a class="plain" href="/">Manager home</a></section>';
 }
 function changeFormation(formation) {
   const squad=model.clubs[side()].squad, ordered=[...draft.xi.map(id=>squad.find(p=>p.id===id)),...squad.filter(p=>!draft.xi.includes(p.id))];

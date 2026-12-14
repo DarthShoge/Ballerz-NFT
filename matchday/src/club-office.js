@@ -78,6 +78,10 @@ export function clubOffice(db,clock=Date.now,treasury){
     try{
       const now=clock();
       run("UPDATE office_cases SET status='expired',closed=? WHERE status='open' AND ticket IN (SELECT ticket FROM office_holds WHERE expires<=?)",now,now);
+      run(`INSERT INTO office_notices(wallet,at,body)
+        SELECT wallet,expires,'Reservation for @'||handle||' expired. '||
+          CASE WHEN club='' THEN 'No club was registered.' ELSE 'Your club name did not change.' END
+        FROM office_holds WHERE expires<=?`,now);
       run('DELETE FROM office_holds WHERE expires<=?',now);
       run('DELETE FROM office_actions WHERE at<=?',now-hour);
       const result=fn(now);
@@ -176,6 +180,7 @@ export function clubOffice(db,clock=Date.now,treasury){
       check(h && !h.ticket && h.club===id && h.name===p.name && h.handle===p.handle && h.expires===p.expires,'Hold changed or expired.');
       cancelHold(w);
       rename(c??{id:bs58.encode(randomBytes(32)),owner:w,rev:0},h.name,h.handle,now);
+      notify(w,(c?'Club renamed to ':'Club registered as ')+h.name+' · @'+h.handle+'.');
       return;
     }
     check(c);
@@ -334,7 +339,8 @@ export async function officeApi(request,office,session){
       office.submit(session.wallet,session.origin,body);
       return Response.json({ok:true});
     }
-    if(request.method==='GET')return Response.json(office.view(session.wallet));
+    if(request.method==='GET')return Response.json({...office.view(session.wallet),wallet:session.wallet},
+      {headers:{'Cache-Control':'private, no-store'}});
     return new Response(null,{status:405});
   }catch(e){
     if(e instanceof ClubError)return Response.json({error:e.message},{status:403});

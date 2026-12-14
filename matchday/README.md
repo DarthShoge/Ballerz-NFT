@@ -1,10 +1,10 @@
 # Ballerz Matchday
 
-Two managers take charge of Northbank Athletic and Eastport Rovers. Each club has 17 fictional players. Inspect their attributes, pick an XI, and decide where each player goes with and without the ball. Watch both halves on the live 2D pitch and make touchline decisions as the server plays the match.
+Manager home uses the signed-in wallet to resume registration, select a club and review its squad, inbox, fixtures and wallet. The separate **Practice match** opens a demo where two managers take charge of Northbank Athletic and Eastport Rovers. Each club has 17 fictional players. Inspect their attributes, pick an XI, and decide where each player goes with and without the ball. Watch both halves on the live 2D pitch and make touchline decisions as the server plays the match.
 
 ## Play locally
 
-Choose **Play AI** to kick off immediately with the team sheet shown in the match centre. Expand **Schedule a fixture** to choose a kickoff time for a multiplayer playtest. Eastport selects a starting XI by position and opens in a counterattacking 4-4-2. Its manager reviews the score and fatigue at 55, 69 and 80 minutes, adjusts the team instructions and can queue a like-for-like substitution at a stoppage. **Invite a manager** starts a two-manager friendly.
+From **Practice match**, choose **Play AI** to kick off immediately with the team sheet shown in the match centre. Expand **Schedule a fixture** to choose a kickoff time for a multiplayer playtest. Eastport selects a starting XI by position and opens in a counterattacking 4-4-2. Its manager reviews the score and fatigue at 55, 69 and 80 minutes, adjusts the team instructions and can queue a like-for-like substitution at a stoppage. **Invite a manager** starts a two-manager friendly.
 
 Use Node.js 22.13 or newer with the locked dependencies installed. Open the site in your dedicated Ballerz Chrome profile with Solflare on Devnet. Choose **Connect Solflare** and sign the message showing the local domain and wallet. No network fee is required to enter. Transfers and club approvals still have separate review screens.
 
@@ -12,7 +12,7 @@ Use Node.js 22.13 or newer with the locked dependencies installed. Open the site
 node server.js
 ```
 
-Open http://127.0.0.1:4173 and create a friendly to manage Northbank. Copy the away invitation and open it in another signed-in browser profile to manage Eastport. Fixture keys and drafts are saved separately by wallet in each profile. Old unscoped browser keys are left untouched and cannot automatically reopen a match under a new wallet.
+Open http://127.0.0.1:4173 and select **Practice match** to create a friendly as Northbank. Copy the away invitation and open it in another signed-in browser profile to manage Eastport. Fixture keys and drafts are saved separately by wallet in each profile. Old unscoped browser keys are left untouched and cannot automatically reopen a match under a new wallet.
 
 ### Wallet-first access
 
@@ -20,9 +20,17 @@ The Devnet playtest requires a verified wallet before sending game pages, script
 
 Any wallet can enter the shared playtest. Signing in alone cannot approve a club operation. Practice invitations use separate manager keys. Club friendlies check the current owner or manager on every request. For shared computers use separate browser profiles since browser storage is accessible within a profile. The HTTP server targets trusted loopback development only. Cookies can reach other services on the same hostname. Use an isolated HTTPS origin, Secure cookies and deployment-specific session controls before hosting.
 
+### Manager home
+
+[S22-01](../docs/studio/backlog.md#s22-01) starts at `/` or `/index.html`. Existing fixture URLs still open Match centre. The club office is authoritative for local identity. Reconnect with the same wallet against the same fixture database. A reservation under review needs a decision, then a signature to register. An approved reservation is held for ten minutes. Check the inbox if a reservation expired. A confirmed owner can rename the existing club and keep its permanent ID.
+
+If several roles are available, the owner role comes first by default. Switching clubs remembers only a tab-local preference for that wallet and selects the corresponding eligible office squad in Training. The server verifies each action separately. Appointments and pending ownership changes do not confer owner privileges. If the service cannot load your club, retry before starting registration.
+
+The dashboard links to the first squad, team sheet and club wallet in Club office. The fixture preview, player markets and role planner still have separate pilot data. Home does not mint assets or migrate historical demo players. The tests in `test/club-office.test.mjs`, `test/wallet-access.test.mjs`, `integration/club-browser.mjs` and `integration/wallet-browser.mjs` cover these paths.
+
 ### Club office
 
-Open **Club office** from Match centre. Select a suggestion or type your own name, reserve it, check the normalized handle and register. Approve each change separately in Solflare. The local office never requests a transaction or a private key. The operator can moderate the name but cannot appoint staff or authorize a transfer through the review tool.
+Open **Club office** from Manager home. Select a suggestion or type your own name, reserve it, check the normalized handle and register. Approve each change separately in Solflare. The local office never requests a transaction or a private key. The operator can moderate the name but cannot appoint staff or authorize a transfer through the review tool.
 
 Use **Staff and recovery** to invite one manager, coach and separate recovery guardian. Each invitee must sign in and accept. The old appointment remains until acceptance or removal. Owners and managers can play or reopen club friendlies with the sample squad. Coaches can recommend a focus. Search the directory by current or previous name. The permanent ID, fixture history and appointments survive a rename.
 
@@ -122,7 +130,7 @@ The fixture uses a single starting formation per team with moving attacking and 
 
 ### Role capacity playtest
 
-From **Match centre → Role planner**, choose a reference club and formation, select a player, and check a proposed role against the other promises in the tab. Regulars need 360 league minutes per six eligible fixtures, rotation players need 180, and development players need focused sessions in four distinct weeks out of six. The planner treats fixture and training-week numbers separately. A promise fits only if the plan has room within its own six-period window. Removing an entry releases that capacity.
+From **Manager home → Role planner**, choose a reference club and formation, select a player, and check a proposed role against the other promises in the tab. Regulars need 360 league minutes per six eligible fixtures, rotation players need 180, and development players need focused sessions in four distinct weeks out of six. The planner treats fixture and training-week numbers separately. A promise fits only if the plan has room within its own six-period window. Removing an entry releases that capacity.
 
 For the goalkeeper boundary, add Northbank’s Leon Farrow as a regular starting at fixture 1. Select Finn Aubry as a second regular to see the 180-minute shortfall. Both keepers would need 720 minutes across six fixtures with 540 available. Choose **Try Rotation** to preview a promise that uses the remaining 180, then **Add to draft** to keep it. For outfield commitments, the planner first looks for a formation that fits the proposed role.
 
@@ -221,7 +229,7 @@ Liabilities are reconstructed from the signed shares, immutable rates and finali
 
 ### Club loan wage statements
 
-The club-wide loan wage statement is available under **Match centre → Loans → Club loan wages**. Open a wage year using the designated manager’s Solflare wallet. The read-only signature names the selected year. The statement shows accrued wages and, after reconciliation, the billed, paid and outstanding amounts at the operator’s last checkpoint. [Wage timing and ownership](../docs/adr/0009-fund-first-squads-with-ballerbuckz.md)
+The club-wide loan wage statement is available under **Manager home → Loans → Club loan wages**. Open a wage year using the designated manager’s Solflare wallet. The read-only signature names the selected year. The statement shows accrued wages and, after reconciliation, the billed, paid and outstanding amounts at the operator’s last checkpoint. [Wage timing and ownership](../docs/adr/0009-fund-first-squads-with-ballerbuckz.md)
 
 ### Year-end loan payroll
 
@@ -263,7 +271,7 @@ Import outstanding manual payments from older builds before enabling the collect
 
 ### Weekly training playtest
 
-Open **Match centre → Training** with your Ballerz wallet. For an empty club use **Club office → Use free squad** first. Pick one player and technical skill, optionally choose a backup and their skill, then select whether to repeat. Check the names, skill, club and repeat instruction in Solflare. No token or transaction is involved. Reload to recover a booking if the response was interrupted. Cancel a pending session or stop a repeating plan from Saved plans.
+Open **Manager home → Training** with your Ballerz wallet. For an empty club use **Club office → Use free squad** first. Pick one player and technical skill, optionally choose a backup and their skill, then select whether to repeat. Check the names, skill, club and repeat instruction in Solflare. No token or transaction is involved. Reload to recover a booking if the response was interrupted. Cancel a pending session or stop a repeating plan from Saved plans.
 
 Keep the Matchday server running. The worker checks every 15 seconds and completes reservations after one minute. Check the weekly report for completion, weight, backup and fractional effects. A registered title without an assessment records workload only. **Contracts & loan reports** retains the separate manual workflow and role evidence.
 
@@ -287,7 +295,7 @@ Opponent forfeits and verified injuries pause the count. For an explicit unused 
 
 During an active loan, **Work during this loan** shows the signing parent (while still the registered owner) and the controlling borrower the player's actual league minutes and completed borrower training. Each appearance counts once across tactical roles, and two sessions in one week count as one training week. The role promise report separately tracks qualifying work across clubs. [Loan remedy decision](../docs/studio/founder-rules.md#role-transfers) · [Task #97](https://github.com/DarthShoge/Ballerz-NFT/issues/97)
 
-Players can also be managed through **Match centre → Loans → Focused training**. Open the report with the designated club wallet. A confirmed borrower can see the start date before taking training control. During the term the borrower reserves sessions and the current parent can read the weekly report. At the exclusive end date control returns to the current registered owner. A sale during the term preserves the borrower's reservations.
+Players can also be managed through **Manager home → Loans → Focused training**. Open the report with the designated club wallet. A confirmed borrower can see the start date before taking training control. During the term the borrower reserves sessions and the current parent can read the weekly report. At the exclusive end date control returns to the current registered owner. A sale during the term preserves the borrower's reservations.
 
 Each manual booking reserves a club slot and a player slot in the shared game week. The caps are six and two respectively. The manager can cancel a reservation from the report. The pilot operator verifies availability, attendance and skill, then runs `node scripts/finish-training.mjs operator.json RESERVATION_ID completed` (or `skipped`). Find the ID in the operator's sporting SQLite table `focused_sessions`. A completed session carries 100% weight for the player's first weekly session and 50% for the second, across clubs. Cancellation, a missed session, loss of training authority or a week rollover releases an unused reservation. This pilot records session evidence. Attribute progression, recurring plans and automatic injury or rest checks are separate development work. [Loan training decision](../docs/studio/founder-rules.md#training-close)
 
@@ -337,7 +345,7 @@ The retirement register exposes one earned credit per qualifying retired mint th
 
 ### Publishing youth intake supply
 
-Managers can open **Youth intake** from Match centre to see the next published positional mix and its scheduled ranking opening time. Once all openings are past, the page shows the last report. Publication counts settled tradeable retirements through the chosen game year, including retirements that earned no credit. Each retired mint funds one replacement place. Club-bound retirements are excluded. [S15-04](https://github.com/DarthShoge/Ballerz-NFT/issues/92)
+Managers can open **Youth intake** from Manager home to see the next published positional mix and its scheduled ranking opening time. Once all openings are past, the page shows the last report. Publication counts settled tradeable retirements through the chosen game year, including retirements that earned no credit. Each retired mint funds one replacement place. Club-bound retirements are excluded. [S15-04](https://github.com/DarthShoge/Ballerz-NFT/issues/92)
 
 From `matchday`, run `node scripts/publish-intake.mjs operator.json intake.json` against the existing sporting database and grant-sale ledger. In the grant-sale operator configuration, set `youthIntake.catalogue` to the private, reconciled pilot title catalogue. Each entry has a public player `mint`, a `position` of GK, DF, MF or FW, and a `kind` of tradeable or club-bound. Include retired titles as well as treasury stock. The operator maintains catalogue completeness. The publisher checks holdings at a finalized Solana slot and verifies fixed supply. Delegated, frozen, retired, allocated and pending-sale titles are ineligible.
 
@@ -350,7 +358,7 @@ The report, its retirement references, the stock earmarked for it and the expans
 1. Add ten tradeable wonderkids to the private catalogue within the published positional mix. Each needs a `mint`, `position`, `name`, `kind: "tradeable"`, `wonderkid: true`, current `ability` (0–1000), public `scoutingReport`, gross `fee` and full `wages` in whole BB. Use only the scouting information managers may see.
 2. Before the opening, run `node scripts/ranked-intake.mjs publish operator.json draw.json`. The draw file contains the published `opensAt`, a later `closesAt` in UTC epoch milliseconds and the ten mints in `wonderkids`. The sporting register freezes the catalogue, participating club IDs and seed on first publication. To reproduce the draw, sort IDs by the SHA-256 hex digest of the UTF-8 JSON array `["ballerz-intake-v1",seed,category,id]` with no whitespace. The first five mints in the `reserve` order form the succession pool. The `clubs` order breaks ties.
 3. New draws freeze elite eligibility at publication. The existing retirement-service credit and two separate game years with at least 26 weekly ability readings of 750 or higher during the retiring club's final ownership spell earn reserved access. Weekly observations use the sampled instant for automatic captures and the original recording time for older imports. Weeks registered away on loan are excluded. New draws require a verified joint test BB reservation. Historical manual draws and explicit `youthIntake.rehearsal: true` draws simulate allocation only.
-4. In **Match centre → Youth intake**, the manager selects the club, enters the retired player's mint, adds prospects in preference order and signs a ranking file with Ballerz Solflare. Deliver the file privately to the operator. Run `node scripts/ranked-intake.mjs fund operator.json signed.json` for a new reservation. Review and sign the unsigned transaction separately, then wait for finality. Run `node scripts/ranked-intake.mjs submit operator.json signed.json` during the window. Reuse an existing reservation if it covers a revision. Revisions start at 1 and increase by one. An empty signed list withdraws the ranking. The optional `review` command prints the exact message for the same input.
+4. In **Manager home → Youth intake**, the manager selects the club, enters the retired player's mint, adds prospects in preference order and signs a ranking file with Ballerz Solflare. Deliver the file privately to the operator. Run `node scripts/ranked-intake.mjs fund operator.json signed.json` for a new reservation. Review and sign the unsigned transaction separately, then wait for finality. Run `node scripts/ranked-intake.mjs submit operator.json signed.json` during the window. Reuse an existing reservation if it covers a revision. Revisions start at 1 and increase by one. An empty signed list withdraws the ranking. The optional `review` command prints the exact message for the same input.
 5. At or after the deadline, run `node scripts/ranked-intake.mjs allocate operator.json opening.json`, where `opening.json` contains `opensAt`. Each funded claim takes its highest available choice in earned-intake order. A club takes at most one prospect per pass. Eligible unfilled claims keep their first eligible intake for future draws. The public page shows picks and regular-market prospects, including any unused reserve. Rerunning allocation returns the stored result.
 6. Return unsuccessful reservations with the private `refund` command. Register each winner with the published terms and a matching player ID, then review and settle the signed purchase. Follow the [operator procedure and pilot limits](../docs/adr/0022-ranked-youth-settlement.md).
 
@@ -374,7 +382,7 @@ These counts describe the specified workloads. The minutes condition remains a p
 
 ### Buying a player on loan
 
-From **Match centre → Transfer listings → Review loan and suspension terms**, select a registered player to see the borrower, agreed dates, outstanding return and wage split. A registered buying wallet can acknowledge the terms with a Solflare message. The financial worker requires a separate signed purchase. The grant-backed listing and purchase include the digest of that buyer's acknowledgement. A new reservation compares the latest report, and recovery of an existing reservation uses the original signed journal. [Loan resale decision](../docs/adr/0003-schedule-league-fixtures.md)
+From **Manager home → Transfer listings → Review loan and suspension terms**, select a registered player to see the borrower, agreed dates, outstanding return and wage split. A registered buying wallet can acknowledge the terms with a Solflare message. The financial worker requires a separate signed purchase. The grant-backed listing and purchase include the digest of that buyer's acknowledgement. A new reservation compares the latest report, and recovery of an existing reservation uses the original signed journal. [Loan resale decision](../docs/adr/0003-schedule-league-fixtures.md)
 
 Set `saleLedger` in the loan operator configuration to the existing grant settlement SQLite file. Keep this file and the sporting register at stable paths. At startup the desk links previously confirmed grant-backed loans. A new grant-backed loan or verified suspension also links that title. Record the initial count or a new disciplinary ruling with `node scripts/record-suspension.mjs operator.json PLAYER_MINT MATCHES`. An unknown count blocks buyer acknowledgement.
 
@@ -418,7 +426,7 @@ The S16 pilot records role approvals, a private history, eligibility decisions a
 
 [Backlog](../docs/studio/backlog.md#s12) · [Notice and expiry](../docs/studio/founder-rules.md#free-agents) · [Custody program and trust boundaries](programs/paid-term/README.md) · [Group limits](../docs/studio/founder-rules.md#connected-clubs)
 
-Managers can reach **Free agents** from Match centre or Loans. The public window shows the remaining wage reserve, closing time, signing restriction, commitment and completed draw evidence. Use **Loans → Focused training → Open training report with Solflare** for individual offers and payment approvals. A role signature agrees the promise. The separate Solflare transaction reserves BB or transfers the title into program custody. The operator submits the reviewed transaction and pays fees. Only finalized receipts change registration. Use the dedicated Ballerz wallet and test assets.
+Managers can reach **Free agents** from Manager home or Loans. The public window shows the remaining wage reserve, closing time, signing restriction, commitment and completed draw evidence. Use **Loans → Focused training → Open training report with Solflare** for individual offers and payment approvals. A role signature agrees the promise. The separate Solflare transaction reserves BB or transfers the title into program custody. The operator submits the reviewed transaction and pays fees. Only finalized receipts change registration. Use the dedicated Ballerz wallet and test assets.
 
 #### Two-club pilot runbook
 
@@ -442,7 +450,7 @@ The pilot trusts the private operator for signed eligibility, attendance correct
 
 [S06](../docs/studio/backlog.md#s06) · [Pilot decision and stress results](../docs/adr/0015-fund-treasury-obligations.md)
 
-From Match centre choose **Club office** as an owner or accepted manager. The club wallet separates received rewards, restricted provider payments, commitments and outstanding earnings. The totals cover imported test treasury receipts only. They exclude personal assets and legacy listings. Private practice friendlies have no payments. **What carries over?** shows the migration rule.
+From Manager home choose **Club office** as an owner or accepted manager. The club wallet separates received rewards, restricted provider payments, commitments and outstanding earnings. The totals cover imported test treasury receipts only. They exclude personal assets and legacy listings. Private practice friendlies have no payments. **What carries over?** shows the migration rule.
 
 Run `node scripts/founder-runway.mjs` for the 80-club and full-cohort calculations. Run `bash scripts/test-payouts.sh` on the supported Linux environment for the compiled governance, payout, recovery and browser rehearsals. The [validator journey](integration/treasury-validator.mjs) creates a disposable manifest, opening snapshot and signed transactions, then tests replay and the audit tool.
 

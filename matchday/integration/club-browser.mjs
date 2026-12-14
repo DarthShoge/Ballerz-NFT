@@ -15,7 +15,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openStore} from '../src/local-store.js';
 
-test('Solflare playtest from Match centre through name review, appointment, friendly, recovery and handover',async()=>{
+test('Solflare playtest from manager home through name review, appointment, friendly, recovery and handover',async()=>{
   const dir=mkdtempSync(join(tmpdir(),'club-browser-')),file=join(dir,'fixtures.sqlite');
   const server=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{
     env:{...process.env,HOST:'127.0.0.1',PORT:'0',FIXTURE_DB:file},stdio:['ignore','pipe','inherit']});
@@ -48,7 +48,7 @@ test('Solflare playtest from Match centre through name review, appointment, frie
       await page.getByRole('button',{name,exact:true}).click();
       const r=await response;
       assert.equal(r.status(),200,name);
-      if(name!=='Accept ownership')await page.getByText('Club office updated.',{exact:true}).waitFor();
+      if(name!=='Accept ownership')await page.locator('#status').filter({hasText:/^Club office updated\./}).waitFor();
     }
     // Only the test harness holds the disposable sponsor. The HTTP process never receives its key.
     const a=Keypair.generate(),g=Keypair.generate(),b=Keypair.generate();
@@ -57,10 +57,22 @@ test('Solflare playtest from Match centre through name review, appointment, frie
     assert.equal((await fetch(origin+'/api/office')).status,401);
     assert.equal((await owner.request(origin+'/api/office',{method:'POST',body:'{}'})).status,403);
     await page.goto(origin);
-    await page.getByRole('link',{name:'Club office'}).click();
+    await page.getByRole('heading',{name:'Start your club'}).waitFor();
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    assert.equal(await page.getByText(/Northbank Athletic/).count(),0);
+    await page.route('**/api/office',route=>route.fulfill({status:503,body:'Unavailable'}),{times:1});
+    await page.getByRole('button',{name:'Refresh',exact:true}).click();
+    await page.getByText(/Could not check your club/).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Choose a name'}).count(),0);
+    await page.getByRole('button',{name:'Refresh',exact:true}).click();
+    await page.getByRole('link',{name:'Choose a name'}).click();
     assert.ok(await page.getByLabel('Club name',{exact:true}).inputValue());
     await page.getByLabel('Club name',{exact:true}).fill('Arsenal FC');
     await click(page,'Reserve name');
+    await page.getByText(/Under review until/).waitFor();
+    await page.goto(origin);
+    await page.getByRole('heading',{name:'Arsenal FC'}).waitFor();
+    await page.getByRole('link',{name:'View reservation'}).click();
     await page.getByText(/Under review until/).waitFor();
     const [review]=store.office.queue();
     store.office.resolve(review.ticket,'rejected','Protected brand');
@@ -70,7 +82,22 @@ test('Solflare playtest from Match centre through name review, appointment, frie
     await click(page,'Submit appeal');
     await click(page,'Release name');
     await page.getByLabel('Club name',{exact:true}).fill('Hazel Vale');
-    await click(page,'Reserve name');await click(page,'Register club');
+    await click(page,'Reserve name');
+    const returning=await member(390,a);
+    await returning.page.goto(origin);
+    await returning.page.getByRole('link',{name:'Finish registration'}).waitFor();
+    await guardian.page.goto(origin);
+    await guardian.page.getByRole('heading',{name:'Start your club'}).waitFor();
+    assert.equal(await guardian.page.getByText(/Hazel Vale/).count(),0);
+    await page.goto(origin);
+    await page.getByRole('link',{name:'Finish registration'}).click();
+    await click(page,'Register club');
+    await page.getByRole('link',{name:'Go to manager home'}).click();
+    await page.getByRole('heading',{name:'Hazel Vale'}).waitFor();
+    await returning.page.reload();
+    await returning.page.getByRole('heading',{name:'Hazel Vale'}).waitFor();
+    await page.getByRole('link',{name:'Choose your squad'}).click();
+    assert.equal(await page.getByRole('button',{name:'Register club'}).count(),0);
     const current=()=>store.office.view(owner.wallet).clubs[0];
     const c=current();
     await page.getByText('Rename club',{exact:true}).click();
@@ -83,10 +110,15 @@ test('Solflare playtest from Match centre through name review, appointment, frie
     await page.getByText(/Full swap pool/).click();
     await page.getByRole('button',{name:/^Compare /}).nth(3).click();
     await click(page,'Use free squad');
+    await page.goto(origin);
+    await page.getByRole('heading',{name:'Hazel Athletic'}).waitFor();
+    await page.getByText(/18 registered · 12 academy/).waitFor();
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     assert.equal((await fetch(origin+'/api/training')).status,401);
     await page.getByRole('link',{name:'Training',exact:true}).click();
     await page.getByText('6 / 6',{exact:true}).waitFor();
     await page.locator('#condition').getByText(/Ability 200 .*Available for training/).waitFor();
+    assert.equal(await page.locator('#teams').inputValue(),'office:'+c.id);
     await page.locator('#backup').selectOption({index:1});
     await page.locator('#alternative').selectOption('passing');
     await page.getByLabel('Repeat every game week').check();

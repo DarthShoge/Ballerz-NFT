@@ -73,6 +73,16 @@ test('the HTTP gate covers every game page, asset and API before dispatch',async
   assert.match(gate,/Connect Solflare/);
   assert.doesNotMatch(gate,/Northbank|Eastport|Transfer listings|Team sheet/);
   const login=await walletLogin(origin);
+  for(const path of ['/','/index.html']){
+    const home=await (await login.request(origin+path)).text();
+    assert.match(home,/Manager home/);
+    assert.doesNotMatch(home,/matchday\.js|Northbank Athletic/);
+    assert.equal(await (await fetch(origin+path+'?fixture=pending')).text(),gate);
+    const fixture=await (await login.request(origin+path+'?fixture=pending')).text();
+    assert.match(fixture,/matchday\.js/);
+  }
+  for(const path of ['/home.js','/ground.svg','/manager-context.js','/api/office'])
+    assert.equal((await fetch(origin+path)).status,401);
   for(const page of paths){
     assert.equal(await (await fetch(origin+'/'+page)).text(),gate);
     const game=await login.request(origin+'/'+page);

@@ -53,7 +53,9 @@ test('Solflare gate handles absent and declined wallets, deep links, account cha
   await connect.waitFor();
   assert.equal((await page.request.get(origin+'/api/clubs')).status(),401);
   await connect.click();
-  await page.getByRole('link',{name:'Match centre'}).click();
+  await page.getByRole('link',{name:'Manager home'}).click();
+  await page.getByRole('heading',{name:'Start your club'}).waitFor();
+  await page.getByRole('link',{name:'Practice match'}).click();
   await page.getByRole('button',{name:'Play AI'}).waitFor();
   const other=await page.context().newPage();
   await other.goto(origin+'/role-planner.html');
@@ -84,6 +86,8 @@ test('Solflare gate handles absent and declined wallets, deep links, account cha
   assert.equal((await page.request.get(origin+'/api/auth/session')).status(),401);
   await page.evaluate(()=>window.selectDevnet());
   await connect.click();
+  await page.getByRole('heading',{name:'Start your club'}).waitFor();
+  await page.getByRole('link',{name:'Practice match'}).click();
   await page.getByRole('button',{name:'Play AI'}).waitFor();
   assert.equal(await page.getByRole('link',{name:'Reopen last fixture'}).count(),0);
 });

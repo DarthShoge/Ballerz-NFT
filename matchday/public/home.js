@@ -1,0 +1,103 @@
+import {homeState,preference,destination} from './manager-context.js';
+
+const $=id=>document.getElementById(id);
+const selection=preference(document.body.dataset.wallet);
+const date=value=>new Date(value).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const money=value=>value.toLocaleString('en-GB')+' test BB';
+const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
+const link=(text,href)=>Object.assign(el('a',text),{href});
+function row(parent,title,body,href){
+  const box=document.createElement('article');
+  box.append(href?link(title,href):el('strong',title),el('p',body));
+  parent.append(box);
+}
+function render(data){
+  const {clubs,club:c,state,title,tag,url}=homeState(data,selection.read());
+  const {hold}=data;
+  if(c)selection.set(c.id);
+  const team=c?.squad,sheet=team?.sheet;
+  const deadline=hold && date(hold.expires);
+  const instructions={
+    new:['New manager','Reserve a name, then confirm it in Solflare to register your club.','Choose a name'],
+    review:['Name under review','Your name is held until '+deadline+'. Wait for a decision before registering.','View reservation'],
+    reserved:['Name reserved','Confirm by '+deadline+' to register this club. Your name is only reserved until you sign.','Finish registration'],
+    invitation:['Invitation','Check the proposed role or ownership change before accepting.','Review invitation'],
+    frozen:['Club changes paused','An ownership change is pending. Check the handover and recovery deadlines.','Review change'],
+    reviewRename:['Rename under review','Your current name stays in place while the new name is reviewed.','Check rename'],
+    rename:['Rename pending','Confirm the new name by '+deadline+' or keep your current name.','Review rename'],
+    staff:['Club appointment','Manage your responsibilities in the club office.','View responsibilities'],
+    choose:['Club registered','Start with a free squad of 18 players and 12 academy reserves.','Choose your squad'],
+    waiting:['Club registered','The owner can activate the first squad in the club office.','View squad options'],
+    lineup:['Team sheet due','Choose your XI against '+sheet?.opponent+' by '+date(sheet?.deadline)+'.','Pick your team'],
+    submitted:['Team sheet received','You can change your XI until '+date(sheet?.deadline)+'.','Review team sheet'],
+    locked:['Team sheet locked','The submission deadline has passed. Refresh after the match for the result.','View fixture'],
+    result:['Match complete','Your latest match against '+sheet?.opponent+' has finished.','View result'],
+    active:['First team','Review your players, academy reserves and upcoming matches.','Manage squad']
+  };
+  const [label,guide,action]=instructions[state];
+  $('role').textContent=[label,tag].filter(Boolean).join('  /  ');
+  $('identity').textContent=title;
+  $('guidance').textContent=guide;
+  $('next').href=url;
+  $('next').textContent=action;
+  $('switch').replaceChildren();
+  if(clubs.length>1){
+    const picker=document.createElement('select');
+    picker.setAttribute('aria-label','Current club');
+    for(const item of clubs)picker.add(new Option(item.name+' · '+item.role,item.id));
+    picker.onchange=()=>{selection.set(picker.value);refresh();};
+    $('switch').append(picker);
+  }
+  const summary=$('summary'),messages=$('messages');
+  summary.replaceChildren();messages.replaceChildren();
+  $('heading').textContent=c?'Club overview':'Registration';
+  if(!c){
+    const pending=state==='review',reserved=state==='reserved';
+    row(summary,'01   Choose a name',pending?'Review in progress':reserved?'Reserved until '+deadline:'Use a suggestion or enter your own.');
+    row(summary,'02   Register your club',reserved?'Ready for your signature.':'Confirm the reservation with your connected wallet.');
+    row(summary,'03   Pick your squad','Prepare your first team for the opening cup.');
+  }else{
+    if(team && !c.frozen){
+      row(summary,'First team',team.active?team.players.length+' registered · '+team.academy.length+' academy reserves':'No active squad yet',destination(c,'squad'));
+      if(sheet)row(summary,'vs '+sheet.opponent,sheet.result?sheet.result.score?.join(' – ')??sheet.result.kind:
+        'Lineup deadline · '+date(sheet.deadline),destination(c,'squad'));
+      else row(summary,'Fixtures','No team sheet due.',destination(c));
+    }
+    if(c.wallet)row(summary,'Club wallet',money(c.wallet.unrestricted)+' received · '+money(c.wallet.reserved)+' reserved',destination(c,'wallet'));
+    if(c.cash?.arrears)row(summary,'Unpaid wages',money(c.cash.arrears)+' outstanding. Incoming transfers are blocked.',destination(c,'wallet'));
+    if(!team || c.frozen)row(summary,'Club office','View your role and permissions.',destination(c));
+    if(!clubs.some(item=>item.role==='owner'))row(summary,hold?'Your name reservation':'Register your own club',
+      hold?hold.name+' · '+date(hold.expires):'Keep your existing appointment.','/club.html#registration');
+  }
+  for(const item of data.clubs){
+    if(item.invited || item.pending?.target)row(messages,item.name,item.invited?'Invitation to be '+item.invited:'Ownership proposal',destination(item));
+  }
+  for(const notice of data.notices.slice(0,3))row(messages,date(notice.at),notice.body);
+  if(!messages.childElementCount)row(messages,'No new notices','Registration updates and invitations will appear here.');
+  $('dashboard').hidden=false;
+}
+let timer;
+async function refresh(){
+  if($('refresh').disabled)return;
+  clearTimeout(timer);
+  $('refresh').disabled=true;
+  $('dashboard').hidden=true;
+  $('switch').replaceChildren();
+  $('status').textContent='Checking your club registration…';
+  try{
+    const res=await fetch('/api/office',{cache:'no-store'});
+    if(res.status===401){location.reload();return;}
+    if(!res.ok)throw Error();
+    const data=await res.json();
+    if(data.wallet!==document.body.dataset.wallet){location.reload();return;}
+    render(data);
+    $('status').textContent='';
+    if(data.hold)timer=setTimeout(refresh,Math.max(1000,data.hold.expires-data.now+300));
+  }catch{
+    $('status').textContent='Could not check your club. Refresh to try again before registering.';
+  }finally{$('refresh').disabled=false;}
+}
+$('refresh').onclick=refresh;
+addEventListener('pageshow',e=>{if(e.persisted)refresh();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+refresh();
