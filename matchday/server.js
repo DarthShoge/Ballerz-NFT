@@ -1,3 +1,4 @@
+import {trainingApi} from './src/weekly-training.js';
 import {officeApi} from './src/club-office.js';
 import http from 'node:http';
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
@@ -57,6 +58,13 @@ if (loanDesk && worldStart!==null) {
   captureWeeklyAbility();
   setInterval(captureWeeklyAbility,60000).unref();
 }
+if(loanDesk)db.training.useMarket(loanDesk.training.trainingPool);
+function runTraining(){
+  try{db.training.tick();}
+  catch{console.error('Weekly training rolled back. Will retry on the next tick.');}
+}
+runTraining();
+setInterval(runTraining,15000).unref();
 const playtest = process.env.BALLERZ_PLAYTEST_CONTROLS === '1';
 const publicDir = new URL('./public/', import.meta.url);
 const types = { '.html':'text/html', '.js':'application/javascript', '.css':'text/css', '.svg':'image/svg+xml', '.woff2':'font/woff2', '.png':'image/png', '.webp':'image/webp' };
@@ -121,7 +129,8 @@ const server = http.createServer(async (req, res) => {
         }
       }
       const career=/^\/api\/careers\/([a-z]+-\d+)$/.exec(url.pathname);
-      const response = ['/api/office','/api/office/withdrawal'].includes(url.pathname) ? await officeApi(request,db.office,session) : career ? (req.method==='GET' ?
+      const response = url.pathname==='/api/training' ? await trainingApi(request,db.training,session)
+        : ['/api/office','/api/office/withdrawal'].includes(url.pathname) ? await officeApi(request,db.office,session) : career ? (req.method==='GET' ?
         Response.json(db.careers.player(career[1]),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))
         : url.pathname==='/api/scouting' ? (req.method==='GET' ?
           Response.json(db.office.scouts(session.wallet),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))

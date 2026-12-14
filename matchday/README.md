@@ -261,6 +261,14 @@ Run `collect-loan-wages.mjs` with `refund-escrow` and the custody signer to rele
 
 Import outstanding manual payments from older builds before enabling the collector. New manual payment requests pause automatic collection until imported or expired. After expiry the worker checks finalized wallet history for the exact prepared message. Each automatic payment carries an on-chain receipt marker. A worker journals the signed transaction before sending, verifies finalized token-balance changes and posts the receipt once. Restart the same command to recover an interrupted submission. A missing finalized history for an existing marker requires recovery of the original journal. Set a cumulative lamport cap per signing public key in `wageSettlement.collectionBudgetLamports`. The worker reserves the fee and marker rent in the database before submission, including across clubs sharing the sponsor. Expired or failed attempts still consume the operator budget. Recovery of the same signed transaction consumes it once. The source signer also needs enough Devnet SOL. An SPL delegate can spend up to its approved allowance, so use only an allowance intended for this pilot, and keep the worker keys private.
 
+### Weekly training playtest
+
+Open **Match centre → Training** with your Ballerz wallet. For an empty club use **Club office → Use free squad** first. Pick one player and technical skill, optionally choose a backup and their skill, then select whether to repeat. Check the names, skill, club and repeat instruction in Solflare. No token or transaction is involved. Reload to recover a booking if the response was interrupted. Cancel a pending session or stop a repeating plan from Saved plans.
+
+Keep the Matchday server running. The worker checks every 15 seconds and completes reservations after one minute. Check the weekly report for completion, weight, backup and fractional effects. A registered title without an assessment records workload only. **Contracts & loan reports** retains the separate manual workflow and role evidence.
+
+A trusted operator can run `node scripts/training-absence.mjs <absolute-fixtures.sqlite> <permanent-id> <game-week-start-ms> "protected rest" [absolute-operator.json]` before completion. Use the week timestamp in the signed plan, include the loan operator for registered titles, and use `injury` or `fit` to record injury or clear an override. Starter desk injury evidence still takes priority. [S14 pilot limits](../docs/adr/0021-weekly-training.md)
+
 ### Focused training on loan
 
 The private loan report also counts completed league fixtures in which the match engine recorded the player as an unused substitute. A missing appearance alone earns no such record. Older fixtures without final bench evidence remain unknown. An unused substitute earns zero playing time. This observation does not establish fitness or a missed contractual promise.

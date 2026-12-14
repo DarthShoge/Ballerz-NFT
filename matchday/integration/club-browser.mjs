@@ -33,7 +33,7 @@ test('Solflare playtest from Match centre through name review, appointment, frie
       page.on('pageerror',e=>console.error(e.message));
       await page.exposeFunction('approveClub',bytes=>{
         const message=Buffer.from(bytes);
-        assert.ok(message.toString().startsWith('Ballerz club office'));
+        assert.match(message.toString(),/^Ballerz (club office|weekly training v1)/);
         assert.ok(message.toString().includes(login.wallet));
         return [...ed25519.sign(message,key.secretKey.slice(0,32))];
       });
@@ -83,6 +83,22 @@ test('Solflare playtest from Match centre through name review, appointment, frie
     await page.getByText(/Full swap pool/).click();
     await page.getByRole('button',{name:/^Compare /}).nth(3).click();
     await click(page,'Use free squad');
+    assert.equal((await fetch(origin+'/api/training')).status,401);
+    await page.getByRole('link',{name:'Training',exact:true}).click();
+    await page.getByText('6 / 6',{exact:true}).waitFor();
+    await page.locator('#backup').selectOption({index:1});
+    await page.locator('#alternative').selectOption('passing');
+    await page.getByLabel('Repeat every game week').check();
+    await page.getByRole('button',{name:'Sign plan with Solflare'}).click();
+    await page.getByText('5 / 6',{exact:true}).waitFor();
+    await page.reload();
+    await page.locator('#plans').getByText(/Backup .*Passing/).waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.getByRole('button',{name:'Stop plan'}).click();
+    await page.getByText('6 / 6',{exact:true}).waitFor();
+    assert.deepEqual((await (await guardian.request(origin+'/api/training')).json()).teams,[]);
+    await page.goto(url);
+    await page.getByRole('button',{name:'Submit competitive sheet'}).waitFor();
     assert.ok(!current().squad.sheet.receipt);
     await click(page,'Submit competitive sheet');
     await page.getByText(/Sheet received/).waitFor();

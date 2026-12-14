@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync,rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,6 +11,8 @@ import { Keypair } from '@solana/web3.js';
 import { ed25519 } from '@noble/curves/ed25519';
 import { openStore } from '../src/local-store.js';
 import { loanAgreements } from '../src/loan-agreements.js';
+import {weeklyTraining,trainingApi} from '../src/weekly-training.js';
+import {weekMessage} from '../public/week-message.js';
 import { loanTraining } from '../src/loan-training.js';
 import { loanApi } from '../src/loan-desk.js';
 import { GAME_WEEK_MS } from '../src/world-clock.js';
@@ -46,8 +50,218 @@ function world(t,players=['northbank-7']) {
     return {action:'book',id:randomUUID(),player,mint,week,club,wallet:key(manager),authority,skill:'passing',genesis:'test',sponsor:'pilot'};
   };
   const submit=(manager,order,connection=desk)=>connection.submit(order,sign(manager,trainingOrder(origin,order)),origin);
-  return {epoch,tick:ms=>{now=epoch+ms;},parent,borrower,buyer,config,desk,other,db,read,order,submit,sale,sign,origin,key};
+  const weekly=weeklyTraining(db,()=>now),restart=weeklyTraining(peer,()=>now);
+  weekly.useMarket(desk.trainingPool);restart.useMarket(other.trainingPool);
+  return {weekly,restart,file,epoch,tick:ms=>{now=epoch+ms;},parent,borrower,buyer,config,desk,other,db,read,order,submit,sale,sign,origin,key};
 }
+
+function planner(t){
+  const w=world(t,['northbank-7','northbank-1','northbank-5','northbank-8']);
+  const {parent,weekly,origin,key}=w;
+  const view=(manager=parent)=>weekly.view(key(manager));
+  const team=manager=>view(manager).teams[0];
+  const target=(i,manager)=>{
+    const {mint,name,proof}=team(manager).players[i];return {mint,name,proof,skill:'passing'};
+  };
+  const book=(i,backup,repeat=false,who=parent)=>{
+    const {week,now,epoch}=view(who);
+    return {action:'book',origin,wallet:key(who),epoch,team:team(who).id,id:randomUUID(),week,expires:now+90000,
+      primary:target(i,who),backup:backup===undefined?null:target(backup,who),repeat};
+  };
+  const stop=({primary,backup,repeat,...order})=>({...order,action:'stop'});
+  const send=(order,who=parent,service=weekly)=>service.submit(key(who),origin,{order,signature:w.sign(who,weekMessage(order))});
+  for(const {mint} of team().players)
+    w.db.prepare('INSERT INTO wage_mint_assessments VALUES(?,180,?,?)').run(mint,'verified',w.epoch);
+  return {...w,team,view,book,send,stop};
+}
+
+test('weekly worker shares manual workload across connections, repeats offline, cancels and expires without catch-up',t=>{
+  const {weekly,restart,team,book,send,stop,parent,order,submit,desk,db,tick,epoch,read}=planner(t);
+  const plan=book(0,undefined,true);
+  send(plan);send(plan,parent,restart);
+  assert.equal(team().available,5);
+  const manual=order(parent);
+  submit(parent,manual);
+  assert.throws(()=>send(book(0)),/allowance/);
+  assert.equal(desk.finish(manual.id,'completed').weight,100);
+  assert.throws(()=>desk.finish('weekly:'+plan.id+':'+epoch,'completed'),/weekly worker/);
+  tick(61000);weekly.tick();restart.tick();
+  assert.equal(team().trained,4);
+  assert.equal(team().report[0].weight,50);
+  assert.equal(team().report[0].skillGain,60);
+  assert.equal(team().players[0].remaining,0);
+  assert.equal(read(parent).available,4);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM development_results').get().n,5);
+  tick(GAME_WEEK_MS);restart.tick();weekly.tick();
+  assert.equal(team().available,5);
+  const a=book(2);send(a);send(stop(a));send(a);
+  assert.equal(team().available,5);
+  send(book(3));
+  tick(4*GAME_WEEK_MS);restart.tick();
+  assert.equal(team().available,5);
+  tick(4*GAME_WEEK_MS+60001);weekly.tick();restart.tick();
+  assert.equal(team().report[0].weight,100);
+  assert.equal(team().players[0].ability,181);
+  assert.equal(db.prepare("SELECT count(*) n FROM focused_sessions WHERE status='released'").get().n,2);
+  assert.equal(db.prepare("SELECT count(*) n FROM training_progress WHERE event LIKE 'team:%'").get().n,12);
+  send({...stop(plan),week:epoch+4*GAME_WEEK_MS,expires:epoch+4*GAME_WEEK_MS+90000});
+  assert.equal(team().available,5);
+  tick(5*GAME_WEEK_MS);weekly.tick();assert.equal(team().available,6);
+});
+
+test('an eligible keeper backup uses its own weight, exact skill and single club slot, skips release capacity',t=>{
+  const {weekly,book,send,team,tick,epoch,db}=planner(t);
+  send(book(1));
+  const a=book(0,1,true);a.backup.skill='handling';send(a);
+  send(book(0,1));send(book(2));send(book(2,3));send(book(3));
+  assert.equal(team().available,0);
+  assert.throws(()=>send(book(3)),/allowance/);
+  weekly.absence(a.primary.mint,epoch,'protected rest');
+  weekly.absence(book(2).primary.mint,epoch,'injury');
+  weekly.absence(book(3).primary.mint,epoch,'injury');
+  tick(65000);weekly.tick();weekly.tick();
+  const report=team().report;
+  assert.equal(team().available,4);
+  assert.equal(team().players[0].remaining,2);
+  assert.equal(team().players[1].remaining,0);
+  assert.equal(report.find(r=>r.skill==='handling').weight,50);
+  for(const reason of ['backup at limit','no backup','backup unavailable','protected rest'])
+    assert.ok(report.some(r=>r.note.includes(reason)),reason);
+  assert.equal(db.prepare('SELECT count(*) n FROM development_skill_changes').get().n,2);
+  send(book(2));
+  assert.equal(team().available,3);
+});
+
+test('weekly signatures bind the complete plan, wallet, origin, authority, skill, nonce and session',async t=>{
+  const {weekly,book,send,view,key,parent,borrower,sign,origin,tick}=planner(t);
+  const o=book(0,1,true),signature=sign(parent,weekMessage(o)),wallet=key(parent);
+  const post=(order,w=wallet,site=origin)=>trainingApi(new Request(origin+'/api/training',
+    {method:'POST',headers:{origin:site},body:JSON.stringify({order,signature})}),weekly,{wallet:w,origin});
+  for(const changed of [{repeat:false},{action:'stop'},{backup:null},{primary:o.backup},{week:o.week+1},
+    {epoch:1},{origin:'https://other.example'},{reason:'injury'},{weight:100}]){
+    assert.equal((await post({...o,...changed})).status,403);
+  }
+  assert.equal((await post(o,key(borrower))).status,403);
+  assert.equal((await post(o,wallet,'https://other.example')).status,403);
+  assert.deepEqual(view(borrower).teams,[]);
+  assert.throws(()=>send({...o,primary:{...o.primary,proof:'wrong'}}),/eligible/);
+  assert.throws(()=>send({...o,backup:{...o.backup,skill:'finishing'}}),/eligible/);
+  assert.throws(()=>send({...o,backup:o.primary}),/eligible/);
+  assert.equal((await post(o)).status,200);
+  assert.throws(()=>send({...o,repeat:false}),/reference/);
+  tick(91000);
+  assert.equal((await post(o)).status,403);
+  assert.doesNotMatch(JSON.stringify(view()),/signature|salt|ceiling|secret/);
+});
+
+test('a loan and sale invalidate saved authority without moving used capacity or replaying development',t=>{
+  const {weekly,book,team,view,send,tick,epoch,db,borrower,key,sale,buyer,config,parent}=planner(t);
+  send(book(0,undefined,true));
+  tick(62000);weekly.tick();
+  send(book(0,1,true));
+  const terms={parent:'eastport',borrower:'northbank',borrowerWallet:key(borrower)};
+  db.prepare(`INSERT INTO loan_agreements(id,mint,startAt,endAt,terms,checkedSlot) VALUES('loan',?,?,?,?,1)`)
+    .run('mint-northbank-7',epoch+65000,epoch+200000,JSON.stringify(terms));
+  db.exec("UPDATE loan_agreements SET parentSignature='p',borrowerSignature='b',confirmedAt=startAt-1,ownershipSlot=1");
+  tick(66000);weekly.tick();
+  assert.equal(team().plans.length,0);
+  assert.equal(team().available,5);
+  assert.equal(team(borrower).players[0].remaining,1);
+  send(book(0,undefined,true,borrower),borrower);
+  tick(130000);weekly.tick();
+  assert.equal(team(borrower).report[0].weight,50);
+  assert.equal(team(borrower).available,5);
+  tick(200000);weekly.tick();
+  assert.equal(view(borrower).teams.length,0);
+  assert.equal(team().players[0].remaining,0);
+  send(book(1,2,true));
+  sale('northbank-7',buyer);config.loanManagers.eastport=key(buyer);
+  tick(270000);weekly.tick();
+  assert.equal(view(parent).teams.length,0);
+  assert.equal(team(buyer).players[0].remaining,0);
+  assert.equal(team(buyer).plans.length,0);
+  assert.equal(db.prepare("SELECT count(*) n FROM training_progress WHERE mint='mint-northbank-7'").get().n,3);
+});
+
+test('worker failure rolls back the entire tick and retry commits each fractional result once',t=>{
+  const {weekly,book,send,restart,db,tick,team}=planner(t);
+  send(book(0));send(book(0));
+  db.exec("CREATE TRIGGER fail_save BEFORE INSERT ON development_skill_changes BEGIN SELECT RAISE(ABORT,'interrupted'); END");
+  tick(61000);
+  assert.throws(()=>weekly.tick(),/interrupted/);
+  assert.equal(team().trained,0);assert.equal(team().report[0].status,'reserved');
+  db.exec('DROP TRIGGER fail_save');
+  restart.tick();weekly.tick();
+  assert.deepEqual(team().report.map(r=>r.skillGain),[60,120]);
+  assert.equal(team().trained,4);
+});
+
+test('18 game weeks preserve equal keeper and outfield progress with or without duplicate ticks',t=>{
+  const {weekly,restart,book,send,tick,db}=planner(t);
+  for(const i of [0,1])for(let j=0;j<2;j++)send(book(i,undefined,true));
+  // Fixed seed selects the competing worker and the number of replays.
+  let seed=1402;
+  for(let w=0;w<18;w++){
+    tick(w*GAME_WEEK_MS+1);weekly.tick();
+    tick(w*GAME_WEEK_MS+70000);
+    seed=(1664525*seed+1013904223)>>>0;
+    for(let j=0;j<=seed%4;j++)(j%2?weekly:restart).tick();
+  }
+  const gain=mint=>db.prepare('SELECT sum(gain) total FROM training_progress WHERE mint=?').get(mint).total;
+  for(const mint of ['mint-northbank-1','mint-northbank-7']){
+    assert.equal(gain(mint),9720);
+    assert.equal(18*(360+120+120)-gain(mint),1080);
+  }
+  assert.equal(gain('mint-northbank-5'),6480);
+  assert.equal(db.prepare('SELECT count(*) n FROM focused_sessions').get().n,72);
+});
+
+test('office training respects coach boundaries, revoked managers, payroll linkage and starter injuries',t=>{
+  const {parent,borrower,buyer,weekly,key,db,send,view,origin,tick,team,epoch,order,submit,desk}=planner(t);
+  const c={id:'local',name:'Vale',owner:key(parent),manager:key(borrower),coach:key(buyer)};
+  const update=()=>db.prepare('INSERT OR REPLACE INTO office_clubs VALUES(?,?,?,?)').run(c.id,c.owner,'vale',JSON.stringify(c));
+  update();
+  db.prepare('INSERT INTO starter_teams VALUES(?,?)').run(c.id,JSON.stringify({active:true,
+    roster:[0,1].map(i=>({kind:'club-bound',id:'bound-local-s'+i,name:'Starter '+i,position:'GK',ability:200})),
+    absence:{'bound-local-s0':'injury'}}));
+  assert.deepEqual(view(buyer).teams,[]);
+  const local=team(borrower);
+  const target=({mint,proof,name})=>({mint,proof,name,skill:'handling'});
+  const o={action:'book',origin,wallet:c.manager,epoch:0,team:local.id,id:randomUUID(),week:epoch,
+    expires:epoch+90000,primary:target(local.players[0]),backup:target(local.players[1]),repeat:true};
+  assert.throws(()=>send({...o,wallet:c.coach},buyer),/wallet/);
+  send(o,borrower);
+  c.coach=null;update();
+  tick(61000);weekly.tick();
+  assert.equal(team(borrower).report[0].weight,100);
+  assert.equal(team(borrower).report[0].skillGain,120);
+  assert.equal(team(borrower).available,5);
+  const second={...o,id:randomUUID(),repeat:false};send(second,borrower);
+  db.prepare('INSERT INTO office_versions VALUES(?,1)').run(c.manager);
+  tick(125000);weekly.tick();
+  assert.equal(team(borrower).plans.length,0);
+  assert.equal(team(borrower).available,5);
+  db.exec("INSERT INTO office_payroll_links VALUES('local','eastport')");
+  assert.equal(view().teams[1].available,5);
+  const manual=order(parent);submit(parent,manual);
+  weekly.absence(manual.mint,epoch,'injury');
+  assert.equal(desk.finish(manual.id,'completed').status,'skipped');
+  assert.throws(()=>weekly.absence(manual.mint,epoch-1,'fit'));
+  c.pending={};update();assert.deepEqual(view(borrower).teams,[]);
+});
+
+test('private operator command accepts a current rest day and rejects a stale week',t=>{
+  const {db,file,epoch}=planner(t);
+  db.exec(`INSERT INTO office_clubs VALUES('c','w','club','{"id":"c","owner":"w"}');
+    INSERT INTO starter_teams VALUES('c','{"active":true,"absence":{},"roster":[{"kind":"club-bound","id":"bound-c-s0"}]}')`);
+  const script=fileURLToPath(new URL('../scripts/training-absence.mjs',import.meta.url));
+  const run=week=>spawnSync(process.execPath,[script,file,'bound-c-s0',String(week),'protected rest']);
+  assert.notEqual(run(epoch).status,0);
+  const now=Date.now();
+  const week=epoch+Math.floor((now-epoch)/GAME_WEEK_MS)*GAME_WEEK_MS;
+  assert.equal(run(week).status,0);
+  assert.equal(db.prepare('SELECT reason FROM training_absences').get().reason,'protected rest');
+});
 
 test('a confirmed loan hands training to the borrower and returns it to the finalized owner, preserving workload',t=>{
   const w=world(t),{parent,borrower,buyer,epoch,desk,other,read,order,submit}=w;

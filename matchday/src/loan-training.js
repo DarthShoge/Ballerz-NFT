@@ -17,22 +17,16 @@ import {ruleOnEvidence} from './role-evidence.js';
 import {roleReport} from './role-desk.js';
 import {contract} from './role-register.js';
 import {paid,paidInbox,rights} from './paid-records.js';
-
-const squad=new Map(clubs.flatMap(c=>c.squad.map(player=>[player.id,player])));
-const playerLimit=2, clubLimit=6;
-const technicalSkills=position=>position==='GK'?['handling','reflexes','passing']:['crossing','firstTouch','passing','finishing','dribbling','tackling'];
+import {playerLimit,clubLimit,technicalSkills,trainingLoad} from './training-load.js';
 
 export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
   const promises=developmentPromises(db);
   const development=developmentAbility(db);
   const experience=leagueExperience(db);
-  db.exec(`CREATE TABLE IF NOT EXISTS focused_sessions (
-    id TEXT PRIMARY KEY, player TEXT NOT NULL, mint TEXT NOT NULL, week INTEGER NOT NULL,
-    club TEXT NOT NULL, wallet TEXT NOT NULL, authority TEXT NOT NULL, skill TEXT NOT NULL,
-    booking TEXT NOT NULL, status TEXT NOT NULL, weight INTEGER, createdAt INTEGER NOT NULL
-  ) STRICT;
-  CREATE INDEX IF NOT EXISTS training_week ON focused_sessions(week,club,player);
-  CREATE INDEX IF NOT EXISTS completed_loan_training ON focused_sessions(authority,mint,week) WHERE status='completed';`);
+  const load=trainingLoad(db);
+  const squad=new Map(clubs.flatMap(c=>c.squad.map(player=>[player.id,player])));
+  const retired=db.prepare("SELECT 1 FROM sqlite_schema WHERE name='career_year_ends'").get() &&
+    db.prepare('SELECT 1 FROM career_year_ends WHERE mint=? AND retired=1');
   const ownership=db.prepare(`SELECT s.reference,s.buyer AS club,json_extract(s.terms,'$.buyer') AS wallet,
     p.player,p.genesis,p.bb,p.sponsor FROM sporting_players p JOIN sporting_sales s USING(player)
     WHERE p.mint=? AND s.status='finalized' ORDER BY s.slot DESC,s.position DESC LIMIT 1`);
@@ -62,15 +56,15 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
     try { const value=fn(); db.exec('COMMIT'); return value; }
     catch (error) {db.exec('ROLLBACK');throw error;}
   }
-  function snapshot() {
-    const now=clock(), config=loadConfig();
+  function snapshot(now=clock()) {
+    const config=loadConfig();
     const epoch=db.prepare('SELECT start_at FROM world_clock WHERE id=1').get()?.start_at;
     if (epoch===undefined || now<epoch) throw new LoanError('Training opens when the shared season starts.');
     const week=epoch+Math.floor((now-epoch)/GAME_WEEK_MS)*GAME_WEEK_MS;
     const titles=new Map();
     for (const [mint,player] of Object.entries(config.players ?? {})) {
       const owner=ownership.get(mint);
-      if(!rights(paid(db,mint)?.s,now).play)continue;
+      if(retired?.get(mint) || !rights(paid(db,mint)?.s,now).play)continue;
       if (!owner || !squad.has(player) || owner.player!==player || owner.genesis!==config.genesis ||
           owner.bb!==config.bbMint || owner.sponsor!==config.sponsor) continue;
       const term=loan.get(mint,now), terms=term && JSON.parse(term.terms);
@@ -139,11 +133,11 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
   }
   function sessions(world) {
     return db.prepare('SELECT * FROM focused_sessions WHERE week=? ORDER BY createdAt,rowid').all(world.week)
-      .map(row=>({...row,status:row.status==='reserved' && !valid(row,world)?'released':row.status}));
+      .map(row=>({...row,status:row.status==='reserved' && !row.id.startsWith('weekly:') && !valid(row,world)?'released':row.status}));
   }
   const counts=row=>row.status==='completed' || row.status==='reserved';
   function releaseInvalid(world) {
-    const pending=db.prepare("SELECT * FROM focused_sessions WHERE status='reserved'").all();
+    const pending=db.prepare("SELECT * FROM focused_sessions WHERE status='reserved' AND id NOT LIKE 'weekly:%'").all();
     const release=db.prepare("UPDATE focused_sessions SET status='released' WHERE id=?");
     for (const row of pending) if (!valid(row,world)) release.run(row.id);
   }
@@ -155,7 +149,7 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
       const parent=title.owner.wallet===wallet && title.owner.club===club;
       const borrower=title.terms?.borrowerWallet===wallet && title.terms.borrower===club;
       if (!parent && !borrower) continue;
-      const player=title.owner.player, ownRows=rows.filter(row=>row.player===player);
+      const player=title.owner.player, ownRows=rows.filter(row=>row.mint===mint);
       const controlling=title.wallet===wallet && title.club===club;
       let work;
       if (title.term && title.term.startAt<=world.now &&
@@ -183,12 +177,12 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
         sessions:ownRows.filter(row=>row.mint===mint && (row.wallet===wallet || (row.status==='completed' && (parent || controlling))))
           .map(row=>({club:row.club,skill:row.skill,status:row.status,weight:row.weight,
             ...(row.status==='completed' && (parent || controlling) && {result:reportedResult(row)}),
-            ...(row.wallet===wallet && row.status==='reserved' ? {id:row.id} : {})}))});
+            ...(row.wallet===wallet && row.status==='reserved' && !row.id.startsWith('weekly:') ? {id:row.id} : {})}))});
     }
     return {wallet,club:club ?? null,genesis:world.config.genesis,sponsor:world.config.sponsor,week:world.week,
       contracts:roleReport(db,promises,world.config,club,world.now),
       ...(club && {payments:paidInbox(db,wallet)}),
-      available:clubLimit-rows.filter(row=>counts(row) && row.club===club).length,players};
+      available:club ? load.slots(club,world.week) : clubLimit,players};
   }
   function submit(order,signature,origin) {
     if (!order || !['book','cancel'].includes(order.action) || !Number.isSafeInteger(order.week) ||
@@ -217,7 +211,7 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
         throw new LoanError('Training control or game week changed. Reopen the report.',403);
       if (!technicalSkills(squad.get(order.player).position).includes(order.skill)) throw new LoanError('Choose an eligible technical skill.',400);
       const used=sessions(world).filter(counts);
-      if (used.filter(row=>row.club===order.club).length>=clubLimit || used.filter(row=>row.player===order.player).length>=playerLimit)
+      if (!load.slots(order.club,world.week) || used.filter(row=>row.mint===order.mint).length>=playerLimit)
         throw new LoanError('The weekly training allowance is full.');
       db.prepare(`INSERT INTO focused_sessions VALUES(?,?,?,?,?,?,?,?,?,'reserved',NULL,?)`)
         .run(order.id,order.player,order.mint,order.week,order.club,order.wallet,order.authority,order.skill,message,world.now);
@@ -225,6 +219,7 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
     });
   }
   function finish(id,outcome,result) {
+    if(typeof id!=='string'||id.startsWith('weekly:'))throw new LoanError('Scheduled work is settled by the weekly worker.');
     if (!['completed','skipped'].includes(outcome)) throw new LoanError('Choose completed or skipped.');
     if (result!==undefined && outcome!=='completed') throw new LoanError('Only completed training can settle an ability result.');
     return transaction('IMMEDIATE',()=>{
@@ -237,9 +232,9 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
         }
         return {status:row.status,weight:row.weight};
       }
-      const world=snapshot(), status=valid(row,world)?outcome:'released';
-      const completed=db.prepare("SELECT count(*) AS n FROM focused_sessions WHERE player=? AND week=? AND status='completed'").get(row.player,row.week).n;
-      const weight=status==='completed'?(completed===0?100:50):null;
+      const world=snapshot();
+      const status=!valid(row,world)?'released':load.absent(row.mint,row.week)?'skipped':outcome;
+      const weight=status==='completed'?load.weight(row.mint,row.week):null;
       if (result!==undefined) {
         if (status!=='completed') throw new LoanError('Training authority changed before development was settled.');
         development.settle(row,result,weight,world.now);
@@ -248,7 +243,19 @@ export function loanTraining(db,loadConfig,clock=Date.now,rpc) {
       return {status,weight};
     });
   }
-  return {challenge(wallet,origin) {
+  function trainingPool(now){
+    const {titles,config}=snapshot(now),pool=[];
+    for(const [mint,t] of titles){
+      if(!designated(config,t.wallet,t.club))continue;
+      const player=squad.get(t.owner.player);
+      pool.push({mint,club:t.club,wallet:t.wallet,authority:t.authority,player:player.id,
+        name:player.name,position:player.position,attributes:player.attributes,
+        lastLoan:db.prepare('SELECT id FROM loan_agreements WHERE mint=? AND confirmedAt IS NOT NULL AND startAt<=? ORDER BY startAt DESC LIMIT 1').get(mint,now)?.id,
+        network:[config.genesis,config.bbMint,config.sponsor]});
+    }
+    return pool;
+  }
+  return {trainingPool,challenge(wallet,origin) {
     const config=loadConfig(),club=config.wallets?.[wallet];
     return proof.challenge(wallet,origin,Boolean(club && designated(config,wallet,club)),
       db.prepare('SELECT 1 FROM role_contracts LIMIT 1').get()?'contracts':undefined);

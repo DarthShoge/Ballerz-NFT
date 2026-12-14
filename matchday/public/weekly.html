@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Training · Ballerz</title>
+  <link rel="stylesheet" href="/matchday.css"><link rel="stylesheet" href="/club.css">
+  <link rel="stylesheet" href="/weekly.css">
+</head>
+<body>
+  <header class="mast"><div class="wrap mast-inner">
+    <a class="brand" href="/" aria-label="Ballerz home"><i class="brandmark" aria-hidden="true"></i>Ballerz<span>.</span></a><div class="mast-rule"></div>
+    <nav class="club-nav" aria-label="Club management"><a href="/">Match centre</a><a href="/club.html">Club office</a><a href="/my-loans.html">Loans</a><a href="/training.html">Contracts &amp; loan reports</a></nav>
+  </div></header>
+  <main class="wrap office">
+    <div class="eyebrow">Player development · Playtest</div>
+    <h1>Training</h1>
+    <p>Team training runs automatically. Choose up to six free individual sessions each game week.</p>
+    <p id="status" role="status">Loading your squad…</p>
+    <section hidden id="empty">
+      <h2>No available squad</h2>
+      <p id="reason"></p>
+      <a class="match" href="/club.html">Open club office</a>
+    </section>
+    <div id="workspace" hidden>
+      <section class="week">
+        <div><label>Squad<select id="teams"></select></label><p id="until"></p></div>
+        <div><small>Focused sessions left</small><strong id="left"></strong><div id="meter" aria-hidden="true"></div></div>
+        <div><small>Team training</small><strong id="trained"></strong><p>Once per available player</p></div>
+      </section>
+      <div class="training-grid">
+        <div>
+          <section>
+            <h2>Plan a session</h2>
+            <p>Each player gets two sessions across all clubs. The first counts in full and the second at 50%.</p>
+            <form id="plan">
+              <label>Player<select id="player"></select></label>
+              <label>Technical skill<select id="skill"></select></label>
+              <label>Backup player (optional)<select id="backup"></select></label>
+              <label hidden id="other">Backup skill<select id="alternative"></select></label>
+              <p>Only injury or protected rest triggers a backup. If nobody qualifies, the slot is released.</p>
+              <label class="repeat"><input type="checkbox" id="repeat"> Repeat every game week</label>
+              <div id="summary" aria-live="polite"></div>
+              <button id="save">Sign plan with Solflare</button>
+            </form>
+            <p>Allow about a minute for training. Cancel before it runs. Unused sessions expire at the end of the week.</p>
+          </section>
+        </div>
+        <div>
+          <section><h2>Saved plans</h2><div id="plans"></div></section>
+          <section><div class="report-title"><h2>Weekly report</h2><button class="secondary" id="refresh">Refresh</button></div>
+            <div id="report"></div>
+            <p><a href="/training.html">View registered player skills, minutes and loan reports</a></p>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script src="/vendor/solana.js"></script><script type="module" src="/weekly.js"></script>
+</body>
+</html>

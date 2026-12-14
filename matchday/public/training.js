@@ -130,7 +130,7 @@ function render() {
       detail.textContent=describeResult(session);
       item.append(detail);
     }
-    if (session.status==='reserved' && player.canBook && session.club===report.club) {
+    if (session.id && session.status==='reserved' && player.canBook && session.club===report.club) {
       const cancel=document.createElement('button');cancel.textContent='Cancel reservation';cancel.disabled=busy;
       cancel.onclick=()=>order('cancel',session.id,session.skill);item.append(' ',cancel);
     }
