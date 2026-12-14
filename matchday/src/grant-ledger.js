@@ -81,6 +81,7 @@ export function openGrantLedger(filename, {genesis, treasury, controlGroups, rev
     if (signing) ({price,wages}=signing);
     const grant = {revision:row.revision,claim:row.claim,relationship,
       treasury:address(treasury),buyer:address(buyer)};
+    if(signing?.credit?.hold)grant.intakeHold=signing.credit.hold;
     const reserved=db.prepare("SELECT 1 FROM grant_sales WHERE json_extract(journal,'$.listing.grant.wageBursary.owner') IN (?,?) LIMIT 1");
     if (reserved.get(grant.buyer,row.owner) || wageBursaries.some(a=>a.owner===grant.buyer || a.owner===row.owner))
       throw Error('Restricted wage bursary accounts cannot trade players.');
@@ -116,7 +117,12 @@ export function openGrantLedger(filename, {genesis, treasury, controlGroups, rev
       atomic(()=>{
         db.prepare('INSERT INTO purchase_grants(mint,bb,sponsor,owner,funded,claim) VALUES(?,?,?,?,?,?)')
           .run(address(playerMint),address(bbMint),address(sponsor),address(seller),claim,claim);
-        if (terms.intake) intake.bind(terms,terms.intake);
+        if (terms.intake) {
+          intake.bind(terms,terms.intake);
+          if(claim && db.prepare('SELECT 1 FROM ranked_youth_slots WHERE mint=?').get(address(playerMint)))
+            throw Error('A ranked signing cannot include a starter grant.');
+        }
+        else intake.guardStandalone(terms);
       });
     },
     quote,

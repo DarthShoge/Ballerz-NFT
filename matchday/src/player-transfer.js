@@ -1,3 +1,4 @@
+import {releaseInstructions} from './intake-escrow.js';
 import { PublicKey, SystemProgram, Transaction, TransactionInstruction } from '@solana/web3.js';
 import {
   MULTISIG_SIZE, TOKEN_PROGRAM_ID, createApproveCheckedInstruction, createAssociatedTokenAccountIdempotentInstruction,
@@ -116,6 +117,12 @@ export function purchaseListing(listing, buyer) {
   for (const [mint,owner] of [[bbMint,buyer],[bbMint,seller],[bbMint,sponsor],[playerMint,seller],[playerMint,buyer]]) {
     tx.add(createAssociatedTokenAccountIdempotentInstruction(sponsor,ata(mint,owner),owner,mint));
   }
+  if(grant?.intakeHold){
+    if(grant.revision!==0 || grant.claim!==0 || grant.relationship!=='independent' ||
+        grant.intakeHold.bb<price || !listing.disclosures || grant.wageBursary)
+      throw Error('Invalid ranked signing funding.');
+    tx.add(...releaseInstructions(grant.intakeHold,bbMint,buyer,sponsor));
+  }
   if (split?.recovered) {
     tx.add(createAssociatedTokenAccountIdempotentInstruction(sponsor,ata(bbMint,treasury),treasury,bbMint),
       createTransferCheckedInstruction(ata(bbMint,buyer),bbMint,ata(bbMint,treasury),buyer,BigInt(split.recovered),0));
@@ -137,8 +144,8 @@ export function verifyTransfer(record, signed, listing, buyer) {
       || !Buffer.from(message.serialize()).equals(signed.serializeMessage())
       || !signed.serializeMessage().equals(purchaseListing(listing,buyer).serializeMessage()))
     throw new Error('Missing finalized transfer for the approved terms.');
-  function change(mint,owner,expected) {
-    const key = ata(mint,owner);
+  function change(mint,owner,expected,afterOwner=owner) {
+    const key = ata(mint,owner,true);
     const index = message.accountKeys.findIndex(k => k.equals(key));
     function balance(rows, before) {
       if (!Array.isArray(rows) || index < 0) throw new Error('Missing transfer balance evidence.');
@@ -146,7 +153,7 @@ export function verifyTransfer(record, signed, listing, buyer) {
       // A newly initialized ATA can already hold SOL. The signed instructions
       // and exact post-balance establish a zero opening token balance for a credit.
       if (!row && before && expected>=0) return 0n;
-      if (!row || row.mint !== mint.toBase58() || row.owner !== owner.toBase58() || row.uiTokenAmount.decimals !== 0)
+      if (!row || row.mint !== mint.toBase58() || row.owner !== (before?owner:afterOwner).toBase58() || row.uiTokenAmount.decimals !== 0)
         throw new Error('Unexpected transfer account or currency.');
       return BigInt(row.uiTokenAmount.amount);
     }
@@ -161,7 +168,11 @@ export function verifyTransfer(record, signed, listing, buyer) {
   return {slot:record.slot,blockTime:record.blockTime,listing:listing.version.toBase58(),
     ...(grant && {grant:{...grant,...split}, ...(split.recovered && {treasuryBB:change(listing.bbMint,new PublicKey(grant.treasury),split.recovered)})}),
     ...(funding.bursary && {bursaryBB:change(listing.bbMint,funding.owner,-funding.bursary)}),
-    buyerBB:change(listing.bbMint,buyer,-(listing.price+funding.club)),
+    ...(grant?.intakeHold && {
+      feeHold:change(listing.bbMint,new PublicKey(grant.intakeHold.reference),-grant.intakeHold.bb,buyer),
+      excessBB:grant.intakeHold.bb-listing.price
+    }),
+    buyerBB:change(listing.bbMint,buyer,(grant?.intakeHold?.bb??0)-(listing.price+funding.club)),
     sellerBB:change(listing.bbMint,listing.seller,split?.sellerProceeds ?? listing.price),
     wageReserve:change(listing.bbMint,listing.sponsor,listing.wages),
     sellerTitle:change(listing.playerMint,listing.seller,-1),buyerTitle:change(listing.playerMint,buyer,1)};

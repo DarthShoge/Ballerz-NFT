@@ -135,7 +135,7 @@ const server = http.createServer(async (req, res) => {
         : url.pathname==='/api/scouting' ? (req.method==='GET' ?
           Response.json(db.office.scouts(session.wallet),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))
         : url.pathname==='/api/intake' ? (req.method==='GET' ?
-          Response.json(intakeView(),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))
+          Response.json(intakeView(session.wallet),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))
         : url.pathname.startsWith('/api/listings')
         ? await listingApi(request,await getListingDesk())
         : url.pathname.startsWith('/api/buyer-reviews') ? await buyerReviewApi(request,loanDesk)
@@ -169,9 +169,9 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({error:'The fixture service encountered an error.'}));
   }
 });
-function intakeView() {
+function intakeView(wallet) {
   const supply=db.currentRankingSupply() ?? db.intake.next();
-  const ranking=supply && db.intakeDraw(supply.opensAt);
+  const ranking=supply && db.intakeDraw(supply.opensAt,wallet);
   return ranking ? {...supply,ranking} : supply;
 }
 const port = Number(process.env.PORT || 4173), host = process.env.HOST || '127.0.0.1';

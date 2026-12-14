@@ -40,6 +40,9 @@ test('manager signs ordered preferences from Match centre and the operator recor
       await page.getByLabel('Next preference').selectOption(mint);
       await page.getByRole('button',{name:'Add choice'}).click();
     }
+    await page.getByText(/Rehearsal only/).waitFor();
+    const max=Math.max(...choices.map(m=>pool.prospects.find(p=>p.mint===m).afterCredit));
+    assert.ok((await page.locator('#maximum').textContent()).includes(max.toLocaleString()));
     const downloading=page.waitForEvent('download',{timeout:15000});
     await page.getByRole('button',{name:'Sign and download ranking'}).click();
     const input=join(f.dir,'signed.json');await (await downloading).saveAs(input);

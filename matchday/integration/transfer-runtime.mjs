@@ -10,9 +10,10 @@ import { FailedTransactionMetadata, LiteSVM } from 'litesvm';
 import { cancelListingVersion, publishListing, purchaseListing } from '../src/player-transfer.js';
 import { managerPurchase } from '../src/grant-ledger.js';
 import {digest} from '../src/role-register.js';
+import {fundingTransaction,escrowKeys} from '../src/intake-escrow.js';
 import { youthDiscount,signingDisclosure } from '../src/youth-credits.js';
 
-test('underfunded wages roll back the fee and title; an expired signed purchase cannot close', () => {
+test('underfunded wages roll back the fee and title; an expired signed purchase cannot close', async () => {
   const svm = new LiteSVM().withSigverify(true).withBlockhashCheck(true);
   for (const [key,file] of [[TOKEN_PROGRAM_ID,'spl_token'],[ASSOCIATED_TOKEN_PROGRAM_ID,'spl_associated_token_account'],
     [new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'),'spl_memo']]) {
@@ -143,4 +144,36 @@ test('underfunded wages roll back the fee and title; an expired signed purchase 
   assert.ok(svm.sendTransaction(signing) instanceof FailedTransactionMetadata);
   assert.deepEqual([amount(youthCurrency,seller),amount(youthCurrency,sponsor),amount(youthCurrency,buyer),amount(prospect,buyer)],
     [187500n,30000n,0n,1n]);
+
+  // Lock 200k for a 187.5k award. Insufficient wages must also roll back
+  // both the vault transfer and the return of its account authority.
+  const currency=mint(buyer,200000n,17500n),title=mint(seller,1n,0n),v=Keypair.generate();
+  svm.airdrop(buyer,100000000n);
+  const funding={genesis:'local',treasury:String(seller),opensAt:1,seed:'joint',claim:credit.mint,
+    club:'northbank',wallet:String(buyer),bbMint:String(currency),sponsor:String(sponsor),bb:200000};
+  const rpc={getGenesisHash:async()=>'local',getAccountInfo:async id=>svm.getAccount(id),
+    getMinimumBalanceForRentExemption:async size=>rent(size),
+    getLatestBlockhash:async()=>({blockhash:svm.latestBlockhash(),lastValidBlockHeight:150})};
+  const lock=await fundingTransaction(rpc,funding);
+  lock.sign(away);
+  const locked=svm.sendTransaction(lock);
+  assert.ok(!(locked instanceof FailedTransactionMetadata),locked.toString());
+  const {authority,vault}=await escrowKeys(funding);
+  const escrow=()=>AccountLayout.decode(svm.getAccount(vault).data);
+  const hold={reference:String(authority),bb:200000,opensAt:1,player:'eastport-10'};
+  const ranked={...intake,bbMint:currency,playerMint:title,version:v.publicKey,
+    disclosures:signingDisclosure({...credit,hold}),grant:{...intake.grant,revision:0,intakeHold:hold}};
+  send(publishListing(ranked,rent(MULTISIG_SIZE)),home,v);
+  const purchase=purchaseListing(ranked,buyer);
+  purchase.sign(operator,home,away);
+  assert.ok(svm.sendTransaction(purchase) instanceof FailedTransactionMetadata);
+  assert.equal(escrow().amount,200000n);assert.ok(escrow().owner.equals(authority));
+  assert.equal(amount(title,seller),1n);assert.equal(amount(currency,buyer),0n);
+  send(new Transaction().add(createTransferCheckedInstruction(ata(currency,sponsor),currency,ata(currency,buyer),sponsor,17500n,0)));
+  svm.expireBlockhash();
+  ranked.blockhash=svm.latestBlockhash();
+  send(purchaseListing(ranked,buyer),home,away);
+  assert.equal(escrow().amount,0n);assert.ok(escrow().owner.equals(buyer));
+  assert.equal(amount(currency,seller),187500n);assert.equal(amount(currency,sponsor),30000n);
+  assert.equal(amount(title,buyer),1n);
 });

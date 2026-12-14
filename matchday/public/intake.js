@@ -42,6 +42,20 @@ function showDraw(pool) {
     access.textContent='A qualifying retiree earns reserve access with two seasons of at least 26 weeks at 750 ability for the same club. Three eligible unfunded intakes end reserve access. A funded miss preserves priority and the regular signing credit survives expiry.';
     access.hidden=false;
   }
+  document.getElementById('funding').textContent=pool.funding?
+    'A separate joint BB account secures each shortlist. Signing a ranking by itself does not move funds.':
+    'Rehearsal only. This draw cannot settle a purchase.';
+  if(pool.mine?.length){
+    document.getElementById('my-rankings').hidden=false;
+    list('holds',pool.mine.map(r=>{
+      const p=titles.get(r.mint);
+      const prefix=r.club+' · revision '+r.revision+' · '+r.bb.toLocaleString()+' BB · ';
+      if(p)return prefix+p.name+' · '+(r.status==='registered'?'Signed and registered':'Awarded, awaiting confirmed registration')+
+        ' · fee '+p.afterCredit.toLocaleString()+' BB · wages '+p.wages.toLocaleString()+' BB · excess '+(r.bb-p.afterCredit).toLocaleString()+' BB';
+      return prefix+({'refund eligible':'No award. Check your wallet for a refund or request release from the operator.',
+        withdrawn:'Withdrawn. Funds can be released after allocation.',ranked:'Funding verified. Awaiting allocation.'})[r.status];
+    }));
+  }
   list('reserved',pool.reserved.map(label));
   list('regular',(pool.result?.regular ?? pool.regular).map(m=>titles.get(m).name));
   document.getElementById('order').textContent='Each club can pick once per pass. Oldest funded claim first. Tied clubs draw in this order: '+pool.clubOrder.join(', ')+'.';
@@ -67,6 +81,9 @@ function rankingForm(pool,titles) {
       li.textContent=p.name+' · fee '+p.fee+' BB · after credit '+p.afterCredit+' BB · wages '+p.wages+' BB';
       el('preferences').append(li);
     }
+    const max=Math.max(0,...choices.map(m=>titles.get(m).afterCredit));
+    el('maximum').textContent=choices.length?'Highest fee after credit · '+max.toLocaleString()+
+      ' BB. Budget separately for the winning player’s full wages.':'';
     el('add').disabled=choices.length===pool.reserved.length;el('undo').disabled=!choices.length;
   }
   el('add').onclick=()=>{choices.push(el('choice').value);render();};
