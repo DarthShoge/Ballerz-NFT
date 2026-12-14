@@ -1,4 +1,5 @@
 import {treasuryJournal} from './treasury-journal.js';
+import {weeklyTraining} from './weekly-training.js';
 import {clubOffice} from './club-office.js';
 import { DatabaseSync } from 'node:sqlite';
 import { sql } from './store.js';
@@ -31,7 +32,7 @@ export function openStore(filename,clock=Date.now) {
   const treasury=treasuryJournal(db);
   const careers=retirementPilot(db,clock);
   return {
-    treasury,office:clubOffice(db,clock,treasury),
+    treasury,office:clubOffice(db,clock,treasury),training:weeklyTraining(db,clock),
     registration,
     careers,
     intake: intakeReports(db,clock),
