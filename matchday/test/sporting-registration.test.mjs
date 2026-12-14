@@ -130,6 +130,7 @@ test('unused bench evidence requires the complete league report and locked loan 
 
 test('only designated league appearances credit the same title across a loan return, once per fixture',async t=>{
   const p=persistedLoan(t);p.setWorld();p.restart(start);
+  p.ledger.prepare('INSERT INTO scout_orders VALUES(?,?,?)').run('scouting-club',sale.mint,start);
   const end=p.ends,week=start+4*GAME_WEEK_MS;
   const before=await fixture(p.db,end-TEAM_SHEET_LOCK_MS-1000);
   const after=await fixture(p.db,end+60000);
@@ -158,6 +159,8 @@ test('only designated league appearances credit the same title across a loan ret
   await played(after,1,'centralMidfield/central-midfielder',60,end+3600000);
   await played(friendly,1,'centralMidfield/central-midfielder',90,end+3700000);
   finish(p,forfeit,end+3800000,'double-forfeit');
+  assert.deepEqual(p.ledger.prepare('SELECT fixture FROM scout_evidence ORDER BY observed').all().map(r=>r.fixture),
+    [before.id,after.id]);
   assert.deepEqual(credit().roles.map(r=>r.creditedMs),[2700000,2700000]);
   assert.deepEqual([credit().playedMs,credit().creditedMs],[7200000,5400000]);
   assert.equal(leagueExperience(p.ledger).week(sale.mint,week+GAME_WEEK_MS).creditedMs,0);
