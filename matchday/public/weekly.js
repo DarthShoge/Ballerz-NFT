@@ -1,4 +1,5 @@
 import {connectLoanWallet} from './loan-wallet.js';
+import {preference,trainingTeam} from './manager-context.js';
 import {weekMessage} from './week-message.js';
 
 const $=id=>document.getElementById(id);
@@ -85,7 +86,13 @@ async function refresh(message=''){
     $('reason').textContent=data.open?'Register a club and choose “Use free squad”, or sign in as the manager of an active squad.':'Training opens when your season starts.';
     return;
   }
+  const club=preference(data.wallet).read();
+  const preferred=trainingTeam(data.teams,club);
+  const existing=$('teams').value;
   choices('teams',data.teams.map(t=>[t.id,t.label]));
+  if(!existing && preferred)$('teams').value=preferred;
+  if((existing && existing!==$('teams').value) || (!existing && club && !preferred))
+    $('status').textContent='Your selected squad is unavailable. Check the squad below before making a plan.';
   render();
 }
 async function sign(action){

@@ -4,14 +4,52 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#152820">
-  <meta name="description" content="Pick your starting eleven and face another manager in Ballerz.">
-  <title>Ballerz · Match centre</title>
+  <title>Manager home · Ballerz</title>
   <link rel="stylesheet" href="/matchday.css">
+  <link rel="stylesheet" href="/home.css">
 </head>
 <body>
-  <header class="mast"><div class="wrap mast-inner"><a class="brand" href="/" aria-label="Ballerz home"><i class="brandmark" aria-hidden="true"></i>Ballerz<span>.</span></a><div class="mast-rule"></div><nav class="club-nav" aria-label="Club management"><a href="/club.html">Club office</a><a href="/listings.html">Transfer listings</a><a href="/free-agents.html">Free agents</a><a href="/my-loans.html">Loans</a><a href="/intake.html">Youth intake</a><a href="/role-planner.html">Role planner</a><a href="/scouting.html">Scouting</a><a href="/weekly.html">Training</a></nav><span class="online"><i></i> Matchday</span></div></header>
-  <main class="wrap" id="app"><div class="loading" role="status">Opening the match centre…</div></main>
-  <div id="notice" class="notice" role="status" aria-live="polite"></div>
-  <script type="module" src="/matchday.js"></script>
+  <header class="mast"><div class="wrap mast-inner">
+    <a class="brand" href="/" aria-label="Ballerz home"><i class="brandmark" aria-hidden="true"></i>Ballerz<span>.</span></a>
+    <div class="mast-rule"></div>
+    <nav class="club-nav" aria-label="Club management">
+      <a href="/" aria-current="page">Manager home</a><a href="/club.html">Club office</a>
+      <a href="/weekly.html">Training</a><a href="/scouting.html">Scouting</a><a href="/my-loans.html">Loans</a>
+    </nav>
+  </div></header>
+  <main class="wrap home">
+    <div class="home-top"><div class="eyebrow">Manager home</div>
+      <div id="switch"></div><button id="refresh" type="button">Refresh</button>
+    </div>
+    <p role="status" id="status">Checking your club registration…</p>
+    <div id="dashboard" hidden>
+      <section class="hero" aria-labelledby="identity">
+        <div class="home-intro">
+          <div id="role"></div>
+          <h1 id="identity"></h1>
+          <p id="guidance"></p>
+          <a id="next"></a>
+        </div>
+      </section>
+      <div class="home-grid">
+        <section class="home-card" aria-labelledby="heading">
+          <h2 id="heading"></h2><div id="summary"></div>
+        </section>
+        <section class="home-card" aria-labelledby="news">
+          <h2 id="news">Inbox</h2><div id="messages"></div>
+          <a href="/club.html#alerts">All notices</a>
+        </section>
+      </div>
+    </div>
+    <section class="tools">
+      <h2>Playtest tools</h2>
+      <p>These tools use separate test players and markets. Practice matches use demo teams and pay no rewards.</p>
+      <nav aria-label="Playtest tools">
+        <a href="/practice.html">Practice match</a><a href="/role-planner.html">Role planner</a>
+        <a href="/listings.html">Transfer listings</a><a href="/free-agents.html">Free agents</a><a href="/intake.html">Youth intake</a>
+      </nav>
+    </section>
+  </main>
+  <script type="module" src="/home.js"></script>
 </body>
 </html>

@@ -10,6 +10,7 @@ import {clubMessage} from '../public/club-message.js';
 import {openStore} from '../src/local-store.js';
 import {clubMetadata} from '../src/club-vault.js';
 import {cleanName,handleFor,screening} from '../src/club-names.js';
+import {homeState,trainingTeam} from '../public/manager-context.js';
 import {fixtureApi} from '../src/fixtures.js';
 import {clubs,defaultPlan,orderedXI} from '../src/football.js';
 
@@ -46,6 +47,65 @@ function setup(t){
   return {view,find,signed,submit,act,register,fixture,advance:ms=>{now+=ms;},
     restart(){store.close();store=make();},get office(){return store.office;}};
 }
+test('manager home resumes the signed reservation and registration after restarts and expires once',t=>{
+  const {act,view,advance,restart,register,signed,submit}=setup(t);
+  const home=key=>homeState(view(key));
+  assert.equal(home(a).state,'new');
+  act(a,'reserve',{name:'Orchard Fields'});
+  restart();
+  assert.equal(home(a).state,'reserved');
+  assert.equal(home(b).state,'new');
+  advance(600001);
+  assert.equal(home(a).state,'new');
+  restart();
+  assert.equal(view(a).notices.filter(n=>n.body.includes('expired')).length,1);
+  assert.equal(view(b).notices.length,0);
+  act(a,'reserve',{name:'Arsenal FC'});
+  assert.equal(home(a).state,'review');
+  act(a,'release',view(a).hold);
+  act(a,'reserve',{name:'Orchard Fields'});
+  const confirm=signed(a,'confirm',view(a).hold);
+  submit(a,confirm);
+  const id=home(a).club.id;
+  restart();
+  assert.throws(()=>submit(a,confirm));
+  assert.throws(()=>act(a,'reserve',{name:'Second Club'}));
+  assert.equal(home(a).state,'choose');
+  assert.equal(home(a).club.id,id);
+  assert.equal(home(a).clubs.length,1);
+  act(a,'reserve',{name:'Orchard City'},id);
+  assert.equal(home(a).state,'rename');
+  advance(600001);
+  assert.equal(home(a).title,'Orchard Fields');
+  assert.match(view(a).notices[0].body,/did not change/);
+  assert.equal(register(a,'Orchard City',id).id,id);
+  assert.equal(home(a).title,'Orchard City');
+});
+
+test('manager home ignores stale club choices after access changes',t=>{
+  const {act,view,register,restart}=setup(t);
+  const own=register(a,'Park Hill'),other=register(b,'Cedar Fields'),third=register(k,'Oak Hill');
+  const select=id=>homeState(view(a),id);
+  assert.equal(select(other.id).club.id,own.id);
+  act(b,'appoint',{role:'manager',wallet:addr(a)},other.id);
+  assert.equal(select(other.id).club.id,own.id);
+  act(a,'join',{role:'manager'},other.id);
+  restart();
+  assert.equal(select().club.id,own.id);
+  assert.equal(select(third.id).club.id,own.id);
+  assert.equal(select(other.id).club.role,'manager');
+  const teams=[{id:'registered:'+other.id},{id:'office:'+own.id},{id:'office:'+other.id}];
+  assert.equal(trainingTeam(teams,select(other.id).club.id),'office:'+other.id);
+  assert.equal(trainingTeam(teams,third.id),undefined);
+  assert.equal(select(other.id).state,'waiting');
+  act(b,'appoint',{role:'manager',wallet:''},other.id);
+  assert.equal(select(other.id).club.id,own.id);
+  act(b,'appoint',{role:'coach',wallet:addr(m)},other.id);
+  assert.equal(homeState(view(m)).state,'invitation');
+  act(m,'join',{role:'coach'},other.id);
+  assert.equal(homeState(view(m)).state,'staff');
+  assert.equal(homeState(view(m)).club.wallet,undefined);
+});
 test('Unicode policy, lookalikes and distinct footballers with the same name',()=>{
   assert.equal(handleFor('  Ｈíllside   Town '),'hillside-town');
   for(const name of ['ABC\u200dTown','ABC\u202e','<script>','2026','...'])assert.throws(()=>cleanName(name));
