@@ -1,6 +1,7 @@
 import {clubFinance} from './club-finance.js';
 import {scouting} from './scouting.js';
 import {leagueDesk} from './league-desk.js';
+import {officePlayers} from './office-players.js';
 import {starterDesk} from './starter-desk.js';
 import {founders} from './founder-admission.js';
 import {launchIdentity} from './treasury-journal.js';
@@ -61,7 +62,7 @@ export function clubOffice(db,clock=Date.now,treasury){
   const finance=clubFinance(db,clock);
   const scouts=scouting(db,clock);
   const admission=founders(db,clock,treasury);
-  const starters=starterDesk(db,clock,admission,treasury);
+  const starters=starterDesk(db,clock,admission,treasury,officePlayers(db));
   const league=leagueDesk(db,clock,admission,starters,treasury);
   const run=(q,...p)=>db.prepare(q).run(...p);
   const one=(q,...p)=>db.prepare(q).get(...p);
@@ -316,9 +317,9 @@ export function clubOffice(db,clock=Date.now,treasury){
           AND NOT EXISTS(SELECT 1 FROM office_cases WHERE parent=t.ticket)`,w)};
     });
   }
-  function team(id,w){
+  function team(id,w,creating=false){
     const c=typeof id==='string' && club(id);
-    if(w && c && (w===c.owner || w===c.manager))return {name:c.name,shortName:c.handle.slice(0,3).toUpperCase()};
+    if(w && c && (!creating || !c.pending) && (w===c.owner || w===c.manager))return {name:c.name,shortName:c.handle.slice(0,3).toUpperCase()};
     return null;
   }
   return {scouts:w=>atomic(()=>({...scouts.view(w),epoch:version(w)})),

@@ -315,7 +315,7 @@ function heading() {
     action = button("kickoff-now", "Kick off now");
   }
   const recent=getStored(localStorage,scope+"last");
-  return '<div class="page-heading"><div><div class="eyebrow">'+(active()?'Ballerz football':'Practice · Demo players')+'</div><h1>Match centre</h1></div><div>'+action+'</div></div>'+
+  return '<div class="page-heading"><div><div class="eyebrow">'+(model.friendlySquad?'Club friendly · '+esc(model.friendlySquad):active()?'Ballerz football':'Practice · Demo players')+'</div><h1>Match centre</h1></div><div>'+action+'</div></div>'+
     (!active() && recent?'<p class="hint" style="margin:-5px 0 12px;text-align:right"><a href="?fixture='+encodeURIComponent(recent)+'">Reopen last fixture</a></p>':'');
 }
 function scheduleTiming() {

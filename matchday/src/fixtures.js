@@ -1,4 +1,4 @@
-import { clubs, defaultPlan, fixtureClubs, tactics, instructions, orderedXI, validatePlan } from './football.js';
+import { clubs, defaultPlan, fixtureRosters, tactics, instructions, orderedXI, validatePlan } from './football.js';
 import { defensiveSlotMap, formationCoordinates, formations, formationSlots, mirrorLineup } from './match-formations.js';
 import { optionsFor, roleOptions, selectedRoles } from './role-selection.js';
 import { advanceLiveFixture, liveFixtureView, orderTouchline, startLiveFixture } from './live-fixture.js';
@@ -39,7 +39,7 @@ function view(id, state, side, time, after, playtest, includeTactics) {
   const teamSheetLocked = Boolean(schedule
     ? time >= schedule.deadlineAt || state.live || state.result
     : state.plans[side]);
-  const rosters=fixtureClubs(state.registrations);
+  const rosters=fixtureRosters(state);
   return {
     ...catalog, clubs:rosters, defaults:rosters===clubs ? defaults : rosters.map(club=>defaultPlan(club)),
     ...(includeTactics ? tacticCatalog : {}), id, side, joined: Boolean(state.computerAway || state.managers[1]),
@@ -133,7 +133,7 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
       if(schedule || !computerAway || !store.office?.team(clubId,wallet))return error('Club friendly unavailable.',403);
       state.officeClub=clubId;
     }
-    await store.create(id, state,receivedAt);
+    if(await store.create(id,state,receivedAt,wallet)===false)return error('Club friendly unavailable.',403);
     return json({id, key:state.officeClub?'club':key}, 201);
   }
 
@@ -150,7 +150,10 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
   let home;
   const response = (state, side) => {
     const data=view(id, state, side, receivedAt, after, playtest, !url.searchParams.has('after'));
-    if(home)data.clubs=[{...data.clubs[0],...home},data.clubs[1]];
+    if(home){
+      data.clubs=[{...data.clubs[0],...home},data.clubs[1]];
+      data.friendlySquad=state.officeHome?(state.officeHome.active?'first team':'preview'):'legacy demo';
+    }
     if (state.schedule && !state.result && store.registration) data.transfers=store.registration.status();
     return json(data);
   };
@@ -187,7 +190,7 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
     const side = home ? 0 : state.managers.indexOf(hash);
     if (side < 0) return error('This manager key does not match the fixture.', 403);
     if (!action) return response(state, side);
-    const rosters=fixtureClubs(state.registrations);
+    const rosters=fixtureRosters(state);
     if (action==='preview') {
       const result=tacticalPreview({...submitted,side},rosters);
       return json(result,result.error ? 400 : 200);

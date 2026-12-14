@@ -29,12 +29,12 @@ export function allowance(registered,absence,used){
     return {need,eligible:true,charge:'injury'};
   return {need,eligible:false,charge:null};
 }
-function matchPlayer(p,i){
+export function matchPlayer(p,i){
   const template=clubs[0].squad.find(x=>x.position===p.position);
   const attributes={};
   const strength=p.kind==='stand-in'?1:Math.max(2,Math.round(p.ability/30));
   for(const [k,v] of Object.entries(template.attributes)){
-    attributes[k]=p.kind==='stand-in'?1:Math.max(1,Math.min(20,Math.round(v*strength/14)+(p.profile===k?2:0)));
+    attributes[k]=p.kind==='stand-in'?1:Math.max(1,Math.min(20,Math.round(v*strength/14)+(p.profile===k?2:0)+Math.trunc((p.skillGains?.[k]??0)/1000)));
   }
   return {id:p.id,name:p.name,number:i+1,position:p.position,attributes,
     passing:attributes.passing*5,finishing:attributes.finishing*5,stamina:attributes.stamina*5,

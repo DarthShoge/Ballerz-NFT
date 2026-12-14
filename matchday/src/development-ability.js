@@ -98,6 +98,6 @@ export function developmentAbility(db) {
     if (last>=from) advance.run(mint,last);
     return {written};
   }
-  return {settle,sample,current:mint=>latest.get({mint,at:Number.MAX_SAFE_INTEGER}),
+  return {settle,sample,current:(mint,at=Number.MAX_SAFE_INTEGER)=>latest.get({mint,at}),
     skill:(mint,skill)=>latestSkill.get(mint,skill)?.afterMilli};
 }

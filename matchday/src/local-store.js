@@ -31,8 +31,9 @@ export function openStore(filename,clock=Date.now) {
       ON l.agreement=json_extract(r.value,'$.loan') WHERE l.returned=1))`);
   const treasury=treasuryJournal(db);
   const careers=retirementPilot(db,clock);
+  const office=clubOffice(db,clock,treasury);
   return {
-    treasury,office:clubOffice(db,clock,treasury),training:weeklyTraining(db,clock),
+    treasury,office,training:weeklyTraining(db,clock),
     registration,
     careers,
     intake: intakeReports(db,clock),
@@ -43,7 +44,16 @@ export function openStore(filename,clock=Date.now) {
         WHERE d.opensAt<=? AND json_extract(d.pool,'$.closesAt')>? ORDER BY d.opensAt DESC LIMIT 1`).get(now,now);
       return row ? JSON.parse(row.report) : null;
     },
-    create: (id, state, now=clock()) => registration.create(()=>create.run(id, JSON.stringify(state)),state,now),
+    create: (id, state, now=clock(), wallet) => registration.create(()=>{
+      if(state.officeClub){
+        // Resolve role, eligibility and settled development in the same write
+        // transaction as the fixture. No client-provided squad is accepted.
+        const home=office.team(state.officeClub,wallet,true);
+        if(!home || state.schedule || !state.computerAway)return false;
+        state.officeHome={id:state.officeClub,...home,...office.starters.friendly(state.officeClub,id)};
+      }
+      return create.run(id, JSON.stringify(state));
+    },state,now),
     read: id => read.get(id),
     due: time => due.all(time),
     liveDue: time => liveDue.all(time),

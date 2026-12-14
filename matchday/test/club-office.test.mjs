@@ -11,6 +11,8 @@ import {openStore} from '../src/local-store.js';
 import {clubMetadata} from '../src/club-vault.js';
 import {cleanName,handleFor,screening} from '../src/club-names.js';
 import {homeState,trainingTeam} from '../public/manager-context.js';
+import {linkedSquad,linkedTraining,squadPath,trainingPath} from '../public/squad-links.js';
+import {GAME_WEEK_MS} from '../src/world-clock.js';
 import {fixtureApi} from '../src/fixtures.js';
 import {clubs,defaultPlan,orderedXI} from '../src/football.js';
 
@@ -45,8 +47,72 @@ function setup(t){
       method:data?'POST':'GET',body:JSON.stringify(data)}),store,{wallet:addr(key)});
   }
   return {view,find,signed,submit,act,register,fixture,advance:ms=>{now+=ms;},
-    restart(){store.close();store=make();},get office(){return store.office;}};
+    restart(){store.close();store=make();},get office(){return store.office;},get training(){return store.training;}};
 }
+test('starter IDs survive promotion, roster selection and training links without matching by name',t=>{
+  const ctx=setup(t),{act,find,register,view,restart}=ctx;
+  const {id}=register(a,'River Club');
+  const squad=()=>find(a,id).squad;
+  act(a,'squadFree',{version:squad().version,offer:squad().free},id);
+  const player=squad().academy[1];
+  const target=path=>new URLSearchParams(path.split('#')[1]);
+  const params=target(squadPath(id,player.id));
+  assert.equal(linkedSquad(view(a),params).player,undefined);
+  assert.equal(linkedSquad(view(b),params),null);
+  act(a,'squadPromote',{version:squad().version,player:player.id},id);
+  restart();
+  const p=linkedSquad(view(a),params).player;
+  assert.equal(p.id,player.id);
+  assert.equal(p.trainingId,player.id);
+  const link=target(trainingPath(id,p.trainingId));
+  const teams=ctx.training.view(addr(a)).teams;
+  assert.equal(linkedTraining(teams,link).player.playerId,player.id);
+  assert.equal(linkedTraining(ctx.training.view(addr(b)).teams,link),null);
+  link.set('player',player.name);
+  assert.equal(linkedTraining(teams,link),null);
+  link.set('player',player.id);link.set('club','missing');
+  assert.equal(linkedTraining(teams,link),null);
+});
+
+test('club friendlies pin eligible developed players across preview, kickoff and a restart',async t=>{
+  const ctx=setup(t),{act,register,fixture,find,restart,advance}=ctx;
+  const {id}=register(a,'Field Park');
+  const squad=()=>find(a,id).squad;
+  const start=async()=>'/'+(await (await fixture(a,'',{opponent:'computer',clubId:id,
+    officeHome:{squad:clubs[0].squad}})).json()).id;
+  const read=async path=>(await fixture(a,path)).json();
+  const preview=await start();
+  assert.equal((await read(preview)).friendlySquad,'preview');
+  assert.equal(squad().active,false);
+  act(a,'squadFree',{version:squad().version,offer:squad().free},id);
+  const gk=squad().players.find(p=>p.position==='GK');
+  const omitted=squad().players.find(p=>p.position==='DF');
+  ctx.office.starters.admin({action:'suspended',club:id,players:[omitted.id]});
+  for(let i=0;i<3;i++){
+    ctx.training.tick();
+    if(i<2)advance(GAME_WEEK_MS);
+  }
+  const developed=squad().players.find(p=>p.id===gk.id);
+  assert.equal(developed.ability,gk.ability+1);
+  assert.equal(ctx.training.view(addr(a)).teams[0].players.find(p=>p.mint===gk.id).ability,developed.ability);
+  const path=await start(),data=await read(path);
+  assert.equal(data.clubs[0].id,id);
+  assert.equal(data.friendlySquad,'first team');
+  assert.equal(data.clubs[0].squad.length,17);
+  assert.ok(!data.clubs[0].squad.some(p=>p.id===omitted.id));
+  assert.deepEqual(data.clubs[0].squad[0].attributes,developed.attributes);
+  assert.ok(data.clubs[0].squad.every(p=>p.id.startsWith('bound-'+id+'-')));
+  const plan=data.defaults[0];
+  assert.equal((await fixture(a,path+'/ready',defaultPlan(clubs[0]))).status,400);
+  const before=await fixture(a,path+'/preview',{plan,phase:'inPossession',zone:'attack'});
+  assert.deepEqual((await before.json()).players.map(p=>p.id),plan.xi);
+  const live=await (await fixture(a,path+'/ready',plan)).json();
+  assert.deepEqual(new Set(live.live.teams[0].players.map(p=>p.id)),new Set(plan.xi));
+  restart();
+  assert.deepEqual((await read(path)).clubs,data.clubs);
+  assert.equal((await fixture(b,path)).status,403);
+  assert.equal(squad().sheet.receipt,undefined);
+});
 test('manager home resumes the signed reservation and registration after restarts and expires once',t=>{
   const {act,view,advance,restart,register,signed,submit}=setup(t);
   const home=key=>homeState(view(key));

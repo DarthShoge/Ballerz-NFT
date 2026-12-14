@@ -28,6 +28,14 @@ If several roles are available, the owner role comes first by default. Switching
 
 The dashboard links to the first squad, team sheet and club wallet in Club office. The fixture preview, player markets and role planner still have separate pilot data. Home does not mint assets or migrate historical demo players. The tests in `test/club-office.test.mjs`, `test/wallet-access.test.mjs`, `integration/club-browser.mjs` and `integration/wallet-browser.mjs` cover these paths.
 
+### First team and matchday
+
+From Manager home, choose **Squad**. An owner or appointed manager can open a profile and follow **Train this player** into the same squad. Selection uses the permanent player ID and, for a paid player, the delivered mint. A stale or unauthorized link shows an unavailable state. Club-bound players retain their IDs through academy promotion and cannot be traded. A paid player moved into the sporting register leaves the starter selection pool. The registered market has a separate roster until a verified mapping joins it to a club.
+
+New club friendlies use a snapshot of the available squad or a preview of the free players before activation. A short position gets fixture-only cover. The snapshot keeps the fixture consistent through substitutions, reloads and later squad changes. Club access is checked on every request. Existing demo fixtures keep their original squads. Friendlies award no BB or development.
+
+The profile, competitive sheet and new friendly use settled ability. Each full point of focused skill gain adds one to the corresponding match attribute, capped at 20. Fractions remain visible on the profile. Competitive matches use training evidence through lineup lock. Neutral qualifiers keep their common temporary players. These are pilot tuning choices for [S22-01](../docs/studio/backlog.md#s22-01).
+
 ### Club office
 
 Open **Club office** from Manager home. Select a suggestion or type your own name, reserve it, check the normalized handle and register. Approve each change separately in Solflare. The local office never requests a transaction or a private key. The operator can moderate the name but cannot appoint staff or authorize a transfer through the review tool.

@@ -1,3 +1,4 @@
+import {squadPath} from './squad-links.js';
 import {preference} from './manager-context.js';
 import {leaguePanel} from './league.js';
 import {squadPanel} from './starters.js';
@@ -150,15 +151,18 @@ function panel(c){
   if(season)box.append(season);
   if(c.squad && !c.frozen){
     const squad=squadPanel(c,data.now,{el,p,button,details,date,sign});
-    squad.id='squad-'+c.id;box.append(squad);
+    squad.id='squad-'+c.id;
+    const profiles=el('a','Open squad and player profiles');
+    profiles.href=squadPath(c.id);squad.prepend(profiles);box.append(squad);
   }
   if(owner && !c.frozen)box.append(founderPanel(c,data.founderStats,{el,p,button,details,date,sign}));
   if(c.matches){
     const wallet=walletPanel(c);
     wallet.id='wallet-'+c.id;box.append(wallet);
     if(c.cash)box.append(cashPanel(c));
-    box.append(p('Coach recommendation · '+(c.focus??'None yet')),p('Optional practice uses demo players. It awards no assets or progress. Results stay with the club.'));
-    box.append(button('Play club friendly',()=>run(async()=>{
+    box.append(p('Coach recommendation · '+(c.focus??'None yet')),p((c.squad.active?'New friendlies use your eligible first team.':'Preview your free squad in a friendly before activation.')+
+      ' Friendlies award no BB or progress. The line-up pool is fixed when you create the fixture.'));
+    if(!c.frozen)box.append(button('Play club friendly',()=>run(async()=>{
       const {id}=await api('fixtures',{clubId:c.id,opponent:'computer'});
       location.assign('/?fixture='+encodeURIComponent(id)+'&club=1');
     })));

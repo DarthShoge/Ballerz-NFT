@@ -1,3 +1,4 @@
+import {squadPath} from './squad-links.js';
 import {homeState,preference,destination} from './manager-context.js';
 
 const $=id=>document.getElementById(id);
@@ -58,7 +59,7 @@ function render(data){
     row(summary,'03   Pick your squad','Prepare your first team for the opening cup.');
   }else{
     if(team && !c.frozen){
-      row(summary,'First team',team.active?team.players.length+' registered · '+team.academy.length+' academy reserves':'No active squad yet',destination(c,'squad'));
+      row(summary,'First team',team.active?team.players.length+' registered · '+team.academy.length+' academy reserves':'No active squad yet',team.active?squadPath(c.id):destination(c,'squad'));
       if(sheet)row(summary,'vs '+sheet.opponent,sheet.result?sheet.result.score?.join(' – ')??sheet.result.kind:
         'Lineup deadline · '+date(sheet.deadline),destination(c,'squad'));
       else row(summary,'Fixtures','No team sheet due.',destination(c));

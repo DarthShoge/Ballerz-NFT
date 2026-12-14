@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {officeIdentity} from './office-players.js';
 import {technicalSkills} from './training-load.js';
 
 const digest=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex');
@@ -6,8 +7,7 @@ const digest=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex
 export function squads(db,market,week){
   const teams=new Map();
   const retired=db.prepare('SELECT 1 FROM career_year_ends WHERE mint=? AND retired=1');
-  const registered=db.prepare('SELECT 1 FROM sporting_players WHERE mint=?');
-  const delivery=db.prepare('SELECT 1 FROM starter_titles WHERE mint=? AND player=?');
+  const identity=officeIdentity(db);
   const unissued=db.prepare('SELECT 1 FROM prospect_issues WHERE mint=? AND slot IS NULL');
   const unavailable=db.prepare('SELECT reason FROM training_absences WHERE mint=? AND week=?');
   function add(id,label,managers,p){
@@ -28,9 +28,8 @@ export function squads(db,market,week){
     const c=JSON.parse(row.doc), t=JSON.parse(row.team);
     if(!t.active || c.pending)continue;
     for(const p of t.roster){
-      const bound=p.kind==='club-bound';
-      const mint=bound?p.id:p.mint;
-      if(!mint || (!bound && (!delivery.get(mint,p.id) || registered.get(mint))))continue;
+      const {mint}=identity(p);
+      if(!mint)continue;
       add('office:'+c.id,c.name,[c.owner,c.manager].filter(Boolean),{
         club:row.payroll??c.id,mint,starter:p,player:p.id,name:p.name,position:p.position,
         authority:digest(['starter',c.id,c.owner,mint]),injury:t.absence[p.id]==='injury'

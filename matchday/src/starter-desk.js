@@ -2,7 +2,7 @@ import {tactics} from './football.js';
 import {randomBytes} from 'node:crypto';
 import {PublicKey} from '@solana/web3.js';
 import {stock,clubStock,digest,draw,drawWinner,replace,quote} from './starter-stock.js';
-import {lineup,allowance,legalXI,playSheets} from './squad-cover.js';
+import {lineup,allowance,legalXI,matchPlayer,playSheets} from './squad-cover.js';
 import {requireClub as check} from './club-names.js';
 import {incomingStatus} from './incoming-transfers.js';
 import {wageAllocation,starterClaim} from './founder-admission.js';
@@ -18,7 +18,7 @@ const key=s=>typeof s==='string' && new PublicKey(s).toBase58()===s && s!==Strin
 
 // All owner commands share the signed Club office transaction. Only the operator
 // can publish stock, verify absences, open a round or import a finalized delivery.
-export function starterDesk(db,clock,admission,treasury){
+export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
   db.exec(`
     CREATE TABLE IF NOT EXISTS starter_teams(club TEXT PRIMARY KEY, doc TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS starter_rounds(id TEXT PRIMARY KEY, doc TEXT NOT NULL);
@@ -144,11 +144,20 @@ export function starterDesk(db,clock,admission,treasury){
     const list=t.won?replace(rows(t.held),t.out,players.get(t.won)):rows(t.held);
     return list.map(p=>({...p,mint:title(p.id)}));
   }
+  function friendly(id,fixture){
+    const t=ensure(id);
+    const {roster,absence}=readRoster(t,clock());
+    const {xi,available}=lineup(roster,absence,[fixture,id]);
+    const starters=new Set(ids(xi));
+    return {active:!!t.active,squad:[...xi,...available.filter(p=>!starters.has(p.id))].map(matchPlayer)};
+  }
   function sheetData(t,g){
     const neutral=g.league?.neutral;
-    const roster=neutral?clubStock('qualifier').map((p,i)=>({...p,id:'temp-'+t.id+'-'+i})):t.roster;
-    const {xi,available:fit}=lineup(roster,neutral?{}:t.absence,[g.id,t.id]);
-    const cover=allowance(roster,neutral?{}:t.absence,used(t,g.year));
+    const {roster,absence}=neutral
+      ?{roster:clubStock('qualifier').map((p,i)=>({...p,id:'temp-'+t.id+'-'+i})),absence:{}}
+      :readRoster(t,Math.min(g.deadline,clock()));
+    const {xi,available:fit}=lineup(roster,absence,[g.id,t.id]);
+    const cover=allowance(roster,absence,used(t,g.year));
     const other=g.sides.find(id=>id!==t.id);
     return {fixture:g.id,neutral,kickoff:g.league?.kickoff,tactics:neutral?Object.keys(tactics):undefined,opponent:other?club(other).name:'Riverside XI (team AI)',deadline:g.deadline,
       xi,fit,cover,receipt:t.sheet?.receipt,result:g.result,computer:!other};
@@ -156,7 +165,9 @@ export function starterDesk(db,clock,admission,treasury){
   function view(id){
     const t=ensure(id),r=round(t.round),g=game(t.game);
     const proposed=r?pack(t):catalogue.squads[0];
-    const data={version:String(t.version),active:!!t.active,players:t.roster,academy:t.academy,
+    const {roster}=readRoster(t,clock());
+    const players=roster.map((p,i)=>({...p,attributes:matchPlayer(p,i).attributes}));
+    const data={version:String(t.version),active:!!t.active,players,academy:t.academy,
       legal:legalXI(t.roster),projected:legalXI(t.roster.filter(p=>!t.retiring?.includes(p.id))),
       free:digest('free',id,ids(t.roster)),sheet:g?sheetData(t,g):null,history:t.history,
       offer:proposed,quote:quote(proposed),pool:r?rows(r.options):catalogue.pool};
@@ -287,7 +298,7 @@ export function starterDesk(db,clock,admission,treasury){
       const t=read(side);
       check(t.game===id);
       if(!t.sheet || season?.exits.some(e=>e.club===side && e.at<g.deadline))return null;
-      const {xi,fit}=sheetData(t,g);
+      const {xi,fit,cover:required}=sheetData(t,g);
       const selected=t.sheet.receipt.xi;
       const plan=xi.map((p,j)=>fit.find(x=>x.id===selected[j])??p);
       // Preserve still-eligible selections before filling vacancies.
@@ -300,7 +311,7 @@ export function starterDesk(db,clock,admission,treasury){
         taken.add(plan[j].id);
       }
       times[i]=t.sheet.receipt.receivedAt;
-      cover[i]=allowance(t.roster,t.absence,used(t,g.year));
+      cover[i]=required;
       const counter=used(t,g.year);
       if((g.funded || (season && !g.league.neutral && !season.void)) && cover[i].charge)counter[cover[i].charge]++;
       t.usage[g.year]=counter;save(t);
@@ -414,5 +425,5 @@ export function starterDesk(db,clock,admission,treasury){
     }
     db.prepare('DELETE FROM starter_games WHERE id=?').run(g.id);
   }
-  return {admin,sign,view,ensure,rotate,payment,marketTitle,due,league:{assign,release,play,open,publish}};
+  return {admin,sign,view,friendly,ensure,rotate,payment,marketTitle,due,league:{assign,release,play,open,publish}};
 }
