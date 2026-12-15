@@ -349,16 +349,18 @@ export function clubOffice(db,clock=Date.now,treasury){
         if(r==='owner'||r==='manager'){
           out.friendlies=friendlies.active(c,now);
           out.matches=all(`SELECT id,json_extract(state,'$.result') IS NOT NULL finished,json_extract(state,'$.result.score') score,
-            json_extract(state,'$.officeClub') home,json_extract(state,'$.awayClub') away
-            FROM fixtures WHERE json_extract(state,'$.officeClub')=? OR json_extract(state,'$.awayClub')=? ORDER BY rowid DESC`,c.id,c.id)
-            .map(({id,finished,score,home,away})=>{
+            json_extract(state,'$.officeClub') home,json_extract(state,'$.awayClub') away,
+            EXISTS(SELECT 1 FROM office_reports r WHERE r.club=? AND r.kind='friendly' AND r.fixture=fixtures.id) report
+            FROM fixtures WHERE json_extract(state,'$.officeClub')=? OR json_extract(state,'$.awayClub')=? ORDER BY rowid DESC`,c.id,c.id,c.id)
+            .map(({id,finished,score,home,away,report})=>{
               const visitor=c.id===away,goals=JSON.parse(score);
-              return {id,finished,score:visitor && goals?goals.reverse():goals,
+              return {id,finished,...(report && {report:true}),score:visitor && goals?goals.reverse():goals,
                 ...(away && {visitor,opponent:club(visitor?home:away)?.name})};
             });
           out.wallet=treasury.wallet(c.id);
           if(r==='owner')out.cash=finance.view(c);
           out.squad=starters.view(c.id);
+          if(!c.pending)out.form=starters.reports.form(c.id);
           if(out.squad.active && !c.pending)out.market=market.activity(c,now);
           out.launch=launchIdentity(out);
         }
@@ -380,6 +382,12 @@ export function clubOffice(db,clock=Date.now,treasury){
     if(w && c && (!creating || !c.pending) && (w===c.owner || w===c.manager))return {name:c.name,shortName:c.handle.slice(0,3).toUpperCase()};
     return null;
   }
+  function report(w,id,kind,fixture){
+    return atomic(()=>{
+      check(team(id,w,true));
+      return starters.reports.get(id,kind,fixture);
+    });
+  }
   function transfers(w,id){
     return atomic(now=>{
       const c=club(id);
@@ -389,13 +397,20 @@ export function clubOffice(db,clock=Date.now,treasury){
       return {...data,settlement:exchange.activity(id,data)};
     });
   }
-  return {exchange,transfers,scouts:w=>atomic(()=>({...scouts.view(w),epoch:version(w)})),
+  return {exchange,transfers,report,scouts:w=>atomic(()=>({...scouts.view(w),epoch:version(w)})),
     finance,admission,starters,league,view,submit,version,team,resolve,queue:()=>atomic(()=>all("SELECT * FROM office_cases WHERE status='open' ORDER BY opened"))};
 }
 
 export async function officeApi(request,office,session){
   try{
     const url=new URL(request.url);
+    if(url.pathname==='/api/office/report'){
+      const params=url.searchParams;
+      check(request.method==='GET' && params.size===3 && ['club','kind','fixture'].every(k=>params.getAll(k).length===1)
+        && session.epoch===office.version(session.wallet));
+      const report=office.report(session.wallet,params.get('club'),params.get('kind'),params.get('fixture'));
+      return Response.json({report,wallet:session.wallet},{headers:{'Cache-Control':'private, no-store'}});
+    }
     if(url.pathname==='/api/office/market'){
       check(request.method==='GET' && url.searchParams.getAll('club').length===1 &&
         session.epoch===office.version(session.wallet));

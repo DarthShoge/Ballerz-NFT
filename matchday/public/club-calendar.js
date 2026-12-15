@@ -1,3 +1,4 @@
+import {reportPath} from './club-form.js';
 import {localTime as date} from './club-time.js';
 import {destination} from './manager-context.js';
 
@@ -75,6 +76,7 @@ function fixtureRow(g,club){
       who.append(el('p',g.plan.formation+' · '+(g.style??g.plan.tactic)+(changed?' · '+changed+' replaced at kickoff':'')));
     }else if(!g.receipt && g.result.kind==='forfeit')who.append(el('p','No team sheet received'));
     if(g.completion)who.append(el('p','Completion credited'));
+    if(g.report)end.append(link('Match report',reportPath(club.id,g.report,g.fixture)));
   }else{
     who.append(el('p',g.locked?'Lineup locked':(g.receipt?'Submitted · Changes by ':'Lineup due ')+date(g.deadline)));
     end.append(g.action?link(g.action,destination(club,'squad')):el('span',g.locked?'Awaiting result':'Opens after earlier fixtures'));
@@ -102,9 +104,11 @@ export function renderCalendar(container,data,club){
       rows.append(el('p','No BB or progress. Each friendly keeps its original squad.'));
       model.friendlies.forEach((m,i)=>{
         const row=el('article');
+        const actions=el('div');
+        actions.append(link(m.finished?'View result':'Resume friendly','/?fixture='+encodeURIComponent(m.id)+'&club=1'));
+        if(m.report)actions.append(el('br'),link('Player ratings',reportPath(club.id,'friendly',m.id)));
         row.append(el('strong',m.opponent?(m.visitor?'Away':'Home')+' · '+m.opponent:'Friendly '+(model.friendlies.length-i)),
-          el('span',m.score?.join(' – ')??(m.finished?'Finished':'In progress')),
-          link(m.finished?'View result':'Resume friendly','/?fixture='+encodeURIComponent(m.id)+'&club=1'));
+          el('span',m.score?.join(' – ')??(m.finished?'Finished':'In progress')),actions);
         rows.append(row);
       });
     }else for(const g of model[key])rows.append(fixtureRow(g,club));

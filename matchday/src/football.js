@@ -103,7 +103,7 @@ export function fixtureRosters(state) {
       const {active:playing,...away}=state.officeAway;
       return [home,away];
     }
-    return [home,clubs[1]];
+    return [home,state.computerAway && state.computerRoster ? state.computerRoster : clubs[1]];
   }
   return fixtureClubs(state.registrations);
 }

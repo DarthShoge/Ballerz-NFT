@@ -3,6 +3,7 @@ import {localTime as when} from './club-time.js';
 import {preference,destination} from './manager-context.js';
 import {scoreFor} from './club-calendar.js';
 import {startFriendly} from './club-workspace.js';
+import {playerForm,formTable,formOptions} from './club-form.js';
 import {clubNavigation} from './club-navigation.js';
 import {marketPath,squadPath,trainingPath,linkedSquad,plannerPath} from './squad-links.js';
 
@@ -26,7 +27,13 @@ function matchStatus(p){
 function list(){
   const body=$('rows'),query=$('search').value.trim().toLowerCase(),pos=$('position').value;
   body.replaceChildren();
-  for(const p of club.squad.players){
+  const kind=$('form-view').value;
+  const headers=kind?['Pos','Player','Apps','Min','Avg rating']:['Pos','Player','Age','Ability','Matchday'];
+  $('fields').replaceChildren(...headers.map(h=>el('th',h)));
+  $('form-description').hidden=!kind;
+  $('roster').classList.toggle('ratings',!!kind);
+  const rows=kind?formTable(club,kind):club.squad.players.map(player=>({player}));
+  for(const {player:p,apps,minutes,rating} of rows){
     if((pos && p.position!==pos) || !p.name.toLowerCase().includes(query))continue;
     const row=document.createElement('tr');
     const button=el('button',p.name);
@@ -44,7 +51,8 @@ function list(){
       if(matchMedia('(max-width:850px)').matches)$('profile').scrollIntoView();
     };
     const cell=document.createElement('td');cell.append(button);
-    row.append(el('td',p.position),cell,el('td',p.age),el('td',p.ability),el('td',matchStatus(p)));
+    const values=kind?[apps,minutes,rating===null?'—':rating.toFixed(1)]:[p.age,p.ability,matchStatus(p)];
+    row.append(el('td',p.position),cell,...values.map(v=>el('td',v)));
     body.append(row);
   }
   $('count').textContent=body.rows.length+' of '+club.squad.players.length+' players · '+club.squad.academy.length+' academy reserves';
@@ -86,7 +94,7 @@ function showProfile(){
   if(club.squad.active)bar.append(link('Plan role',plannerPath(club.id,p.id)),link('Transfer status',marketPath(club.id,p.id)));
   if(!club.squad.active)bar.append(link('Squad options',destination(club,'squad')));
   if(club.squad.sheet && !club.squad.sheet.neutral)bar.append(link('Team sheet',destination(club,'squad')));
-  box.append(bar);
+  box.append(bar,playerForm(club,p.id));
   if(!p.unavailable || p.trainingId){
     const stats=document.createElement('dl');
     for(const [skill,score] of Object.entries(p.attributes)){
@@ -149,6 +157,7 @@ async function refresh(){
     $('club').textContent=club.name+' · '+club.role;
     document.querySelector('.club-nav a[aria-current]').href=squadPath(club.id);
     clubNavigation($('team-nav'),club,squadPath);
+    formOptions($('form-view'),club);
     actions();showProfile();list();
     $('status').textContent='';
     $('workspace').hidden=false;
@@ -157,6 +166,7 @@ async function refresh(){
 }
 $('search').oninput=list;
 $('position').onchange=list;
+$('form-view').onchange=list;
 $('refresh').onclick=refresh;
 addEventListener('pageshow',e=>{if(e.persisted)refresh();});
 addEventListener('hashchange',refresh);

@@ -40,6 +40,7 @@ const matchInstructions = [
   {id: "pressing", phase: "Out of possession", label: "Pressing"},
   {id: "defensiveLine", phase: "Out of possession", label: "Defensive line"}
 ];
+import {reportPath} from './club-form.js';
 import {marketPath,squadPath,plannerPath,matchesPath} from './squad-links.js';
 const query = new URLSearchParams(location.search);
 const inviteToken = new URLSearchParams(location.hash.slice(1)).get("invite");
@@ -324,6 +325,8 @@ function heading() {
   } else if (model.playtestControls && model.schedule && !model.live && !model.result && model.ready.every(Boolean)) {
     action = button("kickoff-now", "Kick off now");
   }
+  if(model.result && model.clubReport && model.friendlySquad==='first team')
+    action='<a class="secondary" href="'+esc(reportPath(model.clubs[model.side].id,'friendly',id))+'">Club player ratings</a> '+action;
   if(model.friendlySquad)action='<a class="secondary" href="'+esc(matchesPath(model.clubs[model.side].id))+'">Club matches</a> '+action;
   const recent=getStored(localStorage,scope+"last");
   return '<div class="page-heading"><div><div class="eyebrow">'+(model.friendlySquad?'Club friendly · '+esc(model.friendlySquad):active()?'Ballerz football':'Practice · Demo players')+'</div><h1>Match centre</h1></div><div>'+action+'</div></div>'+

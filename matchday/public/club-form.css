@@ -1,0 +1,52 @@
+.player-form{margin:14px 0;padding:10px 14px;background:#eef4e5;border:1px solid #ccdac4;border-radius:10px;line-height:1.4;overflow-wrap:anywhere}
+.player-form[hidden],#report[hidden]{display:none}
+.player-form small,.player-form a,.result-players small{display:block}
+.player-form small,.result-players small{font-size:13px;color:#4c5d50;font-weight:500;text-transform:none;letter-spacing:normal}
+.player-form>small{padding-block:6px}
+.player-form summary{cursor:pointer;font-size:14px;font-weight:700;padding:7px 0}
+.player-form a,.result-players a{color:#195135;font-weight:650;text-underline-offset:3px}
+.player-form details>div{margin:4px 0 9px}
+#report{scroll-margin-top:3.25rem;margin:14px 0 24px;border:1px solid #c4d2c1;border-radius:14px;padding:clamp(12px,2.1vw,24px);background:var(--panel)}
+#report:focus-visible{outline:3px solid #914403;outline-offset:2px}
+.result-hero{text-align:center;padding:clamp(18px,4vw,36px);background:linear-gradient(115deg,#17372c,#265540);color:white;border-radius:11px;margin:16px 0}
+.result-hero small{font-weight:700;color:var(--green)}
+.result-hero h2{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:clamp(12px,2.4vw,28px);margin:16px 0;font-size:clamp(1.25rem,2.6vw,2.2rem);text-wrap:balance}
+.result-hero h2 span:first-child{text-align:right}
+.result-hero h2 span:last-child{text-align:left}
+.result-hero h2 strong{font-size:1.25em;font-variant-numeric:tabular-nums;white-space:nowrap;padding:9px 15px;background:#132a21;border-radius:10px}
+.result-goals{list-style:none;margin:0 0 18px;padding:0}
+.result-goals li{display:grid;grid-template-columns:3.7em 1fr auto;border-top:1px solid #d4dece;padding:12px 0;font-size:15px}
+.result-goals small{display:block;color:#455745;margin-top:4px}
+@media(max-width:550px){.result-hero h2{display:flex;flex-direction:column;gap:8px}.result-hero h2 span:first-child,.result-hero h2 span:last-child{text-align:center}}
+.result-hero p{color:#e5f5eb}
+.result-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,3vw,36px)}
+.result-body h3{font:700 1.45rem/1.2 var(--head);margin:10px 0}
+.result-comparison>div{display:grid;grid-template-columns:1fr auto 1fr;gap:4px;font-size:14px;font-variant-numeric:tabular-nums;margin:14px 0}
+.result-comparison strong:last-of-type{text-align:right}
+.result-comparison meter{display:block;width:100%;grid-column:1/-1;height:13px;border:0}
+.result-comparison meter::-webkit-meter-bar{background:#96aecc;border:none;border-radius:3px}
+.result-comparison meter::-webkit-meter-optimum-value{background:#265540}
+.result-comparison meter.empty{opacity:.25}
+.result-players details{border-top:1px solid #d4dece}
+.result-players summary{display:flex;gap:12px;align-items:center;padding:12px 0;cursor:pointer;font-weight:700}
+.result-players summary:before{content:'+';font-size:1.15rem;color:#376046}
+.result-players details[open] summary:before{content:'−'}
+.result-players summary strong{margin-left:auto;padding:6px 10px;background:#dff3ae;border-radius:6px;font-variant-numeric:tabular-nums}
+.result-players dl{display:grid;grid-template-columns:1fr auto;gap:7px;padding:12px;margin:0;border-radius:8px;background:#f1f5ea;font-size:14px}
+.result-players dd{font-weight:650;text-align:right}
+@media(max-width:700px){.result-body{grid-template-columns:1fr}.result-hero{padding-inline:12px}}
+
+#recent{margin:24px 0}
+#recent h2{font:700 1.55rem/1.2 var(--head);margin-bottom:12px}
+#recent ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));list-style:none;gap:10px;margin:0;padding:0}
+#recent a{display:grid;gap:6px;align-content:start;text-decoration:none;height:100%;padding:14px;background:var(--panel);border:1px solid #c4d2c1;border-left:5px solid #7e8795;border-radius:10px;overflow-wrap:anywhere}
+#recent a[data-outcome="Win"]{border-left-color:#347451}
+#recent a[data-outcome="Loss"]{border-left-color:#b45038}
+#recent a:hover{background:#eef6da}
+#recent small{color:#415948}
+#recent strong{font-size:1.15rem;font-variant-numeric:tabular-nums}
+@media(max-width:550px){#recent a{grid-template-columns:1fr auto;gap:3px 8px}#recent a strong{grid-column:2;grid-row:1/3;align-self:center}}
+
+.report-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.report-actions a:last-child{padding:12px 14px;border-radius:8px;background:#eaf4cf;color:#194932;font-weight:650}
+#from-report{padding:14px 18px;background:#eaf4cf;border-radius:10px}

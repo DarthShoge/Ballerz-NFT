@@ -58,3 +58,11 @@
   .squad input,.squad select{padding:9px}
   #profile,#fixture{padding:16px}
 }
+
+.squad .form-view:not([hidden]){display:flex;align-items:center;gap:12px;margin:14px 18px 0;font-size:13px;font-weight:650}
+.squad #form-view{margin:0;max-width:260px;min-width:0}
+.squad #form-description{font-size:13px;margin:0 18px 12px;color:#425548}
+#roster.ratings :is(td,th):nth-child(n+3){display:table-cell;text-align:right;font-variant-numeric:tabular-nums}
+#roster.ratings td:nth-child(4){font-weight:400}
+#roster.ratings :is(th,td):last-child{color:#173e2d;font-weight:700;padding-right:14px}
+@media(max-width:500px){.squad .form-view:not([hidden]){margin:12px 10px 0}#roster.ratings :is(td,th):last-child{padding-right:8px}}

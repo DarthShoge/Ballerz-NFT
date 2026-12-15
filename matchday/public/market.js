@@ -2,6 +2,7 @@ import {settlementPanel,transferHistory} from './transfer-review.js';
 import {windowText} from './role-capacity.js';
 import {workspace,signClubAction,Unconfirmed} from './club-workspace.js';
 import {destination} from './manager-context.js';
+import {playerForm} from './club-form.js';
 import {clubNavigation} from './club-navigation.js';
 import {marketPath,squadPath,plannerPath} from './squad-links.js';
 import {marketTerms} from './market-terms.js';
@@ -129,7 +130,7 @@ async function refresh(context,restore){
       const q=local.find(x=>x.id===select.value);
       summary.replaceChildren(facts([['Ability',p.ability+' vs '+q.ability+' ('+diff(p.ability-q.ability)+')'],
         ['Age',p.age+' vs '+q.age],['Annual wage difference',(p.wage>q.wage?'+':'')+money(p.wage-q.wage)]]),
-        link('View '+q.name,squadPath(club.id,q.id)));
+        link('View '+q.name,squadPath(club.id,q.id)),playerForm(club,q.id,'Your player · '+q.name));
     }
     select.onchange=()=>{compared=select.value;draw();};draw();
     detail.append(el('h3','Squad comparison'),bar(field),summary);
@@ -202,6 +203,7 @@ async function refresh(context,restore){
     }
     if(p.own){
       detail.append(bar(link('Player profile',squadPath(club.id,p.id)),link('Plan role',plannerPath(club.id,p.id))));
+      detail.append(playerForm(club,p.id));
       const plan=club.squad.rolePlan;
       if(plan){
         const label=plan.xi.includes(p.id)?'Starting XI':'Reserves';

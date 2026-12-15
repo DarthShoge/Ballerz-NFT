@@ -1,3 +1,8 @@
+import {clubs,fixtureRosters} from './football.js';
+import {computerPlan} from './computer-manager.js';
+import {clubStock} from './starter-stock.js';
+import {matchPlayer} from './squad-cover.js';
+import {isDeepStrictEqual} from 'node:util';
 import {treasuryJournal} from './treasury-journal.js';
 import {weeklyTraining} from './weekly-training.js';
 import {clubOffice} from './club-office.js';
@@ -53,6 +58,12 @@ export function openStore(filename,clock=Date.now) {
         const {selection,...squad}=office.starters.friendly(state.officeClub,id);
         state.officeHome={id:state.officeClub,...home,...squad};
         if(selection)state.officeSelection=selection;
+        // Start new club friendlies against a fixed starter squad. Keep the
+        // snapshot and XI with the fixture, independent of future development.
+        if(squad.active){
+          state.computerRoster={...clubs[1],squad:clubStock('eastport-practice').map(matchPlayer)};
+          state.plans[1]=computerPlan(state.computerRoster);
+        }
       }
       return create.run(id, JSON.stringify(state));
     },state,now),
@@ -72,6 +83,25 @@ export function openStore(filename,clock=Date.now) {
     update(id,version,state,now=clock()) {
       const data=JSON.stringify(state);
       const write=()=>update.run(data,id,version,JSON.stringify(state.plans) ?? null).changes===1;
+      if(state.officeClub && !state.schedule && state.result){
+        db.exec('BEGIN IMMEDIATE');
+        try{
+          const prior=read.get(id);
+          if(!prior || prior.version!==version){db.exec('ROLLBACK');return false;}
+          const old=JSON.parse(prior.state);
+          if(old.result || old.schedule || old.officeClub!==state.officeClub || old.awayClub!==state.awayClub ||
+            (old.officeHome?.active && (!isDeepStrictEqual(old.plans,state.plans) || old.matchSeed!==state.matchSeed)) ||
+            !isDeepStrictEqual(old.computerRoster,state.computerRoster) ||
+            !isDeepStrictEqual(old.officeHome,state.officeHome) || !isDeepStrictEqual(old.officeAway,state.officeAway) ||
+            !write()){db.exec('ROLLBACK');return false;}
+          // Pre-activation previews and older demo fixtures have no registered
+          // squad snapshot. Finish them without attributing form to the club.
+          if(old.officeHome?.active && (!old.awayClub || old.officeAway?.active))
+            office.starters.reports.record(id,'friendly',now,fixtureRosters(old),old.plans,state.result,
+              [old.officeClub,old.awayClub]);
+          db.exec('COMMIT');return true;
+        }catch(e){db.exec('ROLLBACK');throw e;}
+      }
       return state.schedule && state.result ? registration.finish(id,state,now,write) : write();
     },
     close: () => db.close()
