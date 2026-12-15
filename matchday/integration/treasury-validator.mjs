@@ -30,7 +30,7 @@ export function register(store,key,preferred='Chestnut Vale'){
   sign('confirm',{handle,name,expires});
   return store.office.view(wallet).clubs.find(c=>c.role==='owner');
 }
-async function browserReceipt(file,key,signature){
+async function browserReceipt(file,key,signature,debit){
   const server=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{
     env:{...process.env,HOST:'127.0.0.1',PORT:'0',FIXTURE_DB:file},stdio:['ignore','pipe','inherit']});
   const stopped=once(server,'close');
@@ -55,7 +55,20 @@ async function browserReceipt(file,key,signature){
         signTransaction:async tx=>solanaWeb3.Transaction.from(Uint8Array.from(await window.approveCash([...tx.serialize({requireAllSignatures:false})])))};
     },login.wallet);
     page.setDefaultTimeout(8000);
-    await page.goto(origin+'/club.html');
+    await page.goto(origin);
+    const finance=page.locator('#finance');
+    await finance.getByText('Available to withdraw',{exact:true}).waitFor();
+    if(debit){
+      await finance.getByText('Finalized payments (2)').press('Enter');
+      await finance.getByRole('combobox',{name:'Payment type'}).selectOption('withdrawals');
+      await finance.getByRole('searchbox',{name:'Find payment'}).fill(debit.signature);
+      await finance.getByText('Owner withdrawal · 500 test BB',{exact:true}).waitFor();
+      await finance.getByText('After payment · 7,500 test BB',{exact:true}).waitFor();
+      assert.equal(await finance.locator('.payments article').count(),1);
+      assert.ok(!(await (await spectator.request(origin+'/api/office')).text()).includes(debit.signature));
+      return;
+    }
+    await finance.getByRole('link',{name:'Open owner controls'}).press('Enter');
     await page.getByText('8,000 test BB received').waitFor();
     await page.getByText('Payment receipts').click();
     await page.getByText('8,000 test BB / appearance').waitFor();
@@ -68,6 +81,9 @@ async function browserReceipt(file,key,signature){
     await page.getByText(/Vault after payment 7,500/).waitFor();
     await page.getByRole('button',{name:'Sign withdrawal in Solflare'}).click();
     await page.getByText(/Withdrawal awaiting settlement/).waitFor();
+    await page.goto(origin);
+    await finance.getByText(/Withdrawal pending/).waitFor();
+    assert.equal(await finance.getByText('Available to withdraw',{exact:true}).count(),0);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   }finally{await browser?.close();server.kill();await stopped;}
 }
@@ -165,6 +181,8 @@ export async function treasuryJourney(t,validatorFor){
   assert.equal(await store.office.finance.relay(restart,cfg,identity.id,league),null);
   assert.equal((await rpc.getTokenAccountBalance(bank.account(owner.publicKey))).value.amount,'500');
   assert.equal(store.treasury.ledger('test').cashouts.length,1);
+  await store.office.finance.refresh(restart,cfg,identity.id);
+  await browserReceipt(file,owner,signature,debit);
   // Exercise the real reserve/accrue/pay jobs with the same finalized ledger as season close.
   const awards=[award(identity.id,'result','league-final',500),
     award(identity.id,'rank','opening',14000),award(identity.id,'completion','opening',20000)];

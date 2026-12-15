@@ -1,11 +1,12 @@
+import {localTime as date} from './club-time.js';
 import {renderCalendar,scoreFor} from './club-calendar.js';
+import {recruitmentStep} from './recruitment.js';
 import {renderFinances} from './club-finances.js';
 import {squadPath} from './squad-links.js';
 import {homeState,preference,destination,inboxTasks} from './manager-context.js';
 
 const $=id=>document.getElementById(id);
 const selection=preference(document.body.dataset.wallet);
-const date=value=>new Date(value).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const money=value=>value.toLocaleString('en-GB')+' test BB';
 const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
 const link=(text,href)=>Object.assign(el('a',text),{href});
@@ -65,6 +66,12 @@ function render(data){
       if(sheet)row(summary,'vs '+sheet.opponent,sheet.result?scoreFor(sheet):
         'Lineup deadline · '+date(sheet.deadline),destination(c,'squad'));
       else row(summary,'Fixtures','No team sheet due.',destination(c));
+      if(team.draw){
+        const step=recruitmentStep(team,data.now,c.role==='owner');
+        row(summary,'Recruitment · '+step.title,step.note,destination(c,'recruit'));
+      }else if(team.active)row(summary,'Explore recruitment','Compare prospects and the full cost of a funded squad.',destination(c,'recruit'));
+      if(team.incoming==='banned' && !c.cash)row(summary,'Transfer ban','The owner must settle overdue wages before bringing in players.',destination(c));
+      if(team.incoming==='awaiting reconciliation')row(summary,'Transfers paused','Waiting for the completed wage years to be reconciled.',destination(c,'wallet'));
     }
     if(c.wallet && !c.frozen)row(summary,'Club finances',money(c.wallet.unrestricted)+' received · '+money(c.wallet.reserved)+' reserved','#finance');
     if(!c.frozen && c.cash?.arrears)row(summary,'Unpaid wages',money(c.cash.arrears)+' outstanding. Incoming transfers are blocked.',destination(c,'wallet'));
@@ -95,7 +102,8 @@ async function refresh(){
     if(data.wallet!==document.body.dataset.wallet){location.reload();return;}
     render(data);
     $('status').textContent='';
-    const events=[data.hold?.expires,...data.clubs.flatMap(c=>[c.squad?.sheet?.deadline,c.squad?.sheet?.kickoff,c.cash?.expires*1000])];
+    const events=[data.hold?.expires,...data.clubs.flatMap(c=>[c.squad?.sheet?.deadline,c.squad?.sheet?.kickoff,
+      c.squad?.draw?.closes,c.squad?.draw?.approvalUntil,c.cash?.expires*1000])];
     const next=Math.min(...events.filter(time=>time>data.now));
     if(Number.isFinite(next))timer=setTimeout(refresh,Math.min(2147483647,Math.max(1000,next-data.now+300)));
   }catch{

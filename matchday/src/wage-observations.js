@@ -96,6 +96,17 @@ export function wageObservations(db,loadConfig,clock=Date.now) {
       return {week:time.week,players:rows.length,written,missing};
     });
   }
+  // A live estimate or new publication must not silently drop evidence when
+  // the host clock steps backwards. Historical statements retain their cutoff.
+  function currentEvidenceTime(mint) {
+    const time=calendar();
+    const ahead=db.prepare(`SELECT 1 FROM wage_weekly_ability WHERE mint=? AND recordedAt>?
+      UNION ALL SELECT 1 FROM wage_mint_assessments WHERE mint=? AND recordedAt>?
+      UNION ALL SELECT 1 FROM player_wage_proofs WHERE mint=? AND json_extract(evidence,'$.publishedAt')>?
+      LIMIT 1`).get(mint,time.now,mint,time.now,mint,time.now);
+    if(ahead)throw Error('Clock is behind recorded wage evidence. Reconcile the clock before continuing.');
+    return time;
+  }
   function inputs(mint,{week,now}) {
     const readings=db.prepare(`SELECT w.week,w.ability,w.recordedAt,s.sampledAt,s.source,s.reference,s.sourceAt
       FROM wage_weekly_ability w LEFT JOIN wage_sample_sources s USING(mint,week)
@@ -150,7 +161,7 @@ export function wageObservations(db,loadConfig,clock=Date.now) {
         if (annualBB!==undefined && previous.annualBB!==annualBB) throw Error('The published wage is locked.');
         return previous;
       }
-      const time=calendar();
+      const time=currentEvidenceTime(mint);
       if (year!==time.year && year!==time.year+1) throw Error('Publish for the current or next wage year.');
       const progress=db.prepare('SELECT week FROM wage_capture_progress WHERE mint=?').get(mint);
       if (year===time.year+1 && progress && progress.week<time.week)
@@ -183,7 +194,7 @@ export function wageObservations(db,loadConfig,clock=Date.now) {
   function estimate(mint) {
     return atomic(()=>{
       if (!roster().includes(mint)) throw Error('Unknown registered player.');
-      const result=snapshot(mint,calendar());
+      const result=snapshot(mint,currentEvidenceTime(mint));
       if (!result.estimate && result.nextLockedAnnualBB===null) throw Error('A weekly reading or verified mint assessment is required.');
       return result;
     });

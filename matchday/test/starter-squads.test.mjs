@@ -96,6 +96,25 @@ test('control groups, binding choice, grant and calendar boundaries, delayed res
   assert.equal(view(winner).draw.ready,false);
   assert.throws(()=>admin({action:'confirm',club:winner}));
 });
+test('a signed prospect choice binds names, the quoted full cost and current authority',t=>{
+  const {open,view,act}=setup(t);
+  open();
+  const club='club0';
+  const {offer,pool}=view(club);
+  const option=pool.find(x=>x.id==='option-3'),out=offer.find(x=>x.position===option.position);
+  const q=option.terms[out.id];
+  const params={round:'pilot',out:out.id,option:option.id,terms:q.hash,incoming:option.name,outgoing:out.name,
+    fee:String(q.fee),wages:String(q.wage),total:String(q.fee+q.wage)};
+  for(const field of Object.keys(params)){
+    assert.throws(()=>act(club,'squadChoice',{...params,[field]:'wrong'}));
+    assert.equal(view(club).draw.hold,0);
+  }
+  assert.throws(()=>act(club,'squadChoice',params,false));
+  act(club,'squadChoice',params);
+  assert.equal(view(club).draw.hold,q.fee+q.wage);
+  assert.equal(view(club).draw.selectedOut,out.id);
+});
+
 test('title and matching wage receipts are required before replacement stock is released',t=>{
   const {open,bid,tick,publish,view,ledger,admin,act,desk}=setup(t);
   open();bid('club0');tick(2*day);publish();
@@ -110,16 +129,33 @@ test('title and matching wage receipts are required before replacement stock is 
   act('club0','squadApprove',terms);
   assert.throws(()=>act('club0','squadApprove',terms));
   const confirm=()=>admin({action:'confirm',club:'club0'});
+  const progress=()=>view('club0').draw.settlement;
+  assert.equal(progress().length,18);
+  assert.ok(progress().every(row=>!row.title && !row.wage));
   for(const p of v.offer){
     const reference=String(new PublicKey(createHash('sha256').update(JSON.stringify(['founder-product','club0','founderStarter',p.mint])).digest()));
     ledger.pools.set(p.id,{purpose:'founderStarter',club:'club0'});
     ledger.claims.set(reference,{action:'pay',id:p.id,amount:p.fee,signature:p.id});
+    if(p===v.offer[0]){
+      ledger.receipts.push({signature:p.id,delivery:v.offer[1].mint});
+      assert.equal(progress()[0].title,false);
+      ledger.receipts.pop();
+    }
     ledger.receipts.push({signature:p.id,delivery:p.mint});
     assert.throws(confirm);
     const recipient=pk('payroll');
+    if(p===v.offer[0]){
+      const wage={club:'club0',recipient,purpose:'founderWage',amount:p.wage};
+      for(const [club,year] of [['club0',2],['club1',1]]){
+        ledger.receipts.push({...wage,club,id:wageAllocation(club,recipient,p.wage,{mint:p.mint,year})});
+        assert.deepEqual(progress()[0],{player:p.id,title:true,wage:false});
+        ledger.receipts.pop();
+      }
+    }
     ledger.receipts.push({club:'club0',recipient,purpose:'founderWage',amount:p.wage,
       id:wageAllocation('club0',recipient,p.wage,{mint:p.mint,year:1})});
   }
+  assert.ok(progress().every(row=>row.title && row.wage));
   confirm();assert.throws(confirm);
   assert.equal(desk.marketTitle('club0','option-3'),pk('option-3'));
   assert.equal(view('club0').draw.remaining.length,32);

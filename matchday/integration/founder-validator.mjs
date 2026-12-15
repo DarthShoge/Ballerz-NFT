@@ -86,7 +86,11 @@ export async function founderJourney(t,validatorFor){
   for(const [team,k] of [[c,owner],[second,other]]){
     const {version,offer,pool}=desk.view(team.id);
     const out=offer.find(p=>p.position==='FW').id;
-    approve('squadBid',{round:id,version,option,out,terms:pool.find(p=>p.id===option).terms[out].hash},team,k);
+    const incoming=pool.find(p=>p.id===option),q=incoming.terms[out];
+    const choice={round:id,version,option,out,terms:q.hash,incoming:incoming.name,outgoing:offer.find(p=>p.id===out).name,
+      fee:String(q.fee),wages:String(q.wage),total:String(q.fee+q.wage)};
+    assert.throws(()=>approve('squadChoice',{...choice,total:'1'},team,k));
+    approve('squadChoice',choice,team,k);
   }
   offset=2*DAY*1000;
   desk.admin({action:'publish',id,secret});
@@ -108,6 +112,10 @@ export async function founderJourney(t,validatorFor){
       await reject(build(tampered),[owner,caller]);
     }
     await Promise.all(batch.map(j=>settle(j,j.terms.delivery?[owner,caller]:[owner])));
+    const progress=desk.view(c.id).draw.settlement;
+    assert.deepEqual(progress.find(row=>row.player===option),{player:option,title:stage==='pay',wage:stage==='pay'});
+    assert.ok(progress.filter(row=>row.player!==option).every(row=>!row.title && !row.wage));
+    assert.throws(()=>desk.admin({action:'confirm',club:c.id}));
   }
   assert.throws(jobs);await reject(build(batch[0]),[owner,caller]);
   assert.equal((await rpc.getTokenAccountBalance(club.vault(starter))).value.amount,'1');

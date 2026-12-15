@@ -1,3 +1,4 @@
+import {localTime as date} from './club-time.js';
 import {destination} from './manager-context.js';
 
 function resultText(kind){
@@ -57,7 +58,6 @@ export function clubCalendar(data,club){
 }
 
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
-const date=value=>new Date(value).toLocaleString(undefined,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 function link(text,href){return Object.assign(el('a',text),{href});}
 function fixtureRow(g,club){
   const row=el('article');
@@ -94,9 +94,10 @@ export function renderCalendar(container,data,club){
   rows.setAttribute('aria-live','polite');
   controls.className='calendar-controls';
   rows.className='calendar-rows';
+  rows.tabIndex=0;rows.setAttribute('role','region');rows.setAttribute('aria-label','Club fixtures');
   function show(key){
     for(const b of controls.children)b.setAttribute('aria-pressed',String(b.value===key));
-    rows.replaceChildren();
+    rows.replaceChildren();rows.scrollTop=0;
     if(key==='friendlies'){
       rows.append(el('p','No BB or progress. Each friendly keeps its original squad.'));
       model.friendlies.forEach((m,i)=>{
