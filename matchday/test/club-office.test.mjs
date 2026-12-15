@@ -612,6 +612,7 @@ test('a club friendly needs two independent clubs, binds the invitation, and nev
   act(b,'appoint',{role:'manager',wallet:addr(a)},away.id);
   act(a,'join',{role:'manager'},away.id);
   assert.equal((await fixture(a,path)).status,403);
+  assert.equal(host().matches.length,0);
   assert.throws(()=>act(a,'friendlyInvite',params(guest()),home.id));
 });
 

@@ -13,10 +13,15 @@ import { openStore } from '../src/local-store.js';
 
 test('only the intended manager can acknowledge current, verified resale obligations',async t=>{
   const root=mkdtempSync(join(tmpdir(),'buyer-review-')), file=join(root,'fixtures.sqlite');
+  // The review clock and the read-only quote must observe the same loan
+  // boundaries. Exercise clock changes explicitly, including a backward step.
+  const now=1711111111000;
+  let quoteTime=now;
+  t.mock.method(Date,'now',()=>quoteTime);
   const store=openStore(file), db=new DatabaseSync(file);
   t.after(()=>{db.close();store.close();rmSync(root,{recursive:true,force:true});});
   const [seller,buyer,other]=Array.from({length:3},()=>Keypair.generate());
-  const owner=String(seller.publicKey),wallet=String(buyer.publicKey),mint='pilot-mint',now=Date.now();
+  const owner=String(seller.publicKey),wallet=String(buyer.publicKey),mint='pilot-mint';
   const config={players:{[mint]:'northbank-7'},genesis:'network',bbMint:'BB',sponsor:'sponsor',wallets:{[wallet]:'northbank'}};
   const desk=loanAgreements(db,null,()=>config,()=>now),reviews=desk.buyers;
   const read=()=>reviews.list()[0].report;
@@ -53,6 +58,13 @@ test('only the intended manager can acknowledge current, verified resale obligat
   const approval=acknowledge(old);
   assert.deepEqual(acknowledge(old),approval);
   assert.equal(quote().disclosures,approval.digest);
+  quoteTime=now-11;
+  assert.throws(quote,/acknowledge/);
+  quoteTime=now-10;
+  assert.equal(quote().disclosures,approval.digest);
+  quoteTime=now+10000000;
+  assert.throws(quote,/acknowledge/);
+  quoteTime=now;
   db.prepare("UPDATE loan_agreements SET terms=json_set(terms,'$.endAt',?) WHERE id='private-held'").run(now+10000);
   const held=read().loans.find(l=>l.returnPending);
   assert.equal(held.parentWageBps,10000);

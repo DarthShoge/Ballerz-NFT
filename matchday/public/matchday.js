@@ -247,14 +247,21 @@ function startPolling() {
   if (!active() || model.result) return;
   let reading=false;
   poll=setInterval(async()=>{
-    if(document.hidden || busy || reading) return;
+    if(document.hidden || document.body.classList.contains('match-paused') || busy || reading) return;
     const start=revision;
     reading=true;
     try {
       const next=await api(fixturePath()+"?after="+liveCursor,{token:key});
       if(!busy && revision===start && JSON.stringify(next)!==JSON.stringify(model)) applyModel(next);
       if(model.result) clearInterval(poll);
-    } catch { /* The next poll retries after a connection interruption. */ }
+    } catch(error) {
+      if((error.status===401 || error.status===403) && revision===start){
+        clearInterval(poll);
+        document.documentElement.hidden=true;
+        location.reload();
+      }
+      // Transient server failures retry the read. Never retry an order.
+    }
     finally {reading=false;}
   },2000);
 }

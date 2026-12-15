@@ -1060,3 +1060,151 @@ test('a manager can reuse a played XI as a draft without losing roles, signing a
   assert.equal(await button.count(),0);
   assert.equal(first.signed.length,1);
 });
+
+test('both managers recover the same live club friendly at half-time after going offline and restarting the server',
+  {timeout:90000},async t=>{
+  const {origin,manager,store,restart}=await clubPlaytest(t,undefined,{playtest:true});
+  const home=await manager('Harbour Athletic'),away=await manager('Stanton Rovers',1280);
+  const button=(p,name)=>p.getByRole('button',{name,exact:true});
+  const link=(p,name)=>p.getByRole('link',{name,exact:true});
+  const pages=[home.page,away.page];
+  const [host,guest]=pages;
+  await host.goto(origin+'/matches.html#club='+home.id);
+  await host.getByLabel('Opponent').selectOption(away.id);
+  await button(host,'Send invitation').click();
+  await button(host,'Cancel invitation').waitFor();
+  await guest.goto(origin);
+  await link(guest,'Friendly invitation · Harbour Athletic').click();
+  await button(guest,'Accept friendly').click();
+  await link(guest,'Resume last friendly').click();
+  await host.reload();
+  await link(host,'Resume last friendly').click();
+  const id=home.current().matches[0].id;
+  const expected=origin+'/?fixture='+id+'&club=1';
+  for(const p of pages){
+    await p.locator('#sheet-formation').waitFor();
+    assert.equal(p.url(),expected);
+    await p.getByRole('button',{name:/Lock team sheet/}).click();
+  }
+  await host.locator('#commentary-stamp').waitFor({state:'attached'});
+  const move=async()=>{
+    const response=host.waitForResponse(r=>r.url().includes('/'+id+'/fast-forward'));
+    await host.locator('[data-action="fast-forward"]').click();
+    const reply=await response;
+    assert.equal(reply.status(),200);
+    return reply.json();
+  };
+  let model;
+  for(let step=0;step<8 && model?.live?.phase!=='half-time';step++)model=await move();
+  assert.equal(model.live.phase,'half-time');
+  const halfTime=structuredClone(model.live.score);
+  // A newer, unplayed AI match must not displace this one.
+  const extra=await home.request(origin+'/api/fixtures',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({clubId:home.id,opponent:'computer'})});
+  assert.equal(extra.status,201);
+  await host.goto(origin);
+  await link(host,'Resume friendly vs Stanton Rovers').click();
+  await host.getByText('Half-time',{exact:true}).first().waitFor();
+  await link(guest,'Club matches').click();
+  await link(guest,'Return to live match').click();
+  await guest.locator('#live-clock').filter({hasText:'Half-time'}).waitFor();
+  for(const p of pages){
+    assert.equal(p.url(),expected);
+    await p.context().setOffline(true);
+    await p.getByRole('heading',{name:'Reconnecting to your match'}).waitFor();
+    assert.equal(await p.locator('#app').isVisible(),false);
+    assert.equal(await p.locator('#wallet-session').isVisible(),false);
+  }
+  await restart();
+  assert.equal((await home.request(origin+'/api/office')).status,401);
+  for(const p of pages){
+    await p.context().setOffline(false);
+    await p.getByRole('button',{name:/Connect Solflare/}).click();
+    await p.locator('#live-clock').filter({hasText:'Half-time'}).waitFor();
+    assert.equal(p.url(),expected);
+  }
+  const read=()=>JSON.parse(store.read(id).state);
+  assert.deepEqual(read().live.checkpoint.score,halfTime);
+  assert.equal(await guest.locator('[data-action="fast-forward"]').count(),0);
+  for(let step=0;step<10 && !model.result;step++)model=await move();
+  assert.ok(model.result);
+  for(const p of pages){
+    await link(p,'Club player ratings').click();
+    await p.locator('#report h2').waitFor();
+    assert.equal(new URLSearchParams(new URL(p.url()).hash.slice(1)).get('fixture'),id);
+  }
+  assert.deepEqual(home.current().matches.find(m=>m.id===id).score,model.result.score);
+  assert.deepEqual(away.current().matches[0].score,[...model.result.score].reverse());
+  assert.equal(home.current().form.length,1);
+  assert.equal(away.current().form.length,1);
+  assert.equal(home.current().matches.length,2);
+  assert.equal(away.current().matches.length,1);
+});
+
+test('AI practice recovers with a live wallet and never enters the registered club history',async t=>{
+  const {manager,origin,store}=await clubPlaytest(t,undefined,{playtest:true});
+  const {page,current}=await manager('Tower United');
+  await page.goto(origin+'/practice.html');
+  await page.getByRole('button',{name:'Play AI',exact:true}).click();
+  await page.locator('#live-clock').waitFor();
+  const url=page.url(),id=new URL(url).searchParams.get('fixture');
+  assert.equal(JSON.parse(store.read(id).state).officeClub,undefined);
+  await page.context().setOffline(true);
+  await page.getByRole('button',{name:'Retry connection'}).click();
+  assert.equal(await page.locator('#app').isVisible(),false);
+  await page.context().setOffline(false);
+  await page.locator('#live-clock').waitFor();
+  assert.equal(page.url(),url);
+  for(let i=0;i<14 && !JSON.parse(store.read(id).state).result;i++){
+    const response=page.waitForResponse(r=>r.url().includes('/'+id+'/fast-forward'));
+    await page.locator('[data-action="fast-forward"]').click();
+    assert.equal((await response).status(),200);
+  }
+  await page.getByText('Full time',{exact:true}).first().waitFor();
+  assert.ok(JSON.parse(store.read(id).state).result);
+  assert.equal(current().matches.length,0);
+  assert.equal(current().form.length,0);
+  assert.equal(current().wallet.unrestricted,0);
+});
+
+test('a manager losing their appointment cannot recover a private team sheet after disconnect',async t=>{
+  const {manager,origin}=await clubPlaytest(t);
+  const owner=await manager('Windmill Lane'),staff=await manager(null);
+  owner.change('appoint',{role:'manager',wallet:staff.wallet},owner.id);
+  staff.change('join',{role:'manager'},owner.id);
+  const response=await owner.request(origin+'/api/fixtures',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({clubId:owner.id,opponent:'computer'})});
+  const {id}=await response.json();
+  const {page}=staff;
+  await page.goto(origin+'/?fixture='+id+'&club=1');
+  await page.locator('#selection-profile').click();
+  await page.getByRole('dialog').waitFor();
+  await page.context().setOffline(true);
+  await page.getByRole('button',{name:'Retry connection'}).waitFor();
+  assert.equal(await page.getByRole('dialog').count(),0);
+  owner.change('appoint',{role:'manager',wallet:''},owner.id);
+  await page.context().setOffline(false);
+  await page.getByRole('heading',{name:'Match centre unavailable'}).or(page.locator('#connect')).first().waitFor();
+  assert.equal(await page.locator('#selection-profile').count(),0);
+  assert.equal(await page.getByText('Windmill Lane',{exact:true}).count(),0);
+  const denied=await staff.request(origin+'/api/fixtures/'+id,{headers:{Authorization:'Bearer club'}});
+  assert.ok([401,403].includes(denied.status));
+});
+
+test('a lost sign-out response keeps the fixture hidden until a deliberate retry',async t=>{
+  const {manager,origin}=await clubPlaytest(t);
+  const {page,id}=await manager('Pine United');
+  await page.goto(origin+'/matches.html#club='+id);
+  await page.getByRole('button',{name:'Play club friendly'}).click();
+  await page.locator('#selection-profile').waitFor();
+  await page.route('**/api/auth/logout',route=>route.abort('failed'),{times:1});
+  await page.getByRole('button',{name:'Sign out'}).click();
+  const retry=page.getByRole('button',{name:'Sign-out failed. Retry'});
+  await retry.waitFor();
+  assert.equal(await page.locator('#app').count(),0);
+  await page.context().setOffline(true);
+  await page.context().setOffline(false);
+  await retry.click();
+  await page.locator('#connect').waitFor();
+  assert.equal((await page.request.get(origin+'/api/office')).status(),401);
+});
