@@ -7,6 +7,7 @@ import {randomBytes} from 'node:crypto';
 import {PublicKey} from '@solana/web3.js';
 import {stock,clubStock,digest,draw,drawWinner,replace,quote} from './starter-stock.js';
 import {rateSquad} from './friendly-ratings.js';
+import {takerKinds,takerProblem,takers} from './set-piece-takers.js';
 import {lineup,allowance,legalXI,matchPlayer,playSheets} from './squad-cover.js';
 import {requireClub as check} from './club-names.js';
 import {incomingStatus} from './incoming-transfers.js';
@@ -188,6 +189,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
   function editor(t,g){
     const sheet=sheetData(t,g);
     const {fit,neutral}=sheet;
+    if(!neutral)sheet.takerKinds=takerKinds;
     sheet.styles=Object.entries(tactics).map(([id,{label,description}])=>({id,label,description}));
     // Only the default shape may request cover at submission. Recheck late absences at kickoff.
     sheet.formations=Object.entries(formations)
@@ -267,6 +269,15 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
       if(action==='squadTactics'){
         receipt.formation=formation;
         receipt.number=digest('competitive-sheet',receipt.number,formation);
+        if(Object.hasOwn(p,'setPieces')){
+          const starters=fit.filter(x=>chosen.includes(x.id));
+          const problem=takerProblem(p.setPieces,starters);
+          check(!problem,problem);
+          const choices=takers(p.setPieces,starters);
+          check(Object.keys(choices).length>0);
+          receipt.setPieces=choices;
+          receipt.number=digest('competitive-takers-v1',receipt.number,choices);
+        }
       }
       t.sheet={receipt,arrivals:t.roster.filter(p=>p.arrival).map(p=>p.arrival)};
       db.prepare('INSERT INTO starter_receipts VALUES(?,?,?)').run(receipt.number,t.id,JSON.stringify(receipt));
@@ -407,8 +418,11 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
       const counter=used(t,g.year);
       if((g.funded || (season && !g.league.neutral && !season.void)) && cover[i].charge)counter[cover[i].charge]++;
       t.usage[g.year]=counter;save(t);
+      // Recheck after late absences. A replacement never inherits a signed duty.
+      const setPieces=takers(t.sheet.receipt.setPieces,plan);
       return {id:side,name:club(side).name,players:[...plan,...fit.filter(p=>!taken.has(p.id)).slice(0,7)],
-        plan:{formation,tactic:t.sheet.receipt.tactic??'balanced',xi:ids(plan)}};
+        plan:{formation,tactic:t.sheet.receipt.tactic??'balanced',xi:ids(plan),
+          ...(Object.keys(setPieces).length && {setPieces})}};
     });
     let reported=false;
     const kind=g.sides[1]?'league':'cup';

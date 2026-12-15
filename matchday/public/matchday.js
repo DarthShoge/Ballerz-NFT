@@ -120,9 +120,17 @@ function orderedLineup(club, xi) {
   const registered = new Map(club.squad.map(p => [p.id, p.position]));
   return fields.flatMap(position => xi.filter(id => registered.get(id) === position));
 }
+function sheetTakers(plan) {
+  const outfield = sheetPlayers(plan).filter(p => p.position !== "GK");
+  return Object.fromEntries(Object.keys(model.takerKinds).flatMap(kind => {
+    const id = plan.setPieces?.[kind];
+    return outfield.some(p => p.id === id) ? [[kind,id]] : [];
+  }));
+}
 function clonePlan(plan) {
   const copy = {formation: plan.formation, tactic: plan.tactic, xi: orderedLineup(model.clubs[side()], plan.xi)};
   if (plan.defensiveFormation && Object.hasOwn(tacticsCatalog.formations, plan.defensiveFormation)) copy.defensiveFormation = plan.defensiveFormation;
+  copy.setPieces = sheetTakers({...copy,setPieces:plan.setPieces});
   if (plan.playerRoles) copy.playerRoles = validRoles(tacticsCatalog, copy.formation, copy.defensiveFormation, sheetPlayers(copy), plan.playerRoles);
   if (plan.markingTargets) copy.markingTargets = Object.fromEntries(Object.entries(plan.markingTargets).filter(([id, target]) =>
     copy.xi.includes(id) && validMarkingTarget(target)));
@@ -169,6 +177,7 @@ function sheetChanged() {
   const submitted = model.plans?.[side()];
   return submitted && (draft.formation !== submitted.formation || draft.tactic !== submitted.tactic ||
     (draft.defensiveFormation ?? 'same') !== (submitted.defensiveFormation ?? 'same') || roleAssignmentsChanged(draft, submitted) ||
+    Object.keys(model.takerKinds).some(kind => draft.setPieces[kind] !== submitted.setPieces?.[kind]) ||
     draft.xi.some(id => targetValue(draft.markingTargets?.[id]) !== targetValue(submitted.markingTargets?.[id])) ||
     draft.xi.some(id => Object.keys(tacticsCatalog.individualInstructions ?? {}).some(key =>
       (draft.playerInstructions?.[id]?.[key] ?? 'standard') !== (submitted.playerInstructions?.[id]?.[key] ?? 'standard'))) ||
@@ -492,6 +501,19 @@ function playerSelection(club, players, current) {
     <div class="selection-body"><div class="selection-field">${starterSelector(tacticsCatalog,draft.formation,players,current.id,'Starting player',esc)}</div>
     ${replacementOptions(club,players,current)}${editor}${dutyPanel()}</div></section>`;
 }
+function takerOptions(players, selected) {
+  return '<option value="">Automatic</option>' + players.map(p =>
+    `<option value="${esc(p.id)}"${p.id === selected ? " selected" : ""}>${esc(p.name)}</option>`).join("");
+}
+function takerFields(live = false) {
+  const players = live ? [] : sheetPlayers(draft).filter(p => p.position !== "GK");
+  const fields = Object.entries(model.takerKinds).map(([kind,label]) =>
+    `<div class="tactic-field"><label for="taker-${esc(kind)}">${esc(label)}</label>
+      <select id="taker-${esc(kind)}" data-taker="${esc(kind)}"${!live && locked() ? " disabled" : ""}>
+        ${takerOptions(players, draft.setPieces[kind])}</select></div>`).join("");
+  return `<fieldset class="phase-card"><legend>Set-piece takers</legend>${fields}
+    <small class="hint">Attacking free kicks apply in the final third. If a taker leaves the pitch, selection returns to automatic.</small></fieldset>`;
+}
 function instructionFields(live = false) {
   const team = live ? model.live.teams[side()] : draft;
   const prefix = live ? "live" : "instruction";
@@ -565,7 +587,7 @@ function tacticsCard() {
     <div class="shape-fields"><div class="tactic-field"><label for="sheet-formation">In possession shape</label>
     <select id="sheet-formation"${disable}>${formationOptions(draft.formation)}</select></div>
     ${defensiveShapeField(draft.defensiveFormation,false)}</div>${presetField(draft,false)}
-    ${instructionFields()}<div class="actions">${footer}</div></section>`;
+    ${instructionFields()}${takerFields()}<div class="actions">${footer}</div></section>`;
 }
 function attributeValue(player, key) {
   if (player.attributes) return player.attributes[key];
@@ -964,7 +986,7 @@ function livePanel() {
       <section class="card live-touchline" id="live-touchline">
         <div class="live-panel-heading"><h2>Touchline</h2><p class="hint">${esc(model.clubs[side()].name)}</p></div>
         <form id="live-tactics" class="live-form">${defensiveShapeField(model.live.teams[side()].defensiveFormation,true)}${presetField(model.live.teams[side()],true)}
-          <div id="live-role-editor"></div><div class="tactic-groups">${instructionFields(true)}</div>${dutyPanel(true)}<button class="primary" type="submit">Apply tactics</button></form>
+          <div id="live-role-editor"></div><div class="tactic-groups">${instructionFields(true)}${takerFields(true)}</div>${dutyPanel(true)}<button class="primary" type="submit">Apply tactics</button></form>
         <form id="live-substitution" class="live-form">
           <h3>Substitution</h3>
           <label for="live-outgoing">Player off</label><select id="live-outgoing" name="outgoingId"></select>
@@ -1132,6 +1154,20 @@ function updateLivePanel() {
   get("live-preset-help").textContent = style?.[1].description ?? "Using your individual team instructions.";
   const duties = get("live-duties");
   const outfield = team.players.filter(p => p.active && p.position !== "GK");
+  const options = takerOptions(outfield);
+  for (const el of tactics.querySelectorAll("select[data-taker]")) {
+    const saved = live.setPieces[el.dataset.taker] ?? "";
+    const pending = el.value;
+    if (el.dataset.options !== options) {
+      el.innerHTML = options;
+      el.dataset.options = options;
+    }
+    if (!liveTacticsDirty || pending === saved || (pending && !outfield.some(p => p.id === pending))) {
+      delete el.dataset.takerEdited;
+    }
+    el.value = el.dataset.takerEdited ? pending : saved;
+    el.disabled = busy;
+  }
   const roster = outfield.map(p => p.id + "/" + p.position + "/" + p.slot).join(",");
   if (duties.dataset.roster !== roster) {
     const pending = Object.fromEntries([...duties.querySelectorAll("select[data-edited]")].map(el => [el.dataset.playerDuty, el.value]));
@@ -1151,7 +1187,7 @@ function updateLivePanel() {
     el.disabled = busy;
   }
   liveTacticsDirty = Boolean(Object.keys(pendingMarkingTargets).length || Object.keys(pendingRoles).length || Object.keys(pendingPlayerInstructions).length ||
-    tactics.querySelector("[data-edited], [data-instruction-edited]"));
+    tactics.querySelector("[data-edited], [data-instruction-edited], [data-taker-edited]"));
   tactics.querySelector('button[type="submit"]').disabled = busy || !liveTacticsDirty;
   const outgoing = get("live-outgoing"), incoming = get("live-incoming");
   const first = get("live-swap-first"), second = get("live-swap-second");
@@ -1292,6 +1328,7 @@ function changeFormation(formation) {
   draft.xi=fields.flatMap(pos=>ordered.filter(p=>p.position===pos).slice(0,tacticsCatalog.formations[formation][pos]).map(p=>p.id));
   if (draft.markingTargets) draft.markingTargets = Object.fromEntries(Object.entries(draft.markingTargets).filter(([id]) => draft.xi.includes(id)));
   if (draft.duties) draft.duties = Object.fromEntries(Object.entries(draft.duties).filter(([id]) => draft.xi.includes(id)));
+  draft.setPieces = sheetTakers(draft);
   draft.formation=formation;
   draft.playerRoles = validRoles(tacticsCatalog, formation, draft.defensiveFormation, sheetPlayers(draft), draft.playerRoles);
   if (draft.playerInstructions) draft.playerInstructions = sheetInstructions(draft, draft.playerInstructions);
@@ -1318,6 +1355,8 @@ app.addEventListener("submit", async event => {
     const body = {kind};
     if (kind === "tactics") {
       for (const el of event.target.querySelectorAll("[data-instruction-edited]")) body[el.name] = el.value;
+      const takers = [...event.target.querySelectorAll("select[data-taker-edited]")];
+      if (takers.length) body.setPieces = Object.fromEntries(takers.map(el => [el.dataset.taker, el.value || null]));
       body.duties = Object.fromEntries([...event.target.querySelectorAll("select[data-edited]")].map(el => [el.dataset.playerDuty, el.value]));
       if (Object.keys(pendingMarkingTargets).length) body.markingTargets = pendingMarkingTargets;
       if (Object.keys(pendingRoles).length) body.playerRoles = pendingRoles;
@@ -1392,6 +1431,21 @@ app.addEventListener("change", event => {
     selectedRolePlayer = control.value;
     if (livePitch) updateLivePanel();
     else render();
+    return;
+  }
+  if (control.dataset.taker) {
+    if (busy) return;
+    if (livePitch) {
+      control.dataset.takerEdited = "true";
+      liveTacticsDirty = true;
+      updateLivePanel();
+    } else if (!locked()) {
+      if (control.value) draft.setPieces[control.dataset.taker] = control.value;
+      else delete draft.setPieces[control.dataset.taker];
+      persistDraft();
+      render();
+      document.getElementById(control.id)?.focus({preventScroll:true});
+    }
     return;
   }
   if (control.dataset.markingPlayer) {
@@ -1558,6 +1612,7 @@ app.addEventListener("click",async event=>{
       if (switchesSlots && to) assignments[current] = to;
     }
     draft.xi = draft.xi.map(id => id === current ? replacement : id === replacement ? current : id);
+    draft.setPieces = sheetTakers(draft);
     selectedRolePlayer = replacement;
     persistDraft();
     render();

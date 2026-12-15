@@ -76,6 +76,11 @@ export function planRestart(teams, restart) {
   }
   let taker = (kind === 'goal-kick' && ours.find(p => p.position === 'GK'))
     || closestPlayer(outfield, location) || ours[0];
+  // The order applies when setup begins. Never replace a taker who has
+  // already started a run, or send the attacking specialist back for a deep restart.
+  if (kind === 'penalty' || (kind === 'free-kick' && attackingX(location.x,side) >= PITCH.length * 2/3)) {
+    taker = outfield.find(p => p.id === teams[side].setPieces?.[kind]) ?? taker;
+  }
   let routine;
   if (kind === 'corner') {
     const place = (p, point) => { targets[p.id] = point; };

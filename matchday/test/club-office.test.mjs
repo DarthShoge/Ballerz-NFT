@@ -419,7 +419,15 @@ test('competitive tactics bind every available formation, owner, version and exa
   assert.throws(()=>act(x,'squadTactics',args,id));
   const {formation,...neutral}=args;
   assert.throws(()=>act(a,'qualifierSheet',neutral,id));
+  const unused=sheet.fit.find(p=>!xi.includes(p.id)).id;
+  for(const setPieces of [null,{},[],{corner:xi[0]},{corner:unused},{penalty:null},{throw:xi[2]}])
+    assert.throws(()=>act(m,'squadTactics',{...args,setPieces},id));
+  args.setPieces={corner:xi[2],penalty:xi[9],'free-kick':xi[6]};
   const request=signed(m,'squadTactics',args,id);
+  const reassigned=structuredClone(request);
+  reassigned.order.params.setPieces.corner=xi[3];
+  assert.throws(()=>submit(m,reassigned));
+  assert.ok(!squad().sheet.receipt);
   const altered=structuredClone(request);altered.order.params.tactic='counter';
   assert.throws(()=>submit(m,altered));
   submit(m,request);restart();
@@ -427,6 +435,7 @@ test('competitive tactics bind every available formation, owner, version and exa
   assert.throws(()=>act(a,'squadTactics',args,id));
   const saved=squad().sheet.receipt;
   assert.deepEqual(saved.xi,xi);
+  assert.deepEqual(saved.setPieces,args.setPieces);
   for(const layout of sheet.formations){
     const players=selectXI(sheet,layout,xi);
     assert.equal(shapeLines(layout.id).reduce((x,y)=>x+y),11);
@@ -447,6 +456,7 @@ test('competitive tactics bind every available formation, owner, version and exa
   const [plan]=state.plans;
   assert.equal(plan.formation,'4-3-3');assert.equal(plan.tactic,'press');
   assert.notEqual(plan.xi[2],xi[2]);
+  assert.deepEqual(plan.setPieces,{penalty:xi[9],'free-kick':xi[6]});
   assert.equal(plan.xi.filter((x,i)=>x!==xi[i]).length,1);
   const [history]=squad().history;
   assert.deepEqual(history.plan,plan);assert.deepEqual(history.receipt,saved);

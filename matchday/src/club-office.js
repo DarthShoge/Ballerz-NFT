@@ -42,7 +42,9 @@ function commandShape(o){
   const keys=['origin','wallet','epoch','action','id','rev','params','nonce','expires'];
   if(Object.keys(o).length!==keys.length || !keys.every(k=>Object.hasOwn(o,k)))return false;
   const allowed=fields[o.action];
-  return Object.keys(o.params).every(k=>allowed.includes(k)) &&
+  // An optional signed selection belongs only to a competitive tactics sheet.
+  // The starter desk checks its keys and IDs against the exact submitted XI.
+  return Object.keys(o.params).every(k=>allowed.includes(k) || (o.action==='squadTactics' && k==='setPieces')) &&
     allowed.every(k=>k==='promises'?Array.isArray(o.params[k]):k==='expires'?Number.isSafeInteger(o.params[k]):
       (k==='handle' && o.action==='reserve' && o.params[k]===undefined)||typeof o.params[k]==='string');
 }

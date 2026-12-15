@@ -1,6 +1,7 @@
 import { dutyProblem, instructionProblem, instructionValues, tactics } from './match-tactics.js';
 import { formationCoordinates, formations, formationSlots, mirrorLineup, setDefensiveSlot } from './match-formations.js';
 import { roleProblem, shapeProblem } from './role-selection.js';
+import { takerProblem, takers } from './set-piece-takers.js';
 import { markingProblem, markingTarget } from './marking-targets.js';
 import { individualInstructionProblem, individualValues } from './player-instructions.js';
 import { simulateMatch } from './match-engine.js';
@@ -133,7 +134,7 @@ export function validatePlan(club, plan, opponents = clubs.find(other => other.i
     if (players.filter(player => player.position === position).length !== count)
       return 'This formation requires ' + count + ' ' + position + '.';
   }
-  return dutyProblem(plan.duties, players) ?? individualInstructionProblem(plan.playerInstructions, players) ?? markingProblem(plan.markingTargets, players, opponents.squad) ?? shapeProblem(plan.defensiveFormation)
+  return takerProblem(plan.setPieces, players) ?? dutyProblem(plan.duties, players) ?? individualInstructionProblem(plan.playerInstructions, players) ?? markingProblem(plan.markingTargets, players, opponents.squad) ?? shapeProblem(plan.defensiveFormation)
     ?? roleProblem(plan.playerRoles, plan.formation, plan.defensiveFormation,
       orderedXI(club, plan).map(({id}, slotIndex) => ({id, slotIndex})));
 }
@@ -144,8 +145,10 @@ export function matchTeams(plans, rosters = clubs) {
     const error = validatePlan(club, plan, rosters[1-index]);
     if (error) throw new Error(error);
     const preset = tactics[plan.tactic];
+    const setPieces = takers(plan.setPieces, club.squad);
     const team = { side: index, formation: plan.formation, defensiveFormation: plan.defensiveFormation ?? 'same',
       bench: club.squad.filter(player => !plan.xi.includes(player.id)),
+      ...(Object.keys(setPieces).length && {setPieces}),
       ...instructionValues(plan, preset)
     };
     team.players = orderedXI(club, plan).map((player, slotIndex) => {
