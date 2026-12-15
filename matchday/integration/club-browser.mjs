@@ -615,6 +615,12 @@ test('club market compares the selected player, persists a private shortlist and
   assert.match(state.headers.get('cache-control'),/no-store/);
   assert.equal((await state.json()).eligible.length,0);
   await page.goto(origin);
+  const trial=page.getByRole('link',{name:'Transfer listings'});
+  assert.equal(await trial.getAttribute('href'),'/listings.html');
+  await trial.click();
+  await page.getByRole('heading',{name:'Transfer listings',exact:true}).waitFor();
+  assert.equal(await page.getByRole('link',{name:'Review loan and suspension terms'}).getAttribute('href'),'/buyer-review.html');
+  await page.getByRole('link',{name:'Manager home'}).click();
   await link('Transfer market').click();
   await page.getByText('Maple Albion · owner').waitFor();
   await page.getByText(/cannot be sold or loaned/).waitFor();
