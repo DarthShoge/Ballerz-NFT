@@ -265,7 +265,7 @@ test('Solflare playtest from manager home through name review, appointment, frie
       admin({action:'invite',starts,round:'one',seat});
       await target.reload();await click(target,'Accept funded place');
     }
-    store.office.starters.admin({action:'open',id:'intake',year:1,seed:'a'.repeat(64),commit:digest('reveal','synthetic'),
+    const round=store.office.starters.admin({action:'open',id:'intake',year:1,seed:'a'.repeat(64),commit:digest('reveal','synthetic'),
       entries:[{club:c.id,tier:'lower'},{club:peer.club,tier:'upper'}]});
     await page.reload();await rival.page.reload();
     await page.getByText('Compare players',{exact:true}).waitFor();
@@ -321,8 +321,16 @@ test('Solflare playtest from manager home through name review, appointment, frie
     await page.getByText('This is your saved choice.').waitFor();
     assert.equal(writes,1);
     await page.unroute('**/api/office');
-    const later=openStore(file,()=>Date.now()+2*86400000);
-    try{later.office.starters.admin({action:'publish',id:'intake',secret:'synthetic'});}finally{later.close();}
+    // Use the actual committed deadline, independent of wall-clock adjustments.
+    assert.equal(round.closes-round.opens,2*86400000);
+    let at=round.closes-1;
+    const later=openStore(file,()=>at);
+    try{
+      const publish=()=>later.office.starters.admin({action:'publish',id:'intake',secret:'synthetic'});
+      assert.throws(publish,/Draw closed, early or wrong reveal/);
+      at=round.closes;
+      publish();
+    }finally{later.close();}
     await page.reload();await rival.page.reload();
     const results=await Promise.all([page,rival.page].map(p=>p.getByText(/Draw published/).textContent()));
     assert.ok(results.some(s=>s.includes('won')) && results.some(s=>s.includes('original retained')));
@@ -590,6 +598,37 @@ test('two managers take a saved role plan into the correct squad, team sheet and
   for(const p of [page,other]){
     await p.getByText('Fenwick Stars',{exact:true}).first().waitFor();
     await p.getByText(/Both teams use the same match scale/).waitFor();
+    await p.getByText(/Wide midfielders support earlier/).waitFor();
+    const toggle=p.getByRole('button',{name:'Preview movement'});
+    const pending=p.waitForResponse(r=>r.url().endsWith('/'+a.current().matches[0].id+'/preview'));
+    await toggle.click();
+    const response=await pending;
+    assert.equal(response.status(),200);
+    const preview=await response.json();
+    assert.equal(preview.players.length,11);
+    assert.equal(preview.ball.x,52.5);
+    await p.locator('#shape-preview .preview-ball').waitFor();
+    const markers=await p.locator('#shape-preview [data-pitch-player]').evaluateAll(nodes=>
+      nodes.map(el=>({id:el.dataset.pitchPlayer,bottom:parseFloat(el.style.bottom)})));
+    assert.equal(markers.length,11);
+    const key=p.getByRole('group',{name:'Players in movement preview'});
+    const players=key.getByRole('button');
+    assert.equal(await players.count(),11);
+    assert.equal(await p.locator('#shape-preview .surname:visible').count(),0);
+    const entry=players.nth(5);
+    const chosen=await entry.getAttribute('data-preview-choice');
+    assert.ok(markers.some(m=>m.id===chosen));
+    await entry.click();
+    assert.equal(await p.locator('#role-player').inputValue(),chosen);
+    assert.equal(await entry.getAttribute('aria-pressed'),'true');
+    assert.ok(await entry.evaluate(el=>el===document.activeElement));
+    assert.equal(await p.locator('#shape-preview [aria-pressed=true]').getAttribute('data-pitch-player'),chosen);
+    for(const point of preview.players){
+      const marker=markers.find(m=>m.id===point.id);
+      assert.ok(Math.abs(marker.bottom-(7+point.x/105*86))<0.001);
+    }
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await toggle.click();
     assert.equal(await p.getByText(/Eastport starts/).count(),0);
     await p.getByText('Moor Road',{exact:true}).first().waitFor();
     assert.equal(await p.locator('[data-player^="northbank-"]').count(),0);
@@ -1324,10 +1363,21 @@ test('abandonment separates official scores from played goals and never credits 
     const reports=clubReports(db);
     reports.record('short','league',Date.now(),teams,plans,stopped(['injury']),ids);
     reports.record('both','league',Date.now()+1,teams,plans,stopped(['discipline','injury']),ids);
+    reports.record('practice','friendly',Date.now()+2,teams,plans,stopped(['injury']),ids);
   }finally{db.close();}
   for(const [i,{page,id}] of [home,away].entries()){
+    // Hash navigation resolves before the new report replaces the previous score.
+    // Wait for this club's exact response, then test the rendered result independently.
+    async function openReport(kind,fixture){
+      const query=new URLSearchParams({club:id,kind,fixture});
+      const loaded=page.waitForResponse(origin+'/api/office/report?'+query);
+      await page.goto(origin+'/matches.html#'+query);
+      const response=await loaded;
+      assert.equal(response.status(),200);
+      assert.equal((await response.json()).report.fixture,fixture);
+    }
     for(const fixture of ['short','both']){
-      await page.goto(origin+'/matches.html#club='+id+'&kind=league&fixture='+fixture);
+      await openReport('league',fixture);
       const hero=page.locator('#report .result-hero');
       assert.equal(await hero.locator('h2 strong').textContent(),fixture==='both'?'No official score':i?'3 – 0':'0 – 3');
       assert.ok((await hero.textContent()).includes('Match abandoned · '+(i?'0 – 2':'2 – 0')+' at stoppage'));
@@ -1336,8 +1386,13 @@ test('abandonment separates official scores from played goals and never credits 
       assert.equal(await page.locator('#report .result-goals').first().locator('li').count(),2);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     }
+    await openReport('friendly','practice');
+    const friendly=page.locator('#report .result-hero');
+    await friendly.getByText(/No league points are at stake/).waitFor();
+    assert.equal(await friendly.locator('h2 strong').textContent(),i?'3 – 0':'0 – 3');
+    assert.doesNotMatch(await friendly.textContent(),/determines points/);
     await page.goto(origin+'/matches.html');
     await page.locator('#recent').getByText('Abandoned · No official score').waitFor();
-    assert.equal(await page.locator('#recent [data-outcome=Abandoned]').count(),2);
+    assert.equal(await page.locator('#recent [data-outcome=Abandoned]').count(),3);
   }
 });

@@ -1,6 +1,6 @@
 import {clubs,fixtureRosters} from './football.js';
 import {clubStock} from './starter-stock.js';
-import {friendlyPlan,playingRosters,rateSquad} from './friendly-ratings.js';
+import {friendlyPlan,friendlySetup,playingRosters,rateSquad} from './friendly-ratings.js';
 import {matchPlayer} from './squad-cover.js';
 import {isDeepStrictEqual} from 'node:util';
 import {treasuryJournal} from './treasury-journal.js';
@@ -63,7 +63,7 @@ export function openStore(filename,clock=Date.now) {
         if(squad.active){
           const opposition=clubStock('eastport-practice');
           state.computerRoster={...clubs[1],squad:opposition.map(matchPlayer)};
-          state.friendlyRatings={version:1,sides:[ratings,rateSquad(opposition)]};
+          state.friendlyRatings=friendlySetup(ratings,rateSquad(opposition));
           state.plans[1]=friendlyPlan(playingRosters(state)[1]);
         }
       }

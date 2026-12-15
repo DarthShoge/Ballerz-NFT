@@ -165,17 +165,25 @@ for(const computer of [false,true])test('friendly ratings share the winning fixt
     id=host().matches[0].id;
   }
   for(const [key,side] of computer?[[a,0]]:[[a,0],[b,1]]){
-    const {defaults,friendlyRatingVersion}=await (await ctx.fixture(key,'/'+id)).json();
+    const {defaults,friendlyRatingVersion,friendlyMovementVersion}=await (await ctx.fixture(key,'/'+id)).json();
     assert.equal(friendlyRatingVersion,1);
-    const ready=await ctx.fixture(key,'/'+id+'/ready',{...defaults[side],friendlyRatings:{version:99}});
+    assert.equal(friendlyMovementVersion,2);
+    const ready=await ctx.fixture(key,'/'+id+'/ready',{...defaults[side],friendlyMovement:1,friendlyRatings:{version:99,movement:1}});
     assert.equal(ready.status,200);
     const view=await ready.json();
     assert.equal(view.friendlyRatingVersion,1);
+    assert.equal(view.friendlyMovementVersion,2);
     assert.doesNotMatch(JSON.stringify(view),/"friendlyRatings"|"skillGains"|"trainingId"/);
     assert.ok(view.clubs.every(c=>c.squad.every(p=>Object.values(p.attributes).every(Number.isInteger))));
   }
   const row=store.read(id),state=JSON.parse(row.state),now=Date.now();
   assert.equal(state.friendlyRatings.version,1);
+  assert.equal(state.friendlyRatings.movement,2);
+  assert.ok(state.live.checkpoint.teams.every(t=>t.friendlyMovement===2));
+  assert.ok(state.plans.every(p=>!Object.hasOwn(p,'friendlyMovement')));
+  const changed=structuredClone(state);
+  delete changed.friendlyRatings.movement;
+  assert.equal(store.update(id,row.version,changed),false);
   for(const team of state.live.checkpoint.teams){
     for(const p of [...team.players,...team.bench])assert.deepEqual(p.attributes,state.friendlyRatings.sides[team.side][p.id]);
   }

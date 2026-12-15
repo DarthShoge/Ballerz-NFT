@@ -1,14 +1,14 @@
 // Offline controls for #227. No store, manager keys, server, RPC or adjustable engine probabilities.
 import {pathToFileURL} from 'node:url';
-import {clubs, defaultPlan} from '../src/football.js';
-import {friendlyPlan, playingRosters, rateSquad} from '../src/friendly-ratings.js';
+import {clubs, defaultPlan, formations} from '../src/football.js';
+import {friendlyPlan, friendlySetup, playingRosters, rateSquad} from '../src/friendly-ratings.js';
 import {computerPlan} from '../src/computer-manager.js';
 import {clubStock, stock} from '../src/starter-stock.js';
 import {matchPlayer} from '../src/squad-cover.js';
 import {advanceLiveFixture, startLiveFixture} from '../src/live-fixture.js';
 import {PITCH, attackingX} from '../src/match-pitch.js';
 
-const offsets = {baseline: 0, repeat: 1000, holdout: 10000};
+const offsets = {baseline: 0, repeat: 1000, holdout: 10000, validation: 90000};
 const levels = [0, 150, 200, 250, 300, 400, 500, 650, 850, 1000];
 const interventions = {
   shooting: ['finishing', 'composure'],
@@ -21,7 +21,7 @@ const managers = ['ai', 'fixed', 'mirror', 'equal', 'reverse'];
 
 export function settings(args) {
   const [scenario = 'starter', mode = 'ai', sample = 'baseline', count = '1', model = 'original'] = args;
-  if (args.length > 5 || !['original','ratings','friendly'].includes(model) ||
+  if (args.length > 5 || !['original','ratings','friendly','support'].includes(model) ||
       (model !== 'original' && Object.hasOwn(interventions, scenario)) || !cases.includes(scenario) || !managers.includes(mode) ||
       !Object.hasOwn(offsets, sample) || !/^[1-9]\d{0,2}$/.test(count) || +count > 200)
     throw new Error('Expected scenario, manager mode, sample and 1–200 seeds. See the club scoring guide.');
@@ -77,11 +77,11 @@ function teamStats(report, index, plan) {
     changes: timeline.filter(e => e.side === side && e.type === 'tactics').map(e => [e.minute, e.text])};
 }
 
-function fixture(teams, plans, matchSeed, ai, ratings) {
+function fixture(teams, plans, matchSeed, ai, ratings, model) {
   const [home, away] = teams;
   const state = {officeClub: home.id, officeHome: {...home, active: true}, plans, matchSeed, computerAway: ai,
     ...(ai ? {computerRoster: away} : {awayClub: away.id, officeAway: {...away, active: true}})};
-  if (ratings) state.friendlyRatings = {version:1, sides:ratings};
+  if (ratings) state.friendlyRatings = model === 'support' ? friendlySetup(...ratings) : {version:1, sides:ratings};
   startLiveFixture(state, 1);
   for (let step = 0; state.live && step < 100; step++)
     advanceLiveFixture(state, 1 + step * 60000, {fastForward: true});
@@ -101,7 +101,7 @@ export function* benchmark(args) {
   const ratings = model === 'original' ? null : players.map(rateSquad);
   const opponent = !ratings ? second : playingRosters({officeClub:first.id, officeHome:{...first,active:true},
     computerAway:true, computerRoster:second, friendlyRatings:{version:1,sides:ratings}})[1];
-  const opening = model === 'friendly' ? friendlyPlan(opponent) : computerPlan(opponent);
+  const opening = ['friendly','support'].includes(model) ? friendlyPlan(opponent) : computerPlan(opponent);
   const flip = mode === 'mirror' || mode === 'reverse';
   for (const formation of ['4-4-2', '4-3-3']) for (const style of ['balanced', 'press']) {
     const teams = [first, second];
@@ -111,8 +111,28 @@ export function* benchmark(args) {
     for (let i = 1; i <= count; i++) {
       const seed = (offsets[sample] + i) * 1234;
       yield {scenario, mode, sample, model,
-        ...fixture(teams, plans, seed, mode === 'ai', flip && ratings ? [...ratings].reverse() : ratings)};
+        ...fixture(teams, plans, seed, mode === 'ai', flip && ratings ? [...ratings].reverse() : ratings, model)};
     }
+  }
+}
+
+// Compare all ordered pairs. Both clubs have the free squad. Reuse the same
+// seeds across pairings and preserve the fixed plans through the final whistle.
+export function* formationPairs() {
+  const choices = Object.keys(formations).flatMap(f => ['balanced', 'press'].map(t => [f,t]));
+  for (const home of choices) for (const away of choices) yield [home, away];
+}
+
+export function* formationGames(model, index) {
+  if (!['friendly','support'].includes(model) || !Number.isInteger(index) || index<1 || index>100)
+    throw Error('Use friendly or support and a seed index from 1 to 100.');
+  const players = ['trial','eastport-practice'].map(id=>clubStock(id));
+  const teams = players.map((row,i)=>({id:i?'eastport-practice':'trial',
+    name:i?'Eastport':'Trial',squad:row.map(matchPlayer)}));
+  const ratings = players.map(rateSquad);
+  for (const pair of formationPairs()) {
+    const plans = teams.map((team,i)=>defaultPlan(team,...pair[i]));
+    yield fixture(teams,plans,(50000+index)*1234,false,ratings,model);
   }
 }
 
@@ -133,9 +153,17 @@ export function summary(rows) {
       if (typeof value === 'number') figures[key] = mean(entries.map(team => team[key]));
     sides[side] = figures;
   }
-  return {played: completed.length, abandoned: rows.length - completed.length,
-    goals: mean(goals), shots: mean(completed.map(r => r.home.shots + r.away.shots)),
-    scoreless: goals.filter(g => g === 0).length, scores, ...sides};
+  // Compare exact totals. Rounding the displayed rates can hide a miss at a boundary.
+  const played = completed.length;
+  const shots = completed.map(r => r.home.shots + r.away.shots);
+  const scoreless = goals.filter(g => g === 0).length;
+  function inRange(values, min, max) {
+    const total = values.reduce((a,b) => a+b, 0);
+    return total >= min*played && total <= max*played;
+  }
+  const withinScoringRange = played > 0 && inRange(goals,2,3) && inRange(shots,18,30) && scoreless*5 < played;
+  return {played, abandoned: rows.length - played, withinScoringRange,
+    goals: mean(goals), shots: mean(shots), scoreless, scores, ...sides};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

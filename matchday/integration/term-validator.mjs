@@ -23,7 +23,9 @@ import {termWorld} from './term-world.mjs';
 import {DAY,decodeTerm} from '../src/paid-term.js';
 
 // Choose ports before native runtime execution. Validator tests run sequentially.
-const ports=[randomInt(32000,36400),randomInt(36600,41000),randomInt(41300,45400),randomInt(45500,48000),randomInt(48100,49900),randomInt(50000,51900),randomInt(52000,53900)];
+// Leave 45 ports for each validator. Keep its RPC and gossip sockets away
+// from browser and client ephemeral ports, payouts (18000+) and prospects (29000+).
+const ports=Array.from({length:7},(_,i)=>10000+i*1000+randomInt(950));
 
 // Seed accounts by executing the same source in LiteSVM in the past. No time
 // override, secret test instruction or shortened deadline in the binary.
@@ -60,6 +62,7 @@ test('Agave finalizes renewal, expiry and draw once across a worker restart',{ti
 async function validatorFor(t,world){
  const {svm}=world;
  const port=ports.shift();
+ assert.ok(Number.isInteger(port) && port+45<17000,'Missing dedicated Agave port range');
  const dir=mkdtempSync(join(tmpdir(),'ballerz-contract-'));
  const args=['--ledger',join(dir,'chain'),'--bind-address','127.0.0.1','--rpc-port',String(port),
   '--faucet-port',String(port+2),'--gossip-port',String(port+3),'--dynamic-port-range',(port+4)+'-'+(port+45),'--quiet'];
@@ -79,7 +82,8 @@ async function validatorFor(t,world){
   validator.kill();await stopped.catch(()=>{});rmSync(dir,{recursive:true,force:true});
  });
  for(let i=0;;i++){
-  assert.ok(validator.exitCode===null && i<120,'Agave startup');
+  assert.ok(validator.exitCode===null && !validator.signalCode && i<120,
+    'Agave startup on '+port+' failed: '+(validator.signalCode ?? validator.exitCode ?? 'timeout'));
   try {if(await rpc.getSlot()>=2)break;}catch{}
   await delay(500);
  }

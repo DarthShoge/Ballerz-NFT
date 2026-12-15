@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {defaultPlan,fixtureRosters} from '../src/football.js';
+import {matchReport} from '../src/club-reports.js';
+import {reconcile} from '../test-support/match-reconciliation.mjs';
+import {clubs,defaultPlan,fixtureRosters} from '../src/football.js';
 import {clubStock} from '../src/starter-stock.js';
 import {matchPlayer} from '../src/squad-cover.js';
-import {friendlyAttributes,friendlyPlan,playingRosters,rateSquad} from '../src/friendly-ratings.js';
+import {formationSlots} from '../src/match-formations.js';
+import {tacticalPreview} from '../src/tactical-preview.js';
+import {friendlyAttributes,friendlyPlan,friendlySetup,playingRosters,rateSquad} from '../src/friendly-ratings.js';
 import {startLiveFixture,advanceLiveFixture} from '../src/live-fixture.js';
 import {openStore} from '../src/local-store.js';
 import {a,b,activeClub,setup} from '../test-support/club-office.mjs';
@@ -104,4 +108,98 @@ test('the replay controls isolate the rating change from the pressing plan',()=>
   const mirrored=benchmark(['gap','mirror','baseline','1','friendly']).next().value;
   assert.equal(mirrored.home.style,'press');
   assert.equal(mirrored.away.style,'balanced');
+});
+
+test('wide support follows both attacking shapes, respects a hold duty and never moves an opposing line',()=>{
+  const first=trial();
+  const prior=playingRosters(first);
+  const current=playingRosters({...first,friendlyRatings:friendlySetup(...first.friendlyRatings.sides)});
+  for(const side of [0,1])for(const formation of ['4-4-2','4-5-1','4-3-3','4-2-3-1']){
+    const plan=defaultPlan(prior[side],formation);
+    const preview=(teams,phase='inPossession',instructions=plan)=>
+      tacticalPreview({side,plan:instructions,phase,zone:'midfield'},teams).players;
+    const before=preview(prior),after=preview(current);
+    const slots=formationSlots[formation];
+    assert.equal(after.length,11);
+    for(const p of after){
+      const slot=slots[p.slotIndex];
+      const old=before.find(q=>q.id===p.id);
+      const delta=p.x-old.x;
+      const mid=['LM','RM'].includes(slot),forward=['LW','RW'].includes(slot);
+      if(!mid && !forward){assert.equal(delta,0);continue;}
+      assert.ok(Math.abs(delta-(mid?17:-9))<0.00001,slot+' '+delta);
+      const hold={...plan,duties:{[p.id]:'hold'}};
+      const x=teams=>preview(teams,'inPossession',hold).find(q=>q.id===p.id).x;
+      assert.equal(x(current),x(prior));
+    }
+    assert.deepEqual(preview(current,'outOfPossession'),preview(prior,'outOfPossession'));
+  }
+});
+
+test('movement stays with the fixture across save and restore, outside competitive or forged plans',()=>{
+  const prior=trial(),current=structuredClone(prior);
+  current.friendlyRatings=friendlySetup(...current.friendlyRatings.sides);
+  prior.plans[0].friendlyMovement=2;
+  startLiveFixture(prior,1);
+  assert.ok(prior.live.checkpoint.teams.every(team=>!team.friendlyMovement));
+  for(const movement of [null,1,3,'2',{},false])
+    assert.throws(()=>playingRosters({...current,friendlyRatings:{...current.friendlyRatings,movement}}),/Unexpected/);
+  assert.throws(()=>playingRosters({...current,schedule:{competition:'league'}}),/Unexpected/);
+  startLiveFixture(current,1);
+  assert.ok(current.live.checkpoint.teams.every(t=>t.friendlyMovement===2));
+  advanceLiveFixture(current,60001,{fastForward:true});
+  const copy=JSON.parse(JSON.stringify(current));
+  const final=finish(current);
+  assert.deepEqual(JSON.parse(JSON.stringify(final)),JSON.parse(JSON.stringify(finish(copy))));
+  assert.notDeepEqual(final.actions,finish(prior).actions);
+});
+
+test('an unplayed friendly with original ratings keeps its movement through a server restart',async t=>{
+  const ctx=setup(t),club=activeClub(ctx,a,'Chapel Town');
+  const {id}=await (await ctx.fixture(a,'',{opponent:'computer',clubId:club.id})).json();
+  const db=ctx.track(new DatabaseSync(ctx.file));
+  db.prepare("UPDATE fixtures SET state=json_remove(state,'$.friendlyRatings.movement') WHERE id=?").run(id);
+  ctx.restart();
+  const view=await (await ctx.fixture(a,'/'+id)).json();
+  assert.equal(view.friendlyRatingVersion,1);
+  assert.equal(view.friendlyMovementVersion,undefined);
+  const path='/'+id+'/preview';
+  const query={plan:view.defaults[0],phase:'inPossession',zone:'midfield'};
+  assert.deepEqual(await (await ctx.fixture(a,path,query)).json(),
+    await (await ctx.fixture(a,path,{...query,friendlyMovement:2,plan:{...query.plan,friendlyMovement:2}})).json());
+  assert.equal((await ctx.fixture(a,'/'+id+'/ready',{...query.plan,friendlyMovement:2})).status,200);
+  const game=JSON.parse(db.prepare('SELECT state FROM fixtures WHERE id=?').get(id).state);
+  assert.ok(game.live.checkpoint.teams.every(t=>!t.friendlyMovement));
+});
+
+test('fresh seed blocks compare support to the original friendly without changing the computer plan',()=>{
+  const run=model=>benchmark(['starter','ai','validation','1',model]).next().value;
+  const original=run('friendly'),support=run('support');
+  assert.equal(support.seed,90001*1234);
+  assert.equal(support.seed,original.seed);
+  assert.equal(support.away.style,'press');
+  assert.equal(support.away.formation,original.away.formation);
+  assert.deepEqual(run('support'),support);
+  assert.notDeepEqual(support.home,original.home);
+});
+
+test('an original friendly still stops at six and keeps one real goal after the movement update',()=>{
+  const roster=['trial','eastport-practice'].map(id=>clubStock(id));
+  const home={id:'trial',name:'Trial',active:true,squad:roster[0].map(matchPlayer)};
+  const away={...clubs[1],squad:roster[1].map(matchPlayer)};
+  const state={officeClub:home.id,officeHome:home,computerAway:true,computerRoster:away,
+    friendlyRatings:{version:1,sides:roster.map(rateSquad)},matchSeed:111250036};
+  const teams=playingRosters(state);
+  state.plans=[defaultPlan(home,'4-4-2','press'),friendlyPlan(teams[1])];
+  startLiveFixture(state,1);
+  const result=finish(state);
+  assert.equal(result.kind,'abandoned');
+  assert.deepEqual(result.stoppage[1],{active:6,dismissed:3});
+  assert.deepEqual(result.abandonmentEligible,[true,false]);
+  assert.deepEqual(result.score,[3,0]);
+  assert.deepEqual(result.playedScore,[1,0]);
+  const report=matchReport('natural','friendly',1,teams,state.plans,result,0);
+  assert.equal(report.goals.length,1);
+  assert.equal(report.playerOfTheMatch,undefined);
+  reconcile(result);
 });

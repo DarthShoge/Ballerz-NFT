@@ -22,7 +22,8 @@ import {GAME_YEAR_MS} from '../src/world-clock.js';
 test('S13 finalizes one committed title, recovers its journal, scouts three games and proves retirement',{timeout:155000},async t=>{
   const dir=mkdtempSync(join(tmpdir(),'ballerz-scout-')),file=join(dir,'fixtures.sqlite');
   const issuer=Keypair.generate(),key=Keypair.generate();
-  const port=randomInt(52300,55000),programs=process.env.SOLANA_TEST_PROGRAM_DIR;
+  // Keep the entire validator range below Linux ephemeral ports and above payouts.
+  const port=randomInt(29000,30000),programs=process.env.SOLANA_TEST_PROGRAM_DIR;
   const validator=spawn(process.env.SOLANA_TEST_VALIDATOR,[
     '--ledger',join(dir,'ledger'),'--bind-address','127.0.0.1','--rpc-port',String(port),
     '--gossip-port',String(port+3),'--faucet-port',String(port+2),'--dynamic-port-range',(port+4)+'-'+(port+45),

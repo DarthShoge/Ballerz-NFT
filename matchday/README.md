@@ -37,6 +37,45 @@ The league desk checks the submitted sheets, deadlines, stand-in allowance and p
 
 Run `node --test test/fixture-outcomes.test.mjs` for points, readiness, player reports and payments. The same [14 scenarios](test-support/fixture-outcomes.mjs) drive the signed LiteSVM checks in `integration/treasury-runtime.mjs`, including retries and both club balances.
 
+## Wide support in club friendlies
+
+New first-team friendlies use [the same scoring target and rating scale](../docs/studio/club-scoring.md) with a second movement model. Choose **In possession**, then **Preview movement** and **Middle third**. Compare the wide players in 4-4-2 and 4-3-3. Wide midfielders offer an earlier forward pass. Wide forwards come closer to the ball in build-up. Hold duties and the defending shape keep their previous movement. Club profiles, finishing calculations, registration and payment evidence are unchanged. Each team still makes its own decisions. There is no adjustment for the score, club strength or formation name.
+
+The server saves the model alongside the two rating maps when the fixture is created. An accepted invitation and a computer friendly use the same rules for both teams. Fixtures without the movement flag retain the previous simulation, even before kickoff. The change is limited to new first-team friendlies. Practice, league, cup and qualifier matches stay on their existing movement rules.
+
+### Reproduce the comparisons
+
+From `matchday` with Node 24, run these commands individually. Each of the first two runs simulates 7,840 matches and can take several minutes.
+
+```sh
+node scripts/formation-playtest.mjs friendly 10
+node scripts/formation-playtest.mjs support 10
+node scripts/benchmark-clubs.mjs starter ai validation 200 support --summary
+node scripts/benchmark-clubs.mjs mixed ai validation 200 support --summary
+node scripts/benchmark-clubs.mjs starter equal validation 200 support --summary
+node scripts/replay-clubs.mjs 10 support
+node --test integration/club-scoring.mjs
+```
+
+The formation comparison plays every ordered pair of 14 shapes and two styles, including identical plans, on ten shared seeds (50,001–50,010 multiplied by 1,234). That gives each formation 1,120 team appearances. The original free squads made far more shots with wide forwards. Against the same opponents, the difference in win rate between the highest and lowest formation fell from 51.2 to 24.3 percentage points. This experiment measures the effect of the default plans. Managers can still choose individual roles and make live changes.
+
+| Free squads | Matches | Goals | Shots | Scoreless |
+| --- | ---: | ---: | ---: | ---: |
+| Original friendly movement | 7,840 | 2.36 | 25.57 | 976 |
+| Earlier support | 7,840 | 2.22 | 24.94 | 1,025 |
+
+For the separate `validation` block, multiply 90,001–90,200 by 1,234. The four plans per seed are balanced and pressing 4-4-2 and 4-3-3. Goals and shots below are combined per completed match. Averages exclude interruptions. The original computer control stopped once on seed 111250036, with a 1–0 score and a 3–0 ruling. The regression in `test/friendly-ratings.test.mjs` checks the real goal, six remaining players and three dismissals.
+
+| Validation against the computer | Completed | Goals | Shots | 0–0 |
+| --- | ---: | ---: | ---: | ---: |
+| Original starter control | 799 | 2.36 | 26.70 | 85 |
+| Starter, earlier support | 800 | 2.25 | 22.98 | 88 |
+| Mixed draft, earlier support | 800 | 2.03 | 22.60 | 92 |
+
+The last command checks three 800-game samples offline. It reports the plans separately and tests the pooled target against unrounded totals. It also checks each attempt against the shot outcomes, goals, goalkeeper saves and appearances. A sample with no completed matches fails. This takes longer than the regular unit suite.
+
+The starter sample met the target for each plan individually. Mixed pressing 4-4-2 averaged 1.91 goals. With identical starter tactics on both sides the overall figures were 2.64 goals, 27.28 shots and 61 scoreless games in 800. In that identical-plan sample, pressing 4-3-3 against itself averaged 3.75 goals and 43.06 shots, compared with 2.26 and 20.27 when both used balanced 4-3-3. This is a remaining balance issue. Review individual plans, player development and goalkeeper ratings before considering competitive use. Across 400 equal-plan matches with a 400 squad facing a 200 squad, the stronger team won 219 away and 209 in a second run at home. All 280 controlled replay comparisons matched after checkpoint restores and fast-forward.
+
 ## Scoring playtest
 
 Run `node scripts/benchmark-clubs.mjs starter ai baseline 5 --summary` for a short offline check. The [club scoring guide](../docs/studio/club-scoring.md) lists the controls, agreed local targets and reproducible run sizes.

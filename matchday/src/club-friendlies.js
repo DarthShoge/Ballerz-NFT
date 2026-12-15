@@ -1,6 +1,7 @@
 import {randomUUID,randomBytes} from 'node:crypto';
 import {requireClub as check} from './club-names.js';
 import {sql} from './store.js';
+import {friendlySetup} from './friendly-ratings.js';
 
 // Called inside the signed office transaction. Only the two clubs see an
 // invitation. Both current squads are read together when the guest accepts.
@@ -60,7 +61,7 @@ export function clubFriendlies(db,club,starters){
     const ids=[...home.team.squad,...away.team.squad].map(x=>x.id);
     check(new Set(ids).size===ids.length,'Check player registrations before kick-off.');
     create.run(id,JSON.stringify({officeClub:other.id,awayClub:current.id,officeHome:home.team,officeAway:away.team,
-      friendlyRatings:{version:1,sides:[home.ratings,away.ratings]},
+      friendlyRatings:friendlySetup(home.ratings,away.ratings),
       officeSelection:home.selection,awaySelection:away.selection,managers:[null,null],invite:null,plans:[null,null],
       result:null,formationVersion:2,matchSeed:randomBytes(4).readUInt32LE()}));
   }

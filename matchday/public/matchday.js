@@ -348,6 +348,7 @@ function heading() {
   return '<div class="page-heading"><div><div class="eyebrow">'+(model.friendlySquad?'Club friendly · '+esc(model.friendlySquad):active()?'Ballerz football':'Practice · Demo players')+'</div><h1>Match centre</h1></div><div>'+action+'</div></div>'+
     (model.friendlyRatingVersion===1 && !model.live && !model.result?
       '<p class="hint">Friendly playtest · Both teams use the same match scale. Club attributes stay unchanged.'+
+      (model.friendlyMovementVersion===2?' Wide midfielders support earlier. Wingers drop closer to the ball during build-up.':'')+
       (model.computerAway?' Eastport starts in a pressing 4-4-2.':'')+'</p>':'')+
     (!active() && recent?'<p class="hint" style="margin:-5px 0 12px;text-align:right"><a href="?fixture='+encodeURIComponent(recent)+'">Reopen last fixture</a></p>':'');
 }
@@ -404,6 +405,7 @@ function pitch(club,plan,editable,phase = "inPossession",preview = false) {
   const shape = phaseSlot(tacticsCatalog, plan.formation, plan.defensiveFormation, 0, phase).formation;
   const coordinates = tacticsCatalog.formationCoordinates[shape];
   const depths = coordinates.map(p => p.x), minDepth = Math.min(...depths), maxDepth = Math.max(...depths);
+  const keyButtons = [];
   const players = orderedLineup(club, plan.xi).map((id,index) => {
     const p = club.squad.find(player => player.id === id);
     const slot = phaseSlot(tacticsCatalog, plan.formation, plan.defensiveFormation, index, phase);
@@ -413,13 +415,18 @@ function pitch(club,plan,editable,phase = "inPossession",preview = false) {
     const bottom = preview ? previewBottom(x) : 10 + (x - minDepth) / (maxDepth - minDepth) * 80;
     const options = tacticsCatalog.roleOptions[shape][slot.index][phase];
     const role = options.find(r => r.id === plan.playerRoles?.[id]?.[phase]) ?? options[0];
+    if (preview && editable) keyButtons.push(
+      `<button type="button" aria-controls="team-selection" data-preview-choice="${esc(id)}"
+        aria-label="Choose ${esc(p.name)}, ${esc(position)}" aria-pressed="${selectedRolePlayer === id}">
+        <b>${esc(p.number)}</b><span>${esc(position)} · ${esc(p.name)}</span></button>`);
     const marker = editable ? "button" : "span";
     return `<${marker} class="footballer${editable ? ' editable' : ''}${p.position === 'GK' ? ' keeper' : ''}${editable && selectedRolePlayer === id ? ' selected-player' : ''}"
       style="left:${left}%;bottom:${bottom}%" title="${esc(p.name)} · ${esc(role.label)}" data-pitch-player="${esc(id)}"
       ${editable ? `type="button" data-pick="${esc(id)}" aria-controls="team-selection" aria-pressed="${selectedRolePlayer === id}" aria-label="Select ${esc(p.name)}, ${esc(position)}, ${esc(role.label)}"` : ''}>
       <span class="shirt">${esc(p.number)}</span><span class="surname">${esc(position)} · ${esc(p.name.split(" ").at(-1))}</span></${marker}>`;
   }).join('');
-  return '<div class="pitch formation-pitch side-'+model.clubs.indexOf(club)+'"'+(preview ? ' id="shape-preview"' : '')+'><div class="pitch-art" aria-hidden="true"><i class="box top"></i><i class="box bottom"></i></div>'+players+(preview ? '<i class="preview-ball" aria-label="Ball" role="img" hidden></i>' : '')+'</div>';
+  return '<div class="pitch formation-pitch side-'+model.clubs.indexOf(club)+'"'+(preview ? ' id="shape-preview"' : '')+'><div class="pitch-art" aria-hidden="true"><i class="box top"></i><i class="box bottom"></i></div>'+players+(preview ? '<i class="preview-ball" aria-label="Ball" role="img" hidden></i>' : '')+'</div>'+
+    (keyButtons.length ? '<div role="group" aria-label="Players in movement preview" class="preview-key">'+keyButtons.join('')+'</div>' : '');
 }
 const previewLeft = y => 6 + y / 68 * 88;
 const previewBottom = x => 7 + x / 105 * 86;
@@ -1601,7 +1608,13 @@ app.addEventListener("click",async event=>{
     return;
   }
   if (b.dataset.shapePhase) {shapePhase = b.dataset.shapePhase; render(); return;}
-  if(b.dataset.pick){selectedRolePlayer=b.dataset.pick;render();return;}
+  if(b.dataset.pick || b.dataset.previewChoice){
+    selectedRolePlayer=b.dataset.pick || b.dataset.previewChoice;
+    const attr=b.dataset.pick?'data-pick':'data-preview-choice';
+    render();
+    document.querySelector('['+attr+'="'+CSS.escape(selectedRolePlayer)+'"]')?.focus({preventScroll:true});
+    return;
+  }
   if(!locked() && b.dataset.swap){
     const current = selectedRolePlayer, replacement = b.dataset.swap;
     const squad = model.clubs[side()].squad;
