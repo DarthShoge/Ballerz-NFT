@@ -7,6 +7,7 @@
   <title>Manager home · Ballerz</title>
   <link rel="stylesheet" href="/matchday.css">
   <link rel="stylesheet" href="/home.css">
+  <link rel="stylesheet" href="/club-navigation.css">
 </head>
 <body>
   <header class="mast"><div class="wrap mast-inner">
@@ -14,7 +15,7 @@
     <div class="mast-rule"></div>
     <nav class="club-nav" aria-label="Club management">
       <a href="/" aria-current="page">Manager home</a><a href="/club.html">Club office</a>
-      <a href="/squad.html">Squad</a><a href="/weekly.html">Training</a><a href="/scouting.html">Scouting</a><a href="/my-loans.html">Loans</a>
+      <a href="/squad.html" data-team hidden>Squad</a><a href="/weekly.html">Training</a><a href="/scouting.html">Scouting</a><a href="/my-loans.html">Loans</a>
     </nav>
   </div></header>
   <main class="wrap home">
@@ -31,6 +32,7 @@
           <a id="next"></a>
         </div>
       </section>
+      <nav id="team-nav" hidden></nav>
       <div class="home-grid">
         <section class="home-card" aria-labelledby="heading">
           <h2 id="heading"></h2><div id="summary"></div>

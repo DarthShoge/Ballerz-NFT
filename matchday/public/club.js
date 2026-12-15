@@ -1,5 +1,6 @@
 import {localTime as date} from './club-time.js';
-import {marketPath,squadPath,plannerPath,matchesPath} from './squad-links.js';
+import {clubNavigation} from './club-navigation.js';
+import {squadPath} from './squad-links.js';
 import {preference} from './manager-context.js';
 import {leaguePanel} from './league.js';
 import {squadPanel} from './starters.js';
@@ -77,6 +78,8 @@ function sign(c,action,params={}){
   run(async()=>{
     status.textContent='Check the action and wallet in Solflare before signing.';
     const {address,sign}=await connectLoanWallet();
+    if(address!==data.wallet || address!==document.body.dataset.wallet)
+      throw Error('Reconnect your Ballerz wallet before approving this club change.');
     const nonce=Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('');
     const order={origin:location.origin,wallet:address,epoch:data.epoch,action,id:c?.id??'',rev:c?.rev??0,
       params,nonce,expires:Date.now()+90000};
@@ -84,16 +87,78 @@ function sign(c,action,params={}){
     await api('office',{order,signature:btoa(String.fromCharCode(...bytes))});
     if(action==='accept'){location.reload();return;}
     await refresh('Club office updated.');
+    if(['reserve','replaceReservation','release','appeal'].includes(action) && !c)focusSection('registration');
+    if(action==='squadFree'){
+      const team=data.clubs.find(item=>item.id===c.id && item.role==='owner' && item.squad?.active);
+      if(team){
+        preference(data.wallet).set(team.id);
+        history.replaceState(null,'','#squad-'+team.id);
+        focusSection('squad-'+team.id);
+        status.append(' Your first team is ready. ',Object.assign(el('a','Open my first team'),{href:squadPath(team.id)}));
+      }
+    }
     if(action==='confirm'){
       const owner=data.clubs.find(item=>item.role==='owner');
       if(owner){
         preference(document.body.dataset.wallet).set(owner.id);
         const home=el('a','Go to manager home');home.href='/';
         status.append(' '+owner.name+(c?' renamed. ':' registered. '),home);
-        status.scrollIntoView({block:'center'});
+        if(!c){
+          history.replaceState(null,'','#squad-'+owner.id);
+          focusSection('squad-'+owner.id);
+        }else status.scrollIntoView({block:'center'});
       }
     }
   });
+}
+function focusSection(id){
+  const target=byId(id);
+  if(!target)return;
+  target.tabIndex=-1;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:'start'});
+}
+function steps(index){
+  const list=el('ol');
+  list.className='setup-steps';
+  list.setAttribute('aria-label','Club setup');
+  for(const [i,title] of ['Name','Register','Squad'].entries()){
+    const item=el('li',el('span',i<index?'✓':String(i+1)),title);
+    if(i===index)item.setAttribute('aria-current','step');
+    if(i<index)item.className='complete';
+    list.append(item);
+  }
+  return list;
+}
+function alternative(h){
+  const box=el('div');
+  box.className='alternative';
+  function show({suggestion:name,suggestedHandle:handle}){
+    if(!name || !handle){
+      box.replaceChildren(p('No alternative names available. Refresh the office to check again.'));
+      return;
+    }
+    const more=button('Another suggestion',()=>run(async()=>{
+      const next=await api('office');
+      if(next.hold?.ticket!==h.ticket || next.epoch!==data.epoch){
+        await refresh('Your application changed. Review the current status.');return;
+      }
+      show(next);
+    }),true);
+    const choose=button('Review name change',()=>{
+      box.replaceChildren(el('small','Check before signing'),el('h3','Reserve '+name+' instead?'),
+        p('This withdraws the review for '+h.name+' (@'+h.handle+') and reserves @'+handle+' for 10 minutes. You still need to sign separately to register.'),
+        p('If this name is taken, your existing review stays open.'),
+        button('Sign and replace reservation',()=>sign(null,'replaceReservation',{
+          ticket:h.ticket,previousName:h.name,previousHandle:h.handle,expires:h.expires,name,handle})),
+        button('Keep my review',()=>show({suggestion:name,suggestedHandle:handle}),true));
+      box.querySelector('button').focus();
+    });
+    box.replaceChildren(el('small','Want to play sooner?'),el('h3',name),p('@'+handle),
+      p('This suggestion passed the name check. You can rename your club later and keep the same squad.'),choose,more);
+  }
+  show(data);
+  return box;
 }
 function naming(c){
   const h=data.hold;
@@ -101,8 +166,10 @@ function naming(c){
     if(h.club!==(c?.id??''))return p('Finish your other reservation first.');
     const {name,handle,expires}=h;
     const box=el('div',el('h3',name+' · @'+handle),p((h.ticket?'Under review until ':'Reserved until ')+date(expires)));
-    box.append(p(h.ticket?'Your name needs a review. Wait for a decision in your inbox or release it to choose another name.':
+    box.append(p(h.ticket?(c?'Your rename needs a review. Check your inbox or release the name.':
+      'Your club is not registered yet. To keep this name, wait for a decision in your inbox. If approved, you have 10 minutes to register.'):
       c?'Confirm to update this club. Your squad and club ID stay the same.':'Your club is not registered yet. Sign once more before the reservation expires.'));
+    if(!c && h.ticket)box.append(alternative(h));
     if(!h.ticket)box.append(button(c?'Confirm rename':'Register club',()=>sign(c,'confirm',{name,handle,expires})));
     box.append(button('Release name',()=>sign(c,'release',{handle,expires}),true));
     return box;
@@ -171,15 +238,18 @@ function panel(c){
   if(c.squad && !c.frozen){
     const squad=squadPanel(c,data.now,{el,p,button,details,date,sign});
     squad.id='squad-'+c.id;
-    const profiles=el('a','Open squad and player profiles');
-    profiles.href=squadPath(c.id);squad.prepend(profiles);box.append(squad);
-    if(c.squad.active && !c.frozen){
-      const links=el('p');
-      links.append(Object.assign(el('a','Role planner'),{href:plannerPath(c.id)}),' · ',
-        Object.assign(el('a','Transfer market'),{href:marketPath(c.id)}),' · ',
-        Object.assign(el('a','Matches'),{href:matchesPath(c.id)}));
-      profiles.after(links);
+    if(c.squad.active){
+      const nav=el('nav');
+      clubNavigation(nav,c);
+      squad.prepend(nav);
     }
+    else if(owner){
+      const progress=el('div',steps(2),el('strong',c.name+' is registered'),
+        p('Your permanent club ID is saved. Choose the free squad to open your role planner, market and matches.'));
+      progress.className='club-progress';
+      squad.prepend(progress);
+    }
+    box.append(squad);
   }
   if(owner && !c.frozen)box.append(founderPanel(c,data.founderStats,{el,p,button,details,date,sign}));
   if(c.matches){
@@ -240,7 +310,8 @@ async function refresh(message=''){
     workspace.append(el('section',el('h2','League season'),el('label','Follow a club',pick),target));
   }
   if(!data.clubs.some(c=>c.role==='owner')){
-    const start=el('section',el('h2',data.hold?'Continue registration':'Found your club'),naming(null));
+    const start=el('section',steps(data.hold && !data.hold.ticket?1:0),
+      el('h2',data.hold?.ticket?'Name under review':data.hold?'Finish registration':'Found your club'),naming(null));
     start.id='registration';workspace.prepend(start);
   }
   const alerts=byId('alerts');

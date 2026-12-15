@@ -2,7 +2,8 @@ import {localTime as date} from './club-time.js';
 import {renderCalendar,scoreFor} from './club-calendar.js';
 import {recruitmentStep} from './recruitment.js';
 import {renderFinances} from './club-finances.js';
-import {marketPath,squadPath,plannerPath,matchesPath} from './squad-links.js';
+import {clubNavigation} from './club-navigation.js';
+import {marketPath,squadPath,matchesPath} from './squad-links.js';
 import {homeState,preference,destination,inboxTasks} from './manager-context.js';
 
 const $=id=>document.getElementById(id);
@@ -18,13 +19,14 @@ function row(parent,title,body,href){
 function render(data){
   const {clubs,club:c,state,title,tag,url}=homeState(data,selection.read());
   const {hold}=data;
+  clubNavigation($('team-nav'),c);
   $('practice-roles').hidden=!!c;
   if(c)selection.set(c.id);
   const team=c?.squad,sheet=team?.sheet;
   const deadline=hold && date(hold.expires);
   const instructions={
     new:['New manager','Reserve a name, then confirm it in Solflare to register your club.','Choose a name'],
-    review:['Name under review','Your name is held until '+deadline+'. Wait for a decision before registering.','View reservation'],
+    review:['Name under review','Your club is not registered yet. Keep this name under review until '+deadline+' or choose an available suggestion to start sooner.','View reservation'],
     reserved:['Name reserved','Confirm by '+deadline+' to register this club. Your name is only reserved until you sign.','Finish registration'],
     invitation:['Invitation','Check the proposed role or ownership change before accepting.','Review invitation'],
     frozen:['Club changes paused','An ownership change is pending. Check the handover and recovery deadlines.','Review change'],
@@ -40,11 +42,16 @@ function render(data){
     active:['First team','Review your players, academy reserves and upcoming matches.','Manage squad']
   };
   const [label,guide,action]=instructions[state];
+  const squadNav=document.querySelector('.club-nav a[data-team]');
+  squadNav.hidden=!team || c.frozen;
+  document.querySelector('.club-nav a[href^="/club.html"]').href=c?destination(c):'/club.html';
+  if(team && !c.frozen)squadNav.href=team.active?squadPath(c.id):destination(c,'squad');
   $('role').textContent=[label,tag].filter(Boolean).join('  /  ');
   $('identity').textContent=title;
   $('guidance').textContent=guide;
   $('next').href=url;
   $('next').textContent=action;
+  $('next').setAttribute('aria-label',action);
   $('switch').replaceChildren();
   if(clubs.length>1){
     const picker=document.createElement('select');
@@ -58,18 +65,20 @@ function render(data){
   $('heading').textContent=c?'Club overview':'Registration';
   if(!c){
     const pending=state==='review',reserved=state==='reserved';
-    row(summary,'01   Choose a name',pending?'Review in progress':reserved?'Reserved until '+deadline:'Use a suggestion or enter your own.');
+    row(summary,'01   Choose a name',pending?'Open your reservation to review a different name or wait for a decision.':reserved?'Reserved until '+deadline:'Use a suggestion or enter your own.');
     row(summary,'02   Register your club',reserved?'Ready for your signature.':'Confirm the reservation with your connected wallet.');
     row(summary,'03   Pick your squad','Prepare your first team for the opening cup.');
   }else{
     if(team && !c.frozen){
-      row(summary,'First team',team.active?team.players.length+' registered · '+team.academy.length+' academy reserves':'No active squad yet',team.active?squadPath(c.id):destination(c,'squad'));
+      if(team.active)row(summary,'Players',team.players.length+' registered · '+team.academy.length+' academy reserves');
+      else row(summary,'First team','No active squad yet',destination(c,'squad'));
       if(team.active){
         const plan=team.rolePlan;
-        row(summary,'Role planner',plan?plan.formation+' · '+plan.promises.length+(plan.promises.length===1?' planned role':' planned roles'):
-          team.planStale?'Availability changed. Review your XI.':'Pick an XI and plan minutes or training.',plannerPath(c.id));
-        row(summary,'Transfer market','Compare targets, shortlist prospects and review your own players.',marketPath(c.id));
-        row(summary,'Matches','Prepare your next fixture, play a friendly or resume a match.',matchesPath(c.id));
+        row(summary,'Team plan',plan?plan.formation+' · '+plan.promises.length+(plan.promises.length===1?' planned role':' planned roles'):
+          team.planStale?'Availability changed. Review your XI in Role planner.':'Open Role planner to save an XI and plan minutes or training.');
+        const sellable=team.players.filter(p=>p.mint && p.kind!=='club-bound').length;
+        row(summary,'Recruitment',sellable?sellable+' titled players · '+(c.market?.sales.length??0)+' listed':
+          'Your players stay with the club. Use the transfer market to compare prospects and save a shortlist.');
       }
       if(sheet)row(summary,'vs '+sheet.opponent,sheet.result?scoreFor(sheet):
         'Lineup deadline · '+date(sheet.deadline),destination(c,'squad'));
@@ -110,6 +119,8 @@ async function refresh(){
   clearTimeout(timer);
   $('refresh').disabled=true;
   $('dashboard').hidden=true;
+  document.querySelector('.club-nav a[data-team]').hidden=true;
+  document.querySelector('.club-nav a[href^="/club.html"]').href='/club.html';
   $('switch').replaceChildren();
   $('status').textContent='Checking your club registration…';
   try{

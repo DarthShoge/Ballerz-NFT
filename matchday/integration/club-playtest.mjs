@@ -38,15 +38,18 @@ export async function clubPlaytest(t,database){
     const view=()=>store.office.view(wallet);
     const current=()=>view().clubs.find(c=>c.role==='owner');
     function change(action,params,id=''){
-      const order={origin,wallet,epoch:view().epoch,action,id,rev:id?current().rev:0,params,
+      const order={origin,wallet,epoch:view().epoch,action,id,rev:id?view().clubs.find(c=>c.id===id).rev:0,params,
         nonce:randomBytes(24).toString('hex'),expires:Date.now()+90000};
       store.office.submit(wallet,origin,{order,signature:Buffer.from(sign(Buffer.from(clubMessage(order)))).toString('base64')});
     }
-    change('reserve',{name});
-    const {handle,expires}=view().hold;
-    change('confirm',{name,handle,expires});
-    const {id,squad}=current();
-    change('squadFree',{version:squad.version,offer:squad.free},id);
+    if(name!==null){
+      change('reserve',{name});
+      const {handle,expires}=view().hold;
+      change('confirm',{name,handle,expires});
+      const {id,squad}=current();
+      change('squadFree',{version:squad.version,offer:squad.free},id);
+    }
+    const id=current()?.id;
     const signed=[];
     await page.exposeFunction('signClub',bytes=>{
       const message=Buffer.from(bytes),text=message.toString();

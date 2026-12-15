@@ -2,7 +2,8 @@ import {settlementPanel,transferHistory} from './transfer-review.js';
 import {windowText} from './role-capacity.js';
 import {workspace,signClubAction,Unconfirmed} from './club-workspace.js';
 import {destination} from './manager-context.js';
-import {marketPath,squadPath,matchesPath,plannerPath} from './squad-links.js';
+import {clubNavigation} from './club-navigation.js';
+import {marketPath,squadPath,plannerPath} from './squad-links.js';
 import {marketTerms} from './market-terms.js';
 import {localTime} from './club-time.js';
 
@@ -53,8 +54,7 @@ async function refresh(context,restore){
   let busy=false;
   const url=id=>marketPath(club.id,tab==='Players'?id:null,tab==='Listings'?id:null);
   $('club').textContent=club.name+' · '+club.role;
-  $('links').replaceChildren(link('First team',squadPath(club.id)),link('Role planner',plannerPath(club.id)),
-    link('Matches',matchesPath(club.id)),link('Recruitment desk',destination(club,'recruit')));
+  clubNavigation($('links'),club,marketPath);
   $('headline').textContent=club.name;
   const replies=own.reduce((n,o)=>n+o.interests.length,0);
   $('activity').textContent=own.length+' listed · '+replies+(replies===1?' reply':' replies')+
@@ -229,6 +229,7 @@ async function refresh(context,restore){
     const {list,title,hint}=groups[tab];
     $('heading').textContent=title;
     $('hint').textContent=hint;
+    if(tab==='Recruitment' || tab==='Shortlist')$('hint').append(' ',link('Recruitment desk',destination(club,'recruit')));
     const pos=$('position').value,q=$('search').value.trim().toLowerCase();
     const rows=list.filter(p=>(!pos || p.position===pos) && (p.name+' '+(p.club??'')).toLowerCase().includes(q));
     const current=rows.find(p=>p.id===selected)??rows[0];
