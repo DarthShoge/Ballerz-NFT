@@ -1358,8 +1358,18 @@ test('abandonment separates official scores from played goals and never credits 
     reports.record('practice','friendly',Date.now()+2,teams,plans,stopped(['injury']),ids);
   }finally{db.close();}
   for(const [i,{page,id}] of [home,away].entries()){
+    // Hash navigation resolves before the new report replaces the previous score.
+    // Wait for this club's exact response, then test the rendered result independently.
+    async function openReport(kind,fixture){
+      const query=new URLSearchParams({club:id,kind,fixture});
+      const loaded=page.waitForResponse(origin+'/api/office/report?'+query);
+      await page.goto(origin+'/matches.html#'+query);
+      const response=await loaded;
+      assert.equal(response.status(),200);
+      assert.equal((await response.json()).report.fixture,fixture);
+    }
     for(const fixture of ['short','both']){
-      await page.goto(origin+'/matches.html#club='+id+'&kind=league&fixture='+fixture);
+      await openReport('league',fixture);
       const hero=page.locator('#report .result-hero');
       assert.equal(await hero.locator('h2 strong').textContent(),fixture==='both'?'No official score':i?'3 – 0':'0 – 3');
       assert.ok((await hero.textContent()).includes('Match abandoned · '+(i?'0 – 2':'2 – 0')+' at stoppage'));
@@ -1368,7 +1378,7 @@ test('abandonment separates official scores from played goals and never credits 
       assert.equal(await page.locator('#report .result-goals').first().locator('li').count(),2);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     }
-    await page.goto(origin+'/matches.html#club='+id+'&kind=friendly&fixture=practice');
+    await openReport('friendly','practice');
     const friendly=page.locator('#report .result-hero');
     await friendly.getByText(/No league points are at stake/).waitFor();
     assert.equal(await friendly.locator('h2 strong').textContent(),i?'3 – 0':'0 – 3');
