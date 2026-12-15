@@ -37,6 +37,7 @@ export function matchPlayer(p,i){
     attributes[k]=p.kind==='stand-in'?1:Math.max(1,Math.min(20,Math.round(v*strength/14)+(p.profile===k?2:0)+Math.trunc((p.skillGains?.[k]??0)/1000)));
   }
   return {id:p.id,name:p.name,number:i+1,position:p.position,attributes,
+    ...(p.kind==='stand-in' && {cover:'kickoff'}),
     passing:attributes.passing*5,finishing:attributes.finishing*5,stamina:attributes.stamina*5,
     defending:(attributes.handling??attributes.tackling)*5};
 }
@@ -46,5 +47,6 @@ export function playSheets(sheets,seed,record){
   const rng=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
   const result=simulateMatch(matchTeams(sheets.map(s=>s.plan),teams),rng);
   record?.(teams,result);
-  return {score:result.score,engineVersion:result.engineVersion,kind:result.kind,abandonmentEligible:result.abandonmentEligible};
+  return {score:result.score,engineVersion:result.engineVersion,kind:result.kind,
+    ...(result.playedScore && {playedScore:result.playedScore,stoppage:result.stoppage}),abandonmentEligible:result.abandonmentEligible};
 }

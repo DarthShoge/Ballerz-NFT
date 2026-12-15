@@ -17,6 +17,26 @@ Manager home uses the signed-in wallet to resume registration, select a club and
 
 If your connection drops, the server can keep playing. On return, Ballerz checks your sign-in and club permissions again. A server restart requires a fresh sign-in. Check the match events and team sheet before repeating any instruction. Reconnecting does not submit a pending change. Practice matches use their original browser's manager key and stay outside club form and rewards.
 
+## Match evidence and Player of the Match
+
+[The club award decision](../docs/studio/founder-rules.md#voting-review) puts the match engine in charge of the result. New matches use engine v14. Shots and incidents share one sequence starting at 1. Identify an event by its fixture, event version and sequence. Reports reject repeated numbers, gaps, reordered entries and an award inconsistent with the final performances. A private club view includes only the relevant events and can therefore skip numbers. Existing v13 checkpoints and finished reports keep their original format.
+
+**Playtest rule v1.** Among players with at least one displayed minute, use the highest final rating, then most minutes. If still tied, use the lowest SHA-256 digest of the v1 label, the recorded shot sequence and the player's stable ID. See [the tie calculation](src/match-awards.js). This leaves the match random stream unchanged. Fixture-only AI cover is ineligible. A completed friendly can have a match winner without affecting development, wage evidence or BB. No poll, forfeit or abandonment issues an award.
+
+The full-time pitch report shows the winner. The private report under **Matches** links a current winner from your squad back to their profile. Other clubs' players stay anonymous there. Player form shows the honour for that fixture once, even after a reconnect.
+
+Run `node scripts/replay-clubs.mjs 10` from this directory. This compares 14 formations, two tactics and ten fixed seeds in matched first-team friendlies. Each run checks uninterrupted play against two checkpoint restores with fast-forward, reconciles shots, goals, cards, changes, minutes and xG, and checks both reports. With 280 fixtures, the sample contained 6,566 shots, 588 goals, 1,205 cards and 372 injuries. Ratings tied 53 times, including 20 ties on minutes too. Each side won 140 awards and 48 went to substitutes. These counts describe the sample. They are not selection quotas.
+
+The substitution at 79:30 in seed 49366170 is a rounding regression case. Displayed minutes use the difference between millisecond entry and exit timestamps, rounded once to minutes. The league role ledger keeps millisecond precision. The weekly development cap is unchanged.
+
+## When a league match stops
+
+Open **Matches → Recent results**. An abandoned match shows the official result for the table and the score when play stopped. If both sides fell below seven, both record a loss without an official score. Only real goals, assists and minutes count in the player report. A forfeit before kick-off creates no player statistics.
+
+The league desk checks the submitted sheets, deadlines, stand-in allowance and players left on the field before calculating payments. A side below seven keeps its 8,000 BB base if it would still be short with its dismissed players restored. Abandonments and forfeits pay no result bonus. After a verified disruption on the last reserve date, ready eligible sides can receive the base without recording a match played. This requires the league's incident record. Practice, private friendlies, qualifiers and matches against the computer earn no BB.
+
+Run `node --test test/fixture-outcomes.test.mjs` for points, readiness, player reports and payments. The same [14 scenarios](test-support/fixture-outcomes.mjs) drive the signed LiteSVM checks in `integration/treasury-runtime.mjs`, including retries and both club balances.
+
 ## Scoring playtest
 
 Run `node scripts/benchmark-clubs.mjs starter ai baseline 5 --summary` for a short offline check. The [club scoring guide](../docs/studio/club-scoring.md) lists the controls, agreed local targets and reproducible run sizes.

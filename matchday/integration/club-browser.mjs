@@ -1136,11 +1136,35 @@ test('both managers recover the same live club friendly at half-time after going
   assert.equal(await guest.locator('[data-action="fast-forward"]').count(),0);
   for(let step=0;step<10 && !model.result;step++)model=await move();
   assert.ok(model.result);
-  for(const p of pages){
+  const award=model.result.playerOfTheMatch;
+  const winner=model.result.performances[award.side].find(player=>player.playerId===award.playerId);
+  assert.equal(award.version,1);
+  for(const [side,p] of pages.entries()){
+    const heading=p.getByRole('heading',{name:'Player of the Match',exact:true});
+    await heading.waitFor();
+    assert.ok((await p.locator('.report-stats').textContent()).includes(winner.name));
     await link(p,'Club player ratings').click();
     await p.locator('#report h2').waitFor();
+    await heading.waitFor();
+    const summary=p.locator('#report .match-award p');
+    const label=side===award.side?winner.name:model.clubs[award.side].name+' player';
+    assert.ok((await summary.textContent()).includes(label));
+    await p.reload();
+    await heading.waitFor();
+    assert.equal(await heading.count(),1);
+    assert.ok((await summary.textContent()).includes(label));
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.equal(new URLSearchParams(new URL(p.url()).hash.slice(1)).get('fixture'),id);
   }
+  const owner=pages[award.side];
+  assert.equal(await pages[1-award.side].locator('.match-award a').count(),0);
+  await owner.locator('.match-award a').click();
+  await owner.locator('#profile .player-form summary').filter({hasText:'Friendly'}).click();
+  await owner.locator('#profile .form-award').waitFor();
+  assert.equal(await owner.locator('#profile .form-award').count(),1);
+  await owner.locator('#profile .player-form a').first().click();
+  await owner.locator('#report .match-award').waitFor();
+  assert.equal(new URLSearchParams(new URL(owner.url()).hash.slice(1)).get('fixture'),id);
   assert.deepEqual(home.current().matches.find(m=>m.id===id).score,model.result.score);
   assert.deepEqual(away.current().matches[0].score,[...model.result.score].reverse());
   assert.equal(home.current().form.length,1);
@@ -1285,4 +1309,35 @@ test('set-piece takers follow the club XI, reload, live changes and a substituti
   assert.equal(await apply.isDisabled(),true);
   const replacements=state().live.checkpoint.timeline.filter(e=>e.type==='substitution' && e.outgoingId===ids[3]);
   assert.deepEqual(replacements.map(e=>e.playerId),[sub.incomingId]);
+});
+
+test('abandonment separates official scores from played goals and never credits a draw or an award',async t=>{
+  const {stopped,plans}=await import('../test-support/fixture-outcomes.mjs');
+  const {clubs}=await import('../src/football.js');
+  const {clubReports}=await import('../src/club-reports.js');
+  const {file,manager,origin}=await clubPlaytest(t);
+  const home=await manager('Willow City',360),away=await manager('Harbour Vale',1280);
+  const ids=[home.id,away.id];
+  const teams=clubs.map((c,i)=>({...c,id:ids[i],name:['Willow City','Harbour Vale'][i]}));
+  const db=new DatabaseSync(file);
+  try{
+    const reports=clubReports(db);
+    reports.record('short','league',Date.now(),teams,plans,stopped(['injury']),ids);
+    reports.record('both','league',Date.now()+1,teams,plans,stopped(['discipline','injury']),ids);
+  }finally{db.close();}
+  for(const [i,{page,id}] of [home,away].entries()){
+    for(const fixture of ['short','both']){
+      await page.goto(origin+'/matches.html#club='+id+'&kind=league&fixture='+fixture);
+      const hero=page.locator('#report .result-hero');
+      assert.equal(await hero.locator('h2 strong').textContent(),fixture==='both'?'No official score':i?'3 – 0':'0 – 3');
+      assert.ok((await hero.textContent()).includes('Match abandoned · '+(i?'0 – 2':'2 – 0')+' at stoppage'));
+      assert.equal(await page.locator('#report .match-award').count(),0);
+      await page.getByRole('heading',{name:'Goals before stoppage'}).waitFor();
+      assert.equal(await page.locator('#report .result-goals').first().locator('li').count(),2);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }
+    await page.goto(origin+'/matches.html');
+    await page.locator('#recent').getByText('Abandoned · No official score').waitFor();
+    assert.equal(await page.locator('#recent [data-outcome=Abandoned]').count(),2);
+  }
 });

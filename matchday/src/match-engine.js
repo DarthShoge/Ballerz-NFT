@@ -3,6 +3,7 @@ import { choosePlay, closestPlayer, distanceBetween, goalArea, isActive } from '
 import { breakawayFinish, expectedGoals, reportShotGeometry, resolveShotAttempt, shotDetails } from './match-shot.js';
 import { judgeChallenge } from './match-discipline.js';
 import { matchStatistics } from './match-statistics.js';
+import { ENGINE_VERSION, EVENT_VERSION, nextEvent, playerOfTheMatch } from './match-awards.js';
 import { instructionValues } from './match-tactics.js';
 import {matchRole,roleEffects,slotFamily} from './match-roles.js';
 import {restoreTeamShape} from './match-formations.js';
@@ -11,11 +12,10 @@ import {approachRestart, planRestart, restartSpeed, timeRestartRuns} from './res
 import { defensiveExit, defendDelivery, misplayedBallExit } from './match-deliveries.js';
 import {
   abandonment, applyRequestedSubstitutions, dismissPlayer, injurePlayer, makeFatigueSubstitutions, matchRating, playerPerformance,
-  prepareTeam, replaceUnavailablePlayers, keepsAppearanceOnAbandonment
+  prepareTeam, replaceUnavailablePlayers, keepsAppearanceOnAbandonment, stoppageCounts
 } from './match-rules.js';
 
 const HALF = 45 * 60;
-const ENGINE_VERSION = 13;
 const restartDelay = {kickoff: 17, 'goal-kick': 16, 'throw-in': 13, corner: 19, 'free-kick': 18, offside: 11, penalty: 33};
 const cornerCauseText = {
   'misplayed-ball': 'An overhit ball runs behind the defending team’s own goal. ',
@@ -50,7 +50,7 @@ function matchRuntime(state, rng) {
         this.stoppageDelay += 10;
       }
       if (type === 'injury') this.stoppageDelay += 32;
-      this.timeline.push({...timestamp(this, side), type, text, playerId: player?.id, ...details});
+      this.timeline.push({...timestamp(this, side), type, text, playerId: player?.id, ...details, ...nextEvent(this)});
     }
   });
 }
@@ -61,6 +61,7 @@ export function startMatch(sides, rng, {onMovement,recordLeagueRoles=false} = {}
     nominalEnd: HALF, stoppageDelay: 0,
     possession: 0, possessionTime: [0, 0], score: [0, 0], recordsEscapedChallenges: true,
     stats: Object.fromEntries(statNames.map(stat => [stat, [0, 0]])),
+    eventVersion: EVENT_VERSION,
     events: [], timeline: [], actions: [], carrier: null, restart: null, firstKick: rng() < 0.5 ? 0 : 1
   }, rng);
   // The calibration observer sees actual movement before an action transfers
@@ -543,7 +544,7 @@ function takeShot(game, play, opponents) {
     if (creator) creator.assists++;
   }
   game.events.push({
-    ...timestamp(game, side), possession: game.possession, type, move, zone, xg, playerId: carrier.id, location: origin,
+    ...nextEvent(game), ...timestamp(game, side), possession: game.possession, type, move, zone, xg, playerId: carrier.id, location: origin,
     bodyPart: chance.bodyPart, situation, ...reportShotGeometry(chance),
     ...(play.oneOnOne ? {oneOnOne: true} : {}), ...(chance.finish ? {finish: chance.finish} : {}),
     ...(chance.unguardedGoal ? {unguardedGoal: true} : {}),
@@ -749,6 +750,7 @@ export function liveMatchReport(game) {
     return {defensiveJob: {label, ...(targetName ? {targetName} : {})}};
   }
   return {
+    ...(game.eventVersion && {eventVersion:game.eventVersion,eventCount:game.events.length+game.timeline.length}),
     stats, shots: game.events,
     period: game.period, elapsed: Math.min(HALF, Math.floor(game.second - game.periodStart)),
     added: Math.max(0, Math.ceil((game.second - game.nominalEnd) / 60)), score: game.score,
@@ -768,7 +770,7 @@ export function liveMatchReport(game) {
         condition: Math.round(player.condition), goals: player.goals, cautions: player.cautions, dismissed: Boolean(player.dismissed)})),
       bench: team.bench.map(({id, name, number, position}) => ({id, name, number, position}))
     })),
-    incidents: [...game.timeline, ...game.events].sort((a, b) => a.second - b.second).slice(-7).reverse()
+    incidents: [...game.timeline, ...game.events].sort((a, b) => a.second - b.second || (a.sequence??0) - (b.sequence??0)).slice(-7).reverse()
   };
 }
 
@@ -782,14 +784,21 @@ export function matchResult(game) {
     return summary + (team.pressing === 'high' ? ' Your team won ' + stats.pressRegains[i] + ' balls high up the pitch.' : '');
   });
   const performances = game.teams.map(team => team.players.map(player => ({
-    ...playerPerformance(player, game.second), ...figures.get(player.id), position: player.position, slot: player.slot,
+    ...playerPerformance(player, game.second, Boolean(game.eventVersion)), ...figures.get(player.id), position: player.position, slot: player.slot,
     ...(game.recordLeagueRoles && {roleTimeMs:player.roleTimeMs ?? {}})
   })));
   return {
-    engineVersion: ENGINE_VERSION, durationSeconds: round(game.second), ballInPlaySeconds: round(ballInPlay),
+    // Pre-v14 checkpoints never numbered their opening events. Preserve their
+    // original reporting contract instead of fabricating an award on restore.
+    engineVersion: game.eventVersion ? ENGINE_VERSION : 13,
+    ...(game.eventVersion && {eventVersion:game.eventVersion,eventCount:events.length+timeline.length}),
+    ...(game.eventVersion && !game.abandoned && game.period === 2 && periodEnded(game) &&
+      {playerOfTheMatch:playerOfTheMatch(performances, events)}),
+    durationSeconds: round(game.second), ballInPlaySeconds: round(ballInPlay),
     score, stats, events, timeline, actions, analysis, performances, ...(game.abandoned ?? {}),
     ...(game.recordLeagueRoles && !game.abandoned && {unusedBench:game.teams.map(team=>team.bench.map(p=>p.id))}),
-    ...(game.abandoned ? {abandonmentEligible: game.teams.map(keepsAppearanceOnAbandonment)} : {})
+    ...(game.abandoned ? {abandonmentEligible: game.teams.map(keepsAppearanceOnAbandonment),
+      stoppage: game.teams.map(stoppageCounts)} : {})
   };
 }
 

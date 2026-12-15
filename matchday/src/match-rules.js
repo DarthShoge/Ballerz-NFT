@@ -1,14 +1,14 @@
+import { MINIMUM_PLAYERS, keepsBase } from './match-ruling.js';
 import { isActive } from './match-decisions.js';
 
 const SUBSTITUTION_LIMIT = 5;
 const SUBSTITUTION_WINDOWS = 3;
-const MINIMUM_PLAYERS = 7;
 
-export function keepsAppearanceOnAbandonment(team) {
-  const active = team.players.filter(isActive).length;
-  const dismissals = team.players.filter(player => player.dismissed).length;
-  return active >= MINIMUM_PLAYERS || active + dismissals < MINIMUM_PLAYERS;
+export function stoppageCounts(team) {
+  return {active:team.players.filter(isActive).length,
+    dismissed:team.players.filter(player => player.dismissed).length};
 }
+export const keepsAppearanceOnAbandonment = team => keepsBase(stoppageCounts(team));
 const minimumKeeperAttributes = Object.fromEntries([
   'passing', 'firstTouch', 'dribbling', 'finishing', 'tackling', 'vision', 'decisions', 'composure',
   'offBall', 'positioning', 'workRate', 'pace', 'stamina', 'handling', 'reflexes', 'oneOnOnes', 'crossing', 'aerial'
@@ -140,7 +140,7 @@ function goalkeeperCover(game, team, previousKeeper) {
   if (substitutionAllowed(team, game.second)) {
     const reserve = availableReserve(team, 'GK') ?? {
       id: 'stand-in-' + team.side + '-' + (++team.aiKeepers),
-      name: 'AI goalkeeper ' + team.aiKeepers, attributes: minimumKeeperAttributes
+      name: 'AI goalkeeper ' + team.aiKeepers, cover: 'emergency', attributes: minimumKeeperAttributes
     };
     substitute(game, team, outgoing, reserve, 'GK', previousKeeper);
     return;
@@ -189,10 +189,16 @@ export function abandonment(teams, playedScore) {
   return null;
 }
 
-export function playerPerformance(player, matchEnd) {
+export function playerPerformance(player, matchEnd, millisecondClock = true) {
+  const exit = player.exitedAt ?? matchEnd;
+  // Event timestamps and the role ledger round each boundary separately.
+  const minutes = millisecondClock
+    ? Math.round((Math.round(exit * 1000) - Math.round(player.enteredAt * 1000)) / 60000)
+    : Math.round((exit - player.enteredAt) / 60);
   const {id, name, condition, passes, completedPasses, chancesCreated, shots, goals, assists, saves, regains} = player;
   return {
-    playerId: id, name, minutes: Math.round(((player.exitedAt ?? matchEnd) - player.enteredAt) / 60),
+    ...(player.cover && {cover:player.cover}),
+    playerId: id, name, minutes,
     condition: Math.round(condition), passes, completedPasses, chancesCreated, shots, goals, assists, saves, regains,
     rating: matchRating(player)
   };

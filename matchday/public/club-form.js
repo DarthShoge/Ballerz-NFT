@@ -4,7 +4,7 @@ import {localTime} from './club-time.js';
 const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
 const link=(text,href)=>Object.assign(el('a',text),{href});
 const name={friendly:'Friendly',league:'League',cup:'Opening cup'};
-const score=s=>s.join(' – ');
+const score=s=>s?s.join(' – '):'No official score';
 export const reportPath=(club,kind,fixture)=>matchesPath(club)+'&'+new URLSearchParams({kind,fixture});
 
 // Show the most recent appearances for this club only. A number of minutes
@@ -12,7 +12,8 @@ export const reportPath=(club,kind,fixture)=>matchesPath(club)+'&'+new URLSearch
 export function recentForm(club,player){
   return (club.form??[]).flatMap(game=>{
     const line=game.players.find(row=>row.id===player);
-    return line?[{...line,kind:game.kind,at:game.at,fixture:game.fixture,score:game.score,opponent:game.opponent}]:[];
+    return line?[{...line,kind:game.kind,at:game.at,fixture:game.fixture,score:game.score,opponent:game.opponent,
+      ...(game.ruling && {ruling:game.ruling,playedScore:game.playedScore})}]:[];
   });
 }
 
@@ -56,6 +57,8 @@ export function playerForm(club,player,label){
       row.append(link(score(r.score)+' vs '+r.opponent,reportPath(club.id,kind,r.fixture)),
         el('small',(r.started?'Start':'Sub')+' · '+r.minutes+' min · '+r.rating.toFixed(1)+' rating · '+
         r.goals+' G / '+r.assists+' A'));
+      if(r.ruling)row.append(el('small','Abandoned · '+score(r.playedScore)+' at stoppage'));
+      if(r.playerOfTheMatch)row.append(el('strong','Player of the Match','form-award'));
       part.append(row);
     }
     box.append(part);
@@ -69,8 +72,8 @@ export function recentResults(container,club){
   if(!latest.length)return;
   const list=el('ul');
   for(const game of latest){
-    const [ours,theirs]=game.score;
-    const outcome=ours===theirs?'Draw':ours>theirs?'Win':'Loss';
+    const [ours,theirs]=game.score??[];
+    const outcome=game.ruling?'Abandoned':ours===theirs?'Draw':ours>theirs?'Win':'Loss';
     const row=el('li'),card=link('',reportPath(club.id,game.kind,game.fixture));
     const label=el('small',name[game.kind]+' · '+(game.away?'Away':'Home'));
     card.dataset.outcome=outcome;
@@ -145,14 +148,29 @@ export async function renderReport(container,club,wallet,params){
     const tactic=r.tactic[0].toUpperCase()+r.tactic.slice(1);
     hero.append(el('small',name[kind]+' · '+(r.away?'Away':'Home')+' · '+localTime(r.at)),
       title,el('p',r.formation+' · '+tactic));
+    if(r.ruling)hero.append(el('p','Match abandoned · '+score(r.playedScore)+' at stoppage. '+
+      (r.score?'The official result above determines points.':'Both teams record a loss.')+
+      ' Player statistics reflect time played.'));
     const body=el('div','','result-body'),team=el('div','','result-players');
     team.append(el('h3','Player ratings'));
     for(const p of r.players)team.append(individual(club,p));
     const summary=el('div');
+    const winner=r.playerOfTheMatch;
+    if(winner){
+      const honour=el('section','','match-award');
+      const detail=el('p',winner.ours?'':r.opponent+' player');
+      if(winner.ours){
+        const current=club.squad.players.some(p=>p.id===winner.id);
+        detail.append(current?link(winner.name,squadPath(club.id,winner.id)):el('strong',winner.name),
+          ' · '+winner.rating.toFixed(1)+' / 10 · '+winner.minutes+' min');
+      }
+      honour.append(el('h3','Player of the Match'),detail);
+      summary.append(honour);
+    }
     summary.append(el('h3','Team statistics'),comparison(r),el('p','Your team appears first. Minutes include added time.'));
     if(kind==='friendly')summary.append(el('p','Friendlies pay no BB and do not count towards role promises or player development.'));
     if(r.goals.length){
-      summary.append(el('h3','Goals'));
+      summary.append(el('h3',r.ruling?'Goals before stoppage':'Goals'));
       const list=el('ol','','result-goals');
       const running=[0,0];
       for(const g of r.goals){
@@ -178,7 +196,8 @@ export async function renderReport(container,club,wallet,params){
       }
       summary.append(list);
     }
-    summary.append(el('small','Match engine v'+r.engine));
+    summary.append(el('small','Match engine v'+r.engine+(r.eventVersion?' · Events v'+r.eventVersion:'')+
+      (winner?' · Award v'+winner.version:'')));
     body.append(summary,team);
     const tools=el('div','','report-actions');
     tools.append(close,link('Review XI in role planner',plannerPath(club.id)+'&'+new URLSearchParams({kind,fixture})));

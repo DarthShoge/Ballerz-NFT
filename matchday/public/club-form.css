@@ -1,4 +1,9 @@
 .player-form{margin:14px 0;padding:10px 14px;background:#eef4e5;border:1px solid #ccdac4;border-radius:10px;line-height:1.4;overflow-wrap:anywhere}
+.form-award{display:inline-block;padding:2px 6px;background:#dbf58c;color:#173625;border-radius:4px;font-size:12px}
+.result-body .match-award{padding:12px 16px;border-left:4px solid #698824;background:#eef4e5;border-radius:4px 10px 10px 4px;margin:0 0 20px}
+.result-body .match-award h3{margin:0 0 4px;font-size:1.1rem}
+.match-award p{margin:0;font-variant-numeric:tabular-nums}
+.match-award a{color:#195135;font-weight:700;text-underline-offset:3px}
 .player-form[hidden],#report[hidden]{display:none}
 .player-form small,.player-form a,.result-players small{display:block}
 .player-form small,.result-players small{font-size:13px;color:#4c5d50;font-weight:500;text-transform:none;letter-spacing:normal}

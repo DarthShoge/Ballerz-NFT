@@ -12,7 +12,7 @@ import {lineup,allowance,legalXI,matchPlayer,playSheets} from './squad-cover.js'
 import {requireClub as check} from './club-names.js';
 import {incomingStatus} from './incoming-transfers.js';
 import {wageAllocation,starterClaim} from './founder-admission.js';
-import {appearanceSides} from './appearance-rewards.js';
+import {appearanceSides,leagueAppearanceSides} from './appearance-rewards.js';
 
 const day=86400000;
 const catalogue=stock();
@@ -436,8 +436,9 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const state={schedule:{deadlineAt:g.deadline,kickoffAt:g.league?.kickoff??g.deadline,starter:true},computerAway:!g.sides[1],result,
       plans:sheets.map(s=>s?.plan??null),receivedAt:times,kickoffCover:cover};
     if(g.funded)state.budgetApproval={fixture:id,sides:g.approved,book:g.book};
-    const eligible=season?.void?[0,1].filter(i=>sheets[i] && cover[i].eligible):
-      g.funded || (season && !g.league.neutral)?appearanceSides(state):[];
+    const eligible=season
+      ? (g.league.neutral?[]:leagueAppearanceSides(state,season.void))
+      : (g.funded?appearanceSides(state):[]);
     if(season)state.leagueEligible=eligible;
     g.state=state;g.result=result;
     for(const [i,side] of g.sides.entries()){
