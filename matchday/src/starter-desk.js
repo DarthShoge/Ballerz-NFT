@@ -6,6 +6,7 @@ import {formationSlots,formations} from './match-formations.js';
 import {randomBytes} from 'node:crypto';
 import {PublicKey} from '@solana/web3.js';
 import {stock,clubStock,digest,draw,drawWinner,replace,quote} from './starter-stock.js';
+import {rateSquad} from './friendly-ratings.js';
 import {lineup,allowance,legalXI,matchPlayer,playSheets} from './squad-cover.js';
 import {requireClub as check} from './club-names.js';
 import {incomingStatus} from './incoming-transfers.js';
@@ -159,11 +160,13 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const saved=t.rolePlan;
     if(saved && validPlan(profiles(roster),saved,formations,tactics)){
       const {formation,tactic,xi}=saved;
-      return {active:true,selection:{formation,tactic,xi},squad:roster.map(matchPlayer).filter(p=>!absence[p.id])};
+      return {active:true,selection:{formation,tactic,xi},ratings:rateSquad(roster.filter(p=>!absence[p.id])),
+        squad:roster.map(matchPlayer).filter(p=>!absence[p.id])};
     }
     const {xi,available}=lineup(roster,absence,[fixture,id]);
     const starters=new Set(ids(xi));
-    return {active:!!t.active,squad:[...xi,...available.filter(p=>!starters.has(p.id))].map(matchPlayer)};
+    const players=[...xi,...available.filter(p=>!starters.has(p.id))];
+    return {active:!!t.active,squad:players.map(matchPlayer),...(t.active && {ratings:rateSquad(players)})};
   }
   function sheetData(t,g,formation='4-4-2',atKickoff=false){
     const required=formations[formation];

@@ -1,6 +1,7 @@
 // Offline controls for #227. No store, manager keys, server, RPC or adjustable engine probabilities.
 import {pathToFileURL} from 'node:url';
 import {clubs, defaultPlan} from '../src/football.js';
+import {friendlyPlan, playingRosters, rateSquad} from '../src/friendly-ratings.js';
 import {computerPlan} from '../src/computer-manager.js';
 import {clubStock, stock} from '../src/starter-stock.js';
 import {matchPlayer} from '../src/squad-cover.js';
@@ -19,23 +20,28 @@ const cases = ['starter', 'mixed', 'gap', ...Object.keys(interventions), ...leve
 const managers = ['ai', 'fixed', 'mirror', 'equal', 'reverse'];
 
 export function settings(args) {
-  const [scenario = 'starter', mode = 'ai', sample = 'baseline', count = '1'] = args;
-  if (args.length > 4 || !cases.includes(scenario) || !managers.includes(mode) ||
+  const [scenario = 'starter', mode = 'ai', sample = 'baseline', count = '1', model = 'original'] = args;
+  if (args.length > 5 || !['original','ratings','friendly'].includes(model) ||
+      (model !== 'original' && Object.hasOwn(interventions, scenario)) || !cases.includes(scenario) || !managers.includes(mode) ||
       !Object.hasOwn(offsets, sample) || !/^[1-9]\d{0,2}$/.test(count) || +count > 200)
     throw new Error('Expected scenario, manager mode, sample and 1–200 seeds. See the club scoring guide.');
-  return {scenario, mode, sample, count: +count};
+  return {scenario, mode, sample, count: +count, model};
 }
 
 const mixed = stock().squads.slice(0, 2);
 
-function squad(scenario, side) {
-  if (scenario === 'mixed') return mixed[side].map(matchPlayer);
+function playersFor(scenario, side) {
+  if (scenario === 'mixed') return mixed[side];
   const players = clubStock(side ? 'eastport-practice' : 'trial');
   const ability = scenario === 'gap' ? [200, 400][side] : Number(scenario);
+  return Number.isFinite(ability) ? players.map(p => ({...p, ability})) : players;
+}
+
+function squad(players, scenario) {
   return players.map((p, i) => {
-    if (Number.isFinite(ability)) return matchPlayer({...p, ability}, i);
+    if (!Object.hasOwn(interventions, scenario)) return matchPlayer(p, i);
     const player = matchPlayer(p, i);
-    if (scenario === 'starter' || p.position === 'GK') return player;
+    if (p.position === 'GK') return player;
     // Change only the named outfield skills on both teams. Keep the same keepers.
     const stronger = matchPlayer({...p, ability: 300}, i);
     for (const key of interventions[scenario]) {
@@ -71,10 +77,11 @@ function teamStats(report, index, plan) {
     changes: timeline.filter(e => e.side === side && e.type === 'tactics').map(e => [e.minute, e.text])};
 }
 
-function fixture(teams, plans, matchSeed, ai) {
+function fixture(teams, plans, matchSeed, ai, ratings) {
   const [home, away] = teams;
   const state = {officeClub: home.id, officeHome: {...home, active: true}, plans, matchSeed, computerAway: ai,
     ...(ai ? {computerRoster: away} : {awayClub: away.id, officeAway: {...away, active: true}})};
+  if (ratings) state.friendlyRatings = {version:1, sides:ratings};
   startLiveFixture(state, 1);
   for (let step = 0; state.live && step < 100; step++)
     advanceLiveFixture(state, 1 + step * 60000, {fastForward: true});
@@ -87,18 +94,24 @@ function fixture(teams, plans, matchSeed, ai) {
 }
 
 export function* benchmark(args) {
-  const {scenario, mode, sample, count} = settings(args);
-  const first = {id: 'trial', name: 'Trial', squad: squad(scenario, 0)};
-  const second = {...clubs[1], squad: squad(scenario, 1)};
+  const {scenario, mode, sample, count, model} = settings(args);
+  const players = [0,1].map(side => playersFor(scenario, side));
+  const first = {id: 'trial', name: 'Trial', squad: squad(players[0], scenario)};
+  const second = {...clubs[1], squad: squad(players[1], scenario)};
+  const ratings = model === 'original' ? null : players.map(rateSquad);
+  const opponent = !ratings ? second : playingRosters({officeClub:first.id, officeHome:{...first,active:true},
+    computerAway:true, computerRoster:second, friendlyRatings:{version:1,sides:ratings}})[1];
+  const opening = model === 'friendly' ? friendlyPlan(opponent) : computerPlan(opponent);
   const flip = mode === 'mirror' || mode === 'reverse';
   for (const formation of ['4-4-2', '4-3-3']) for (const style of ['balanced', 'press']) {
     const teams = [first, second];
     const plans = [defaultPlan(first, formation, style),
-      mode === 'equal' || mode === 'reverse' ? defaultPlan(second, formation, style) : computerPlan(second)];
+      mode === 'equal' || mode === 'reverse' ? defaultPlan(second, formation, style) : opening];
     if (flip) {teams.reverse(); plans.reverse();}
     for (let i = 1; i <= count; i++) {
       const seed = (offsets[sample] + i) * 1234;
-      yield {scenario, mode, sample, ...fixture(teams, plans, seed, mode === 'ai')};
+      yield {scenario, mode, sample, model,
+        ...fixture(teams, plans, seed, mode === 'ai', flip && ratings ? [...ratings].reverse() : ratings)};
     }
   }
 }
@@ -130,12 +143,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (args.at(-1) === '--summary') {
     args.pop();
     const rows = [...benchmark(args)];
-    const {scenario, mode, sample, engine} = rows[0];
+    const {scenario, mode, sample, model, engine} = rows[0];
     const plans = {};
     const groups = Object.groupBy(rows, ({home, away}) =>
       [home.formation, home.style, 'v', away.formation, away.style].join(' '));
     for (const [key, group] of Object.entries(groups)) plans[key] = summary(group);
-    console.log(JSON.stringify({scenario, mode, sample, engine, all: summary(rows), plans}, null, 2));
+    console.log(JSON.stringify({scenario, mode, sample, model, engine, all: summary(rows), plans}, null, 2));
   } else {
     for (const row of benchmark(args)) console.log(JSON.stringify(row));
   }

@@ -53,13 +53,14 @@ export function clubFriendlies(db,club,starters){
     check(action==='friendlyAccept' && found.incoming);
     const id=randomUUID();
     const [home,away]=[other,current].map(c=>{
-      const {selection,active,squad}=starters.friendly(c.id,id);
+      const {selection,active,squad,ratings}=starters.friendly(c.id,id);
       check(active);
-      return {selection,team:{id:c.id,name:c.name,shortName:c.handle.slice(0,3).toUpperCase(),active,squad}};
+      return {selection,ratings,team:{id:c.id,name:c.name,shortName:c.handle.slice(0,3).toUpperCase(),active,squad}};
     });
     const ids=[...home.team.squad,...away.team.squad].map(x=>x.id);
     check(new Set(ids).size===ids.length,'Check player registrations before kick-off.');
     create.run(id,JSON.stringify({officeClub:other.id,awayClub:current.id,officeHome:home.team,officeAway:away.team,
+      friendlyRatings:{version:1,sides:[home.ratings,away.ratings]},
       officeSelection:home.selection,awaySelection:away.selection,managers:[null,null],invite:null,plans:[null,null],
       result:null,formationVersion:2,matchSeed:randomBytes(4).readUInt32LE()}));
   }

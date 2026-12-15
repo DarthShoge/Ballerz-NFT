@@ -45,10 +45,11 @@ test('club friendlies pin eligible developed players across preview, kickoff and
   const {id}=register(a,'Field Park');
   const squad=()=>find(a,id).squad;
   const start=async()=>'/'+(await (await fixture(a,'',{opponent:'computer',clubId:id,
-    officeHome:{squad:clubs[0].squad}})).json()).id;
+    friendlyRatings:{version:99,sides:[]},officeHome:{squad:clubs[0].squad}})).json()).id;
   const read=async path=>(await fixture(a,path)).json();
   const preview=await start();
   assert.equal((await read(preview)).friendlySquad,'preview');
+  assert.equal((await read(preview)).friendlyRatingVersion,undefined);
   assert.equal(squad().active,false);
   act(a,'squadFree',{version:squad().version,offer:squad().free},id);
   const gk=squad().players.find(p=>p.position==='GK');
@@ -64,6 +65,9 @@ test('club friendlies pin eligible developed players across preview, kickoff and
   const path=await start(),data=await read(path);
   assert.equal(data.clubs[0].id,id);
   assert.equal(data.friendlySquad,'first team');
+  assert.equal(data.friendlyRatingVersion,1);
+  assert.equal(data.friendlyRatings,undefined);
+  assert.ok(!JSON.stringify(data).includes('skillGains'));
   assert.equal(data.clubs[0].squad.length,17);
   assert.ok(!data.clubs[0].squad.some(p=>p.id===omitted.id));
   assert.deepEqual(data.clubs[0].squad[0].attributes,developed.attributes);

@@ -20,7 +20,15 @@ function setup(t,start=1711111111000){
   let now=start;
   const make=()=>openStore(file,()=>now);
   let store=make();
-  t.after(()=>{store.close();rmSync(dir,{recursive:true,force:true});});
+  // Node runs after hooks in registration order. Close any additional
+  // SQLite connections before removing the test directory on Windows.
+  const connections=[];
+  function track(connection){connections.push(connection);return connection;}
+  t.after(()=>{
+    for(const connection of connections)connection.close();
+    store.close();
+    rmSync(dir,{recursive:true,force:true});
+  });
   const view=key=>store.office.view(addr(key));
   const find=(key,id)=>view(key).clubs.find(c=>c.id===id);
   function signed(key,action,params={},id=''){
@@ -42,7 +50,7 @@ function setup(t,start=1711111111000){
     return fixtureApi(new Request(origin+'/api/fixtures'+path,{headers:{authorization:'Bearer club'},
       method:data?'POST':'GET',body:JSON.stringify(data)}),store,{wallet:addr(key)});
   }
-  return {file,view,find,signed,submit,act,register,fixture,advance:ms=>{now+=ms;},
+  return {file,track,view,find,signed,submit,act,register,fixture,advance:ms=>{now+=ms;},
     restart(){store.close();store=make();},get office(){return store.office;},get training(){return store.training;}};
 }
 

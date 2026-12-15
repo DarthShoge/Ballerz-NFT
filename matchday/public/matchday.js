@@ -330,6 +330,9 @@ function heading() {
   if(model.friendlySquad)action='<a class="secondary" href="'+esc(matchesPath(model.clubs[model.side].id))+'">Club matches</a> '+action;
   const recent=getStored(localStorage,scope+"last");
   return '<div class="page-heading"><div><div class="eyebrow">'+(model.friendlySquad?'Club friendly · '+esc(model.friendlySquad):active()?'Ballerz football':'Practice · Demo players')+'</div><h1>Match centre</h1></div><div>'+action+'</div></div>'+
+    (model.friendlyRatingVersion===1 && !model.live && !model.result?
+      '<p class="hint">Friendly playtest · Both teams use the same match scale. Club attributes stay unchanged.'+
+      (model.computerAway?' Eastport starts in a pressing 4-4-2.':'')+'</p>':'')+
     (!active() && recent?'<p class="hint" style="margin:-5px 0 12px;text-align:right"><a href="?fixture='+encodeURIComponent(recent)+'">Reopen last fixture</a></p>':'');
 }
 function scheduleTiming() {

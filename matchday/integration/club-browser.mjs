@@ -360,6 +360,7 @@ test('Solflare playtest from manager home through name review, appointment, frie
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.getByRole('button',{name:'Play club friendly'}).click();
     await page.locator('.team-name').filter({hasText:'Hazel Athletic'}).waitFor();
+    await page.getByText(/Eastport starts in a pressing 4-4-2/).waitFor();
     const mobile=page.viewportSize();
     await page.setViewportSize({...mobile,width:1440});
     const shirtRatio=await textContrast(page.locator('.selected-player > .shirt'));
@@ -580,6 +581,8 @@ test('two managers take a saved role plan into the correct squad, team sheet and
   await link(other,'Resume last friendly').click();
   for(const p of [page,other]){
     await p.getByText('Fenwick Stars',{exact:true}).first().waitFor();
+    await p.getByText(/Both teams use the same match scale/).waitFor();
+    assert.equal(await p.getByText(/Eastport starts/).count(),0);
     await p.getByText('Moor Road',{exact:true}).first().waitFor();
     assert.equal(await p.locator('[data-player^="northbank-"]').count(),0);
   }

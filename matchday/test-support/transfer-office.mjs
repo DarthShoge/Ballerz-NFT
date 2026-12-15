@@ -42,8 +42,7 @@ export function transferOffice(t,{fixture=false,live=false}={}){
   command(b,'marketInterest',{...terms,listing});
   const {interest,buyerHandle}=market().listings[0].interests[0];
   command(a,'marketSelect',{...terms,listing,interest,buyer:buyer.id,buyerHandle});
-  const db=new DatabaseSync(ctx.file);
-  t.after(()=>db.close());
+  const db=ctx.track(new DatabaseSync(ctx.file));
   const now=()=>ctx.view(a).now;
   db.prepare('INSERT INTO world_clock VALUES(1,?)').run(now()-39*day);
   const program=new PublicKey(cfg.program);
