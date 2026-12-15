@@ -1,4 +1,5 @@
 import {DatabaseSync} from 'node:sqlite';
+import {textContrast} from './text-contrast.mjs';
 import {fundedReceipts} from './starter-receipts.mjs';
 import {digest} from '../src/starter-stock.js';
 import {walletLogin} from './wallet-login.mjs';
@@ -95,6 +96,13 @@ test('Solflare playtest from manager home through name review, appointment, frie
     const returning=await member(390,a);
     await returning.page.goto(origin);
     await returning.page.getByRole('link',{name:'Finish registration'}).waitFor();
+    const viewport=returning.page.viewportSize();
+    for(const width of [390,651,768,821,1440]){
+      await returning.page.setViewportSize({...viewport,width});
+      const ratio=await textContrast(returning.page.locator('#guidance'));
+      assert.ok(ratio>=4.5,'Reservation text at '+width+'px has contrast '+ratio);
+    }
+    await returning.page.setViewportSize(viewport);
     await guardian.page.goto(origin);
     await guardian.page.getByRole('heading',{name:'Start your club'}).waitFor();
     assert.equal(await guardian.page.getByText(/Hazel Vale/).count(),0);
@@ -346,6 +354,11 @@ test('Solflare playtest from manager home through name review, appointment, frie
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.getByRole('button',{name:'Play club friendly'}).click();
     await page.locator('.team-name').filter({hasText:'Hazel Athletic'}).waitFor();
+    const mobile=page.viewportSize();
+    await page.setViewportSize({...mobile,width:1440});
+    const shirtRatio=await textContrast(page.locator('.selected-player > .shirt'));
+    assert.ok(shirtRatio>=4.5,'Selected shirt number has contrast '+shirtRatio);
+    await page.setViewportSize(mobile);
     await page.locator('[data-player="'+selected.id+'"]').first().waitFor();
     assert.equal(await page.locator('[data-player^="northbank-"]').count(),0);
     const fixture=new URL(page.url()).searchParams.get('fixture');
