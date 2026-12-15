@@ -1,3 +1,4 @@
+import {includeSales,clubPayments,auditSales} from './club-sale-ledger.js';
 import {credit} from './founder-runway.js';
 import {Transaction,PublicKey} from '@solana/web3.js';
 import {TOKEN_PROGRAM_ID} from '@solana/spl-token';
@@ -173,6 +174,7 @@ export function treasuryJournal(db){
         }
       }
     }
+    if(network==='test' && db.prepare("SELECT 1 FROM sqlite_schema WHERE name='club_sales'").get())includeSales(db,state);
     return state;
   }
   async function recover(rpc,manifest,job,signature){
@@ -201,7 +203,8 @@ export function treasuryJournal(db){
       totals[k]=money(totals[k]+p.paid);
       for(const f of ['reserved','accrued'])totals[f]=money(totals[f]+p[f]);
     }
-    return {currency:'test BB',...totals,receipts:state.receipts.filter(r=>r.club===club).reverse()};
+    const transfers=clubPayments(state,club);
+    return {currency:'test BB',...totals,...(transfers.length && {transfers}),receipts:state.receipts.filter(r=>r.club===club).reverse()};
   }
   return {recover,wallet,ledger};
 }
@@ -210,6 +213,7 @@ export function treasuryJournal(db){
 // The operator runs this on a quiet ledger, with no other account traffic.
 export async function reconcile(rpc,manifest,state,opening){
   const bank=treasury(manifest);
+  await auditSales(rpc,bank,state);
   for(const proof of state.cashouts??[])ensure(proof.mint===String(bank.bb) && proof.league===String(bank.worker) &&
     proof.program===String(bank.programId) && proof.source===String(bank.clubVault(proof.club)));
   const pools=[...state.pools.values()];

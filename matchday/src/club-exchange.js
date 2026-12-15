@@ -1,6 +1,6 @@
 import {Transaction,PublicKey} from '@solana/web3.js';
 import {isDeepStrictEqual as same} from 'node:util';
-import {requireClub as check} from './club-names.js';
+import {ClubError,requireClub as check} from './club-names.js';
 import {money,reserveQuote} from './club-payroll.js';
 import {clubTradeTransaction} from './club-trade.js';
 import {maximumCost,transferJournal} from './club-transfer-journal.js';
@@ -88,10 +88,43 @@ export function clubExchange(db,atomic,market,admission,finance){
         wire:tx.serialize({requireAllSignatures:false}).toString('base64')};
     });
   }
+  async function reconcile(rpc,manifest,listing,send=false){
+    async function authorized({plan,deal,slot}){
+      try{
+        const fresh=await transferSnapshot(rpc,manifest,deal,slot);
+        return atomic(now=>{
+          admission.advance();
+          check(journal.locked(deal.seller.id)===listing && journal.locked(deal.buyer.id)===listing &&
+            same(deal,market.deal(listing,now,true)));
+          return same(plan,transferPlan(fresh,deal,admission,finance,plan.quoted,now));
+        });
+      }catch(error){
+        if(error instanceof ClubError)return false;
+        throw error;
+      }
+    }
+    const result=await journal.reconcile(rpc,manifest,listing,send?authorized:undefined);
+    if(result?.state!=='confirmed')return result;
+    // A crash here leaves the confirmed receipt and both locks intact. Replay
+    // only this registration transaction, never the economic settlement.
+    return atomic(now=>{
+      const row=pending(listing);
+      check(row?.signature===result.signature);
+      if(row.state==='registered')return journal.status(row);
+      const {receipt}=journal.status(row);
+      check(row.state==='confirmed' && receipt.signature===row.signature);
+      const job=JSON.parse(row.job);
+      check(job.deal.listing===listing && job.deal.sales===job.plan.sales);
+      market.register(job,receipt,now);
+      check(db.prepare("UPDATE club_sales SET state='registered' WHERE signature=? AND state='confirmed'").run(row.signature).changes===1);
+      journal.unlock(listing);
+      return journal.status(pending(listing));
+    });
+  }
   async function relay(rpc,manifest,listing,key){
     if(pending(listing)){
       check(String(key?.publicKey)===manifest.league);
-      return journal.reconcile(rpc,manifest,listing,true);
+      return reconcile(rpc,manifest,listing,true);
     }
     const {quote,job}=atomic(now=>live(listing,now));
     check(quote.seller && quote.buyer,'Both owners must sign the same transaction.');
@@ -110,7 +143,7 @@ export function clubExchange(db,atomic,market,admission,finance){
         'Fresh approval is required after a change of terms.');
       journal.stage(job,tx,key,manifest.maxTotalLamports);
     });
-    return journal.reconcile(rpc,manifest,listing,true);
+    return reconcile(rpc,manifest,listing,true);
   }
-  return {prepare,review,relay,reconcile:journal.reconcile,locked:journal.locked};
+  return {prepare,review,relay,reconcile,locked:journal.locked};
 }

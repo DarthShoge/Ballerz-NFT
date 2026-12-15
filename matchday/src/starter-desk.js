@@ -1,3 +1,4 @@
+import {playerMoves} from './player-moves.js';
 import {tactics} from './football.js';
 import {validPlan} from '../public/club-plan.js';
 import {formationSlots,formations} from './match-formations.js';
@@ -40,6 +41,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     team.version++;
     db.prepare('INSERT OR REPLACE INTO starter_teams VALUES(?,?)').run(team.id,JSON.stringify(team));
   }
+  const moves=playerMoves(db,{read,save,game,readRoster,clock});
   function ensure(id){
     const prior=read(id);
     if(prior)return prior;
@@ -74,6 +76,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
       if(side===null)continue;
       const t=ensure(side);
       check(!t.game || game(t.game).result,'Finish the current fixture first.');
+      delete t.lockedSheet;
       t.game=id;t.sheet=null;if(!league?.neutral)t.active=true;save(t);
     }
     putGame(g);
@@ -148,6 +151,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
   }
   const profiles=roster=>roster.map((p,i)=>({...p,number:i+1,attributes:matchPlayer(p,i).attributes}));
   function friendly(id,fixture){
+    moves.requireClear(id);
     const t=ensure(id);
     const {roster,absence}=readRoster(t,clock());
     const saved=t.rolePlan;
@@ -159,12 +163,17 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const starters=new Set(ids(xi));
     return {active:!!t.active,squad:[...xi,...available.filter(p=>!starters.has(p.id))].map(matchPlayer)};
   }
-  function sheetData(t,g,formation='4-4-2'){
+  function sheetData(t,g,formation='4-4-2',atKickoff=false){
     const required=formations[formation];
     const neutral=g.league?.neutral;
+    const source=t.lockedSheet?.fixture===g.id?{...t,...t.lockedSheet}:t;
+    // Players who joined after the signed submission cannot be selected
+    // automatically as substitutes on that earlier sheet.
+    const snapshot=atKickoff && t.sheet?{...source,roster:source.roster.filter(p=>
+      !p.arrival || (t.sheet.arrivals??[]).includes(p.arrival))}:source;
     const {roster,absence}=neutral
       ?{roster:clubStock('qualifier').map((p,i)=>({...p,id:'temp-'+t.id+'-'+i})),absence:{}}
-      :readRoster(t,Math.min(g.deadline,clock()));
+      :readRoster(snapshot,Math.min(g.deadline,clock()));
     const {xi,available:fit}=lineup(roster,absence,[g.id,t.id],required);
     const cover=allowance(roster,absence,used(t,g.year),required);
     const other=g.sides.find(id=>id!==t.id);
@@ -189,7 +198,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const players=profiles(roster);
     const rolePlan=t.rolePlan && validPlan(players,t.rolePlan,formations,tactics)?t.rolePlan:null;
     const data={version:String(t.version),active:!!t.active,players,academy:t.academy,
-      rolePlan,planStale:!!t.rolePlan && !rolePlan,
+      rolePlan,planStale:!!t.revisitPlan || (!!t.rolePlan && !rolePlan),
       incoming:incomingStatus(db,t.id,clock()).status,
       legal:legalXI(t.roster),projected:legalXI(t.roster.filter(p=>!t.retiring?.includes(p.id))),
       free:digest('free',id,ids(t.roster)),sheet:g?editor(t,g):null,history:t.history,
@@ -212,11 +221,13 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
   }
   function sign(c,action,p,owner){
     const t=ensure(c.id),r=round(t.round),now=clock();
+    moves.requireClear(t.id);
     check(p.version===String(t.version) && !c.pending,'Refresh your squad before signing.');
     if(action==='squadPlan'){
       const plan={formation:p.formation,tactic:p.tactic,xi:p.xi.split(','),promises:p.promises};
       check(t.active && validPlan(profiles(readRoster(t,now).roster),plan,formations,tactics),
         'Review the current squad, positions and role capacity.');
+      delete t.revisitPlan;
       t.rolePlan={...plan,savedAt:now};
       save(t);return;
     }
@@ -252,7 +263,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
         receipt.formation=formation;
         receipt.number=digest('competitive-sheet',receipt.number,formation);
       }
-      t.sheet={receipt};
+      t.sheet={receipt,arrivals:t.roster.filter(p=>p.arrival).map(p=>p.arrival)};
       db.prepare('INSERT INTO starter_receipts VALUES(?,?,?)').run(receipt.number,t.id,JSON.stringify(receipt));
       save(t);return;
     }
@@ -317,7 +328,11 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     });
   }
   function confirm(t){
+    moves.requireClear(t.id);
     const team=order(t);
+    const arrivals=t.roster.filter(p=>p.arrival);
+    check(team.length+arrivals.length<=30 && arrivals.every(p=>team.every(q=>q.id!==p.id && q.mint!==p.mint)),
+      'Reconcile purchased players before replacing the starter squad.');
     check(deliveries(t,team).every(item=>item.title && item.wage),'Wait for finalized title and payroll.');
     // A signed sheet remains valid through its fixture. Finish it before replacing its roster.
     const upcoming=game(t.game);
@@ -334,7 +349,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     t.bought=clock();t.active=true;
     t.academy.push(...t.roster.filter(p=>p.kind==='club-bound' && p.id.startsWith('bound-'+t.id+'-y')));
     delete t.rolePlan;
-    t.roster=team;t.absence={};t.sheet=null;if(!retain)t.game=null;t.retiring=[];
+    t.roster=[...team,...arrivals];t.absence=Object.fromEntries(arrivals.filter(p=>t.absence[p.id]).map(p=>[p.id,t.absence[p.id]]));t.sheet=null;if(!retain)t.game=null;t.retiring=[];
     r.deadline=Math.max(r.deadline,clock()+day);
     db.prepare('UPDATE starter_rounds SET doc=? WHERE id=?').run(JSON.stringify(r),r.id);
     save(t);
@@ -354,9 +369,10 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
       }
       const t=read(side);
       check(t.game===id);
+      if(!g.league?.neutral)moves.requireClear(t.id);
       if(!t.sheet || season?.exits.some(e=>e.club===side && e.at<g.deadline))return null;
       const formation=t.sheet.receipt.formation??'4-4-2';
-      const {xi,fit,cover:required}=sheetData(t,g,formation);
+      const {xi,fit,cover:required}=sheetData(t,g,formation,true);
       const selected=t.sheet.receipt.xi;
       const plan=xi.map((p,j)=>fit.find(x=>x.id===selected[j])??p);
       // Preserve still-eligible selections before filling vacancies.
@@ -437,6 +453,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     if(cmd.action==='confirm')return confirm(t);
     if(cmd.action==='inventory')return view(t.id);
     check(!t.game || game(t.game).result || clock()<game(t.game).deadline);
+    moves.requireClear(t.id);
     const list=cmd.players;
     check(Array.isArray(list) && new Set(list).size===list.length && list.every(k=>t.roster.some(p=>p.id===k)));
     if(cmd.action==='retiring')t.retiring=list;
@@ -451,7 +468,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const t=read(id);
     if(!t)return;
     t.choice=null;
-    delete t.rolePlan;
+    delete t.rolePlan;delete t.revisitPlan;
     // Partly paid titles remain reserved. Only a verified current controller
     // can sign again for the same order after transfer or wallet recovery.
     if(!t.bought && t.approved)t.approved.recheck=true;
@@ -462,17 +479,21 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
   function marketPlayers(id,group,squad){
     const t=read(id);
     const receipts=squad.draw?.settlement;
-    if(!group || !t?.active || !t.bought || t.group!==group || t.approved?.owner!==club(id).owner ||
-       t.approved.recheck || receipts?.length!==18 || !receipts.every(x=>x.title && x.wage))return [];
-    const approved=pack(t);
-    if(t.approved.order!==digest(t.round,t.id,approved))return [];
+    if(!group || !t?.active)return [];
+    const delivered=t.bought && t.group===group && t.approved?.owner===club(id).owner &&
+      !t.approved.recheck && receipts?.length===18 && receipts.every(x=>x.title && x.wage);
+    const approved=delivered?pack(t):[];
+    const original=delivered && t.approved.order===digest(t.round,t.id,approved);
     return squad.players.filter(p=>p.mint && !p.unavailable && !t.retiring?.includes(p.id) &&
-      p.mint===p.trainingId && p.kind!=='club-bound' && approved.some(x=>x.id===p.id && x.mint===p.mint &&
-        x.name===p.name && x.fee===p.fee && x.wage===p.wage && x.position===p.position));
+      p.mint===p.trainingId && p.kind!=='club-bound' && (p.arrival?moves.acquired(id,p,group):
+        original && approved.some(x=>x.id===p.id && x.mint===p.mint && x.name===p.name &&
+          x.fee===p.fee && x.wage===p.wage && x.position===p.position)));
   }
   function transferBasis(id,player){
     // marketPlayers has already rechecked the full signed order and all deliveries.
-    const t=read(id),item=pack(t).find(p=>p.id===player),ledger=treasury.ledger('test');
+    const t=read(id),current=t.roster.find(p=>p.id===player);
+    if(current?.arrival)return moves.basis(id,current);
+    const item=pack(t).find(p=>p.id===player),ledger=treasury.ledger('test');
     const {year,order}=t.approved;
     const payment=ledger.receipts.find(e=>e.club===id && e.purpose==='founderWage' && e.amount===item.wage &&
       e.id===wageAllocation(id,e.recipient,item.wage,{mint:item.mint,year}));
@@ -509,5 +530,5 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     }
     db.prepare('DELETE FROM starter_games WHERE id=?').run(g.id);
   }
-  return {admin,sign,view,friendly,ensure,rotate,payment,marketPlayers,marketTitle,transferBasis,due,league:{assign,release,play,open,publish}};
+  return {moves,admin,sign,view,friendly,ensure,rotate,payment,marketPlayers,marketTitle,transferBasis,due,league:{assign,release,play,open,publish}};
 }

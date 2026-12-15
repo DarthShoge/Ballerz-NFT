@@ -42,7 +42,7 @@ export function clubMarket(db,club,starters,admission){
     for(const {interest} of all('SELECT interest FROM market_interests WHERE buyer=?',id))drop(interest);
     advance(id);
   }
-  function desk(current,now){
+  function desk(current,now,retry){
     const clubs=new Map();
     function side(id){
       if(clubs.has(id))return clubs.get(id);
@@ -66,7 +66,7 @@ export function clubMarket(db,club,starters,admission){
     const listings=[];
     for(const row of all('SELECT * FROM market_offers ORDER BY rowid DESC')){
       const {listing,expires,player,seller}=row;
-      if(db.prepare('SELECT 1 FROM transfer_locks WHERE listing=?').get(listing))continue;
+      if(listing!==retry && db.prepare('SELECT 1 FROM transfer_locks WHERE listing=?').get(listing))continue;
       if(expires<=now){remove(listing);continue;}
       const s=side(seller),p=s.players?.find(x=>x.id===player);
       const terms=JSON.parse(row.terms);
@@ -160,13 +160,13 @@ export function clubMarket(db,club,starters,admission){
   }
   // Revalidate a selected negotiation for the private settlement worker. Legacy
   // choices without a linked selection proof require new approvals.
-  function deal(listing,now){
+  function deal(listing,now,retry=false){
     const row=db.prepare(`SELECT o.seller,i.buyer,i.interest,c.selection FROM market_offers o
       JOIN market_interests i ON i.listing=o.listing AND o.selected=i.interest
       JOIN market_choices c ON c.listing=o.listing AND c.interest=i.interest WHERE o.listing=?`).get(listing);
     check(row,'Select an independent buyer before settlement.');
     const seller=club(row.seller),buyer=club(row.buyer);
-    const offer=desk(seller,now).data.listings.find(o=>o.listing===listing);
+    const offer=desk(seller,now,retry?listing:undefined).data.listings.find(o=>o.listing===listing);
     check(offer?.selected && offer.interests.some(i=>i.interest===row.interest && i.chosen && i.buyer===buyer.id));
     const terms=offer.terms;
     function proof(ref,c,action,extra){
@@ -182,8 +182,21 @@ export function clubMarket(db,club,starters,admission){
     proof(row.interest,buyer,'marketInterest',{listing});
     proof(row.selection,seller,'marketSelect',{listing,interest:row.interest,buyer:buyer.id,buyerHandle:buyer.handle});
     const side=c=>({id:c.id,owner:c.owner,handle:c.handle,group:admission.recruitment(c.id).group});
-    return {listing,interest:row.interest,selection:row.selection,seller:side(seller),buyer:side(buyer),terms,
+    const deal={listing,interest:row.interest,selection:row.selection,seller:side(seller),buyer:side(buyer),terms,
       basis:starters.transferBasis(seller.id,terms.player)};
+    return {...deal,sales:starters.moves.ready(deal).sales};
   }
-  return {act,freeze,activity,deal,remove,advance,view:(c,now)=>desk(c,now).data};
+  function register(job,receipt,now){
+    starters.moves.register(job,receipt,now);
+    const {listing,seller,buyer,terms}=job.deal;
+    remove(listing);
+    for(const side of [seller,buyer]){
+      advance(side.id);
+      const c=club(side.id),other=club(side===seller?buyer.id:seller.id);
+      const text=side===seller?' sold to ':' signed from ';
+      for(const w of [c.owner,c.manager].filter(Boolean))
+        run('INSERT INTO office_notices VALUES(?,?,?)',w,now,terms.name+text+'@'+other.handle+' for '+terms.price+' test BB.');
+    }
+  }
+  return {act,freeze,activity,deal,register,view:(c,now)=>desk(c,now).data};
 }

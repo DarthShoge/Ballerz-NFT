@@ -27,6 +27,13 @@ export function transferJournal(db,atomic){
     CREATE TABLE IF NOT EXISTS club_sales(
       signature TEXT PRIMARY KEY,listing TEXT NOT NULL,state TEXT NOT NULL,charge INTEGER NOT NULL,
       job TEXT NOT NULL,receipt TEXT) STRICT;
+    CREATE TRIGGER IF NOT EXISTS club_sale_keep BEFORE DELETE ON club_sales
+      BEGIN SELECT RAISE(ABORT,'immutable sale'); END;
+    CREATE TRIGGER IF NOT EXISTS club_sale_protect BEFORE UPDATE ON club_sales
+      WHEN NEW.job<>OLD.job OR NEW.signature<>OLD.signature OR NEW.listing<>OLD.listing OR
+        NOT ((OLD.state='pending' AND NEW.state IN ('confirmed','expired','failed')) OR
+             (OLD.state='confirmed' AND NEW.state='registered' AND OLD.receipt IS NEW.receipt AND OLD.charge=NEW.charge))
+      BEGIN SELECT RAISE(ABORT,'invalid settlement transition'); END;
     CREATE UNIQUE INDEX IF NOT EXISTS one_club_sale ON club_sales(listing)
       WHERE state IN ('pending','confirmed','registered');`);
   const run=(q,...args)=>db.prepare(q).run(...args);
@@ -66,7 +73,7 @@ export function transferJournal(db,atomic){
   function status(row){
     return {state:row.state,signature:row.signature,receipt:JSON.parse(row.receipt)};
   }
-  async function reconcile(rpc,manifest,listing,send=false){
+  async function reconcile(rpc,manifest,listing,canSend){
     const row=read(listing);
     if(!row || row.state!=='pending')return row?status(row):null;
     const {plan,deal,blockhash,lastValidBlockHeight,wire,maximum}=JSON.parse(row.job);
@@ -97,7 +104,9 @@ export function transferJournal(db,atomic){
     }
     if(!result){
       const current=read(listing);
-      if(send && current?.state==='pending' && current.signature===signature && atomic(now=>now)<plan.expiry*1000){
+      if(canSend && current?.state==='pending' && current.signature===signature &&
+          atomic(now=>now)<plan.expiry*1000 && await canSend(JSON.parse(row.job)) &&
+          read(listing)?.state==='pending'){
         check(await rpc.sendRawTransaction(bytes,{preflightCommitment:'finalized',maxRetries:0})===signature);
       }
       return status(row);

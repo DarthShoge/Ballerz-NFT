@@ -4,6 +4,8 @@ import {DatabaseSync} from 'node:sqlite';
 import assert from 'node:assert/strict';
 import {saleWorld} from './club-sale-world.mjs';
 import {hash} from '../src/paid-term.js';
+import {treasuryJournal} from '../src/treasury-journal.js';
+import {auditSales} from '../src/club-sale-ledger.js';
 
 function chain({db,a,b,seller,buyer}){
   const seat=({id})=>{
@@ -47,6 +49,12 @@ export async function sponsoredSale(t,rpc,market){
   await assert.rejects(prepare(),/annual wage/);
   const start=Math.floor(Date.now()/1000)-39*86400;
   db.prepare('INSERT INTO world_clock VALUES(1,?)').run(start*1000);
+  const squad=(key,c)=>ctx.find(key,c.id).squad;
+  const savePlan=(key,c,xi)=>ctx.act(key,'squadPlan',{version:squad(key,c).version,
+    formation:'4-4-2',tactic:'press',xi:xi.join(','),promises:[]},c.id);
+  const oldXI=squad(a,seller).players.slice(0,11).map(p=>p.id);
+  savePlan(a,seller,oldXI);
+  const existing=await (await ctx.fixture(a,'',{opponent:'computer',clubId:seller.id})).json();
   const agreement=await prepare();
   const proof=JSON.parse(db.prepare('SELECT evidence FROM player_wage_proofs WHERE mint=?').get(player.mint).evidence);
   assert.equal(proof.annualBB,player.wage);assert.equal(proof.club,seller.id);assert.ok(proof.escrow);
@@ -90,11 +98,53 @@ export async function sponsoredSale(t,rpc,market){
   ctx.restart();
   assert.equal((await rpc.confirmTransaction(sent,'finalized')).value.err,null);
   await assert.rejects(submit({genesis:String(league.publicKey)}));
+  const beforeSeller=squad(a,seller),beforeBuyer=squad(b,buyer);
+  assert.throws(()=>ctx.office.starters.friendly(seller.id,'unsettled'));
+  db.exec(`CREATE TRIGGER fail_second BEFORE INSERT ON starter_teams WHEN NEW.club=(SELECT club FROM starter_teams
+    WHERE json_extract(doc,'$.bought') IS NULL LIMIT 1) BEGIN SELECT RAISE(ABORT,'second roster interrupted'); END`);
+  await assert.rejects(exchange().reconcile(rpc,cfg,listing),/second roster interrupted/);
+  assert.equal(db.prepare('SELECT state FROM club_sales').get().state,'confirmed');
+  assert.equal(db.prepare('SELECT count(*) n FROM club_registrations').get().n,0);
+  assert.equal(squad(a,seller).version,beforeSeller.version);
+  assert.equal(squad(b,buyer).version,beforeBuyer.version);
+  assert.equal(exchange().locked(buyer.id),listing);
+  db.exec('DROP TRIGGER fail_second');ctx.restart();
   const first=await exchange().reconcile(rpc,cfg,listing);
   const second=await submit();
-  assert.deepEqual(first,second);assert.equal(first.state,'confirmed');
+  assert.deepEqual(first,second);assert.equal(first.state,'registered');
+  assert.equal(db.prepare('SELECT count(*) n FROM club_registrations').get().n,1);
+  assert.equal(exchange().locked(seller.id),undefined);assert.equal(exchange().locked(buyer.id),undefined);
+  assert.equal(squad(a,seller).players.length,17);assert.equal(squad(b,buyer).players.length,19);
+  assert.ok(squad(a,seller).planStale);assert.equal(squad(a,seller).rolePlan,null);
+  assert.equal(squad(a,seller).players.some(p=>p.mint===player.mint),false);
+  assert.ok((await (await ctx.fixture(a,'/'+existing.id)).json()).defaults[0].xi.includes(player.id));
+  const arrival=squad(b,buyer).players.find(p=>p.mint===player.mint);
+  assert.equal(arrival.id,player.id);assert.equal(arrival.fee,0);
+  assert.equal(arrival.joinedAt,first.receipt.effective*1000);
+  assert.equal(arrival.trainingId,player.mint);
+  const canTrain=key=>ctx.training.view(addr(key)).teams.some(team=>team.players.some(p=>p.mint===player.mint));
+  assert.equal(canTrain(a),false);assert.equal(canTrain(b),true);
+  assert.ok(!market.market().listings.length);
+  assert.ok(market.market(b).eligible.includes(player.id));
+  const xi=squad(b,buyer).players.slice(0,11).map(p=>p.id);
+  xi[0]=player.id;savePlan(b,buyer,xi);
+  const match=await (await ctx.fixture(b,'',{opponent:'computer',clubId:buyer.id})).json();
+  assert.deepEqual((await (await ctx.fixture(b,'/'+match.id)).json()).defaults[0].xi,xi);
+  assert.ok(!ctx.office.starters.friendly(seller.id,'new-game').squad.some(p=>p.id===player.id));
   assert.equal(first.signature,sent);
+  const ledger=treasuryJournal(db).ledger('test');
   const cost=first.receipt.fee+first.receipt.rent;
+  assert.equal(ledger.fees+ledger.rent,cost);
+  for(const [address,initial] of [[world.buyer.address,504000],[world.seller.address,0],[bank.book,0]]){
+    const observed=Number((await rpc.getTokenAccountBalance(bank.account(address))).value.amount);
+    assert.equal(observed,initial+ledger.changes.get(String(address)));
+  }
+  assert.equal(ledger.sales.length,1);
+  await auditSales(rpc,bank,ledger);
+  await assert.rejects(auditSales(rpc,bank,{...ledger,unresolved:1}));
+  const altered=structuredClone(ledger);
+  altered.sales[0].receipt.price++;
+  await assert.rejects(auditSales(rpc,bank,altered));
   assert.equal(before-await rpc.getBalance(league.publicKey,'finalized'),cost);
   assert.deepEqual(db.prepare('SELECT charge FROM club_sales').all().map(r=>r.charge),[cost]);
   return {sig:sent,plan:JSON.parse(row.job).plan,wages:offer.wages};

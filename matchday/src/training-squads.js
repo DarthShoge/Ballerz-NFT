@@ -19,20 +19,23 @@ export function squads(db,market,week){
     }
     if(!team.managers.includes(managers[0]))throw Error('Conflicting club authority.');
     const proof=digest([id,p.mint,p.player,p.name,p.club,p.authority,p.network,p.lastLoan]);
-    const absence=p.injury?'injury':unavailable.get(p.mint,week)?.reason;
+    const absence=p.inTransit?'Transfer pending':p.injury?'injury':unavailable.get(p.mint,week)?.reason;
     team.players.set(p.mint,{...p,proof,skills:technicalSkills(p.position),absence});
   }
   const rows=db.prepare(`SELECT c.doc,t.doc AS team,l.payroll FROM office_clubs c
     JOIN starter_teams t ON c.id=t.club LEFT JOIN office_payroll_links l ON c.id=l.club`).all();
+  const pending=db.prepare(`SELECT json_extract(s.job,'$.plan.mint') mint FROM club_sales s
+    JOIN transfer_locks l USING(listing) WHERE l.club=? AND s.state IN ('pending','confirmed')`);
   for(const row of rows){
     const c=JSON.parse(row.doc), t=JSON.parse(row.team);
     if(!t.active || c.pending)continue;
+    const moving=pending.get(c.id);
     for(const p of t.roster){
       const {mint}=identity(p);
       if(!mint)continue;
       add('office:'+c.id,c.name,[c.owner,c.manager].filter(Boolean),{
         club:row.payroll??c.id,mint,starter:p,player:p.id,name:p.name,position:p.position,
-        authority:digest(['starter',c.id,c.owner,mint]),injury:t.absence[p.id]==='injury'
+        inTransit:mint===moving?.mint,authority:digest(['starter',c.id,c.owner,mint,...(p.arrival?[p.arrival]:[])]),injury:t.absence[p.id]==='injury'
       });
     }
   }

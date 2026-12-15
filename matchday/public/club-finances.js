@@ -16,6 +16,7 @@ export function ledgerFor(club,now){
     ['income','Club income',w.receipts.filter(r=>!r.restricted)],
     ['providers','Provider payments',w.receipts.filter(r=>r.restricted)]
   ];
+  if(w.transfers?.length)groups.push(['transfers','Player transfers',w.transfers]);
   const snapshot=[];
   let notice='Only the club owner can review and approve a withdrawal.';
   if(f){
@@ -40,6 +41,12 @@ export function ledgerRows(group,query){
   const [key,,rows]=group;
   const withdrawal=key==='withdrawals';
   const search=query.trim().toLowerCase();
+  if(key==='transfers')return rows.map(r=>({
+    title:r.sold?'Player sale · Net proceeds':'Player purchase · Price',amount:bb(r.amount),
+    source:r.sold?'Price '+bb(r.price)+' · Grant repaid '+bb(r.recovered)+' · Written off '+bb(r.writtenOff):
+      'Wages held '+bb(r.reserved)+' · Total committed '+bb(r.price+r.reserved),
+    reference:'Reference · '+r.reference,signature:r.signature
+  })).filter(row=>Object.values(row).some(v=>String(v).toLowerCase().includes(search)));
   return rows.map(r=>({
     amount:bb(r.amount),title:withdrawal?'Owner withdrawal':title(r.purpose),
     source:withdrawal?'Club vault':title(r.source),signature:r.signature,

@@ -92,8 +92,8 @@ export function weeklyTraining(db,clock=Date.now){
         return;
       }
       const p=validTarget(team,order.primary);
-      check(p && typeof order.repeat==='boolean' && (order.backup===null ||
-        (validTarget(team,order.backup) && order.backup.mint!==p.mint)),'Choose eligible players and skills from this squad.');
+      check(p && !p.inTransit && typeof order.repeat==='boolean' && (order.backup===null ||
+        (validTarget(team,order.backup) && !team.players.get(order.backup.mint).inTransit && order.backup.mint!==p.mint)),'Choose eligible players and skills from this squad.');
       if(existing){
         check(existing.terms===JSON.stringify(order),'This reference already belongs to a different booking.');
         return;
@@ -159,6 +159,9 @@ export function weeklyTraining(db,clock=Date.now){
         if(!p || !team.managers.includes(order.wallet) || epoch(order.wallet)!==order.epoch){
           release(id,'released','Training control changed');stop.run(plan.id);continue;
         }
+        // Preserve a booking during ambiguous settlement. A failed sale resumes
+        // the same reservation. A registered move changes training authority.
+        if(p.inTransit || (p.absence && validTarget(team,order.backup)?.inTransit))continue;
         if(plan.lastWeek<week){
           release(id,'released','Game week ended');
           if(!order.repeat){stop.run(plan.id);continue;}
