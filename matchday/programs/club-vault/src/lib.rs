@@ -16,6 +16,7 @@ use solana_program::{
 };
 mod budget;
 mod founder;
+mod resale;
 entrypoint!(process);
 const TOKEN: Pubkey = pubkey!("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const ATA: Pubkey = pubkey!("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
@@ -277,7 +278,7 @@ fn process(program: &Pubkey, a: &[AccountInfo], input: &[u8]) -> ProgramResult {
     let who = match op {
         3 => guardian,
         5 => key(&d, NEXT),
-        8 => *actor.key,
+        8 | 15 => *actor.key,
         13 => *league,
         _ => owner,
     };
@@ -344,8 +345,9 @@ fn process(program: &Pubkey, a: &[AccountInfo], input: &[u8]) -> ProgramResult {
         }
         7 => {
             require(
-                a.len() == 7 && x.len() == 16 && *a[5].owner == TOKEN && *a[5].key != key(&d, BB),
+                a.len() == 8 && x.len() == 16 && *a[5].owner == TOKEN && *a[5].key != key(&d, BB),
             )?;
+            resale::ordinary(program, a[5].key, &a[7])?;
             let mint = a[5].try_borrow_data()?;
             require(
                 mint.len() == 82
@@ -366,14 +368,19 @@ fn process(program: &Pubkey, a: &[AccountInfo], input: &[u8]) -> ProgramResult {
             put(&mut d, PRICE, num(x, 0));
             put(&mut d, EXPIRY, num(x, 8));
         }
-        8 => {
-            require(
-                a.len() == 11
-                    && x.len() == 72
-                    && now < num(&d, EXPIRY)
-                    && num(x, 8) == num(&d, PRICE)
-                    && key(x, 16) == key(&d, TITLE),
-            )?;
+        8 | 15 => {
+            if op == 8 {
+                require(
+                    a.len() == 12
+                        && x.len() == 72
+                        && now < num(&d, EXPIRY)
+                        && num(x, 8) == num(&d, PRICE)
+                        && key(x, 16) == key(&d, TITLE),
+                )?;
+                resale::ordinary(program, &key(x, 16), &a[11])?;
+            } else {
+                require(a.len() == 16 && x.len() == 136)?;
+            }
             let buyer = &a[5];
             let bb = key(&d, BB);
             require(buyer.key != club.key && buyer.owner == program && *actor.key != owner)?;
@@ -391,8 +398,13 @@ fn process(program: &Pubkey, a: &[AccountInfo], input: &[u8]) -> ProgramResult {
                 Pubkey::find_program_address(&[b"club", league.as_ref(), bid.as_ref()], program);
             require(dest == *buyer.key)?;
             put(&mut b, REV, num(x, 0).checked_add(1).ok_or(BAD)?);
-            let title = key(&d, TITLE);
-            let price = num(&d, PRICE);
+            let title = key(x, 16);
+            let price = num(x, 8);
+            let recovered = if op == 15 {
+                resale::settle(program, a, x, &d, &b, now)?
+            } else {
+                0
+            };
             // The league attests the locked annual rate and wage-year boundary.
             // Bind the maximum to the owner's quote, even if settlement is delayed.
             let annual = num(x, 48);
@@ -439,15 +451,14 @@ fn process(program: &Pubkey, a: &[AccountInfo], input: &[u8]) -> ProgramResult {
             put(&mut d, REV, rev.checked_add(1).ok_or(BAD)?);
             drop(d);
             drop(b);
-            move_tokens(
-                &a[6],
-                &a[7],
-                buyer,
-                &bb,
-                club.key,
-                price,
-                &[b"club", league.as_ref(), bid.as_ref(), &[bump2]],
-            )?;
+            let seeds: &[&[u8]] = &[b"club", league.as_ref(), bid.as_ref(), &[bump2]];
+            if recovered > 0 {
+                let book = key(&a[11].try_borrow_data()?, 0);
+                move_tokens(&a[6], &a[13], buyer, &bb, &book, recovered, seeds)?;
+            }
+            if price > recovered {
+                move_tokens(&a[6], &a[7], buyer, &bb, club.key, price - recovered, seeds)?;
+            }
             return move_tokens(
                 &a[8],
                 &a[9],

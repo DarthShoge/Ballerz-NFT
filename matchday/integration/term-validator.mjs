@@ -23,7 +23,7 @@ import {termWorld} from './term-world.mjs';
 import {DAY,decodeTerm} from '../src/paid-term.js';
 
 // Choose ports before native runtime execution. Validator tests run sequentially.
-const ports=[randomInt(32000,36400),randomInt(36600,41000),randomInt(41300,45400),randomInt(45500,48000),randomInt(48100,49900),randomInt(50000,51900)];
+const ports=[randomInt(32000,36400),randomInt(36600,41000),randomInt(41300,45400),randomInt(45500,48000),randomInt(48100,49900),randomInt(50000,51900),randomInt(52000,53900)];
 
 // Seed accounts by executing the same source in LiteSVM in the past. No time
 // override, secret test instruction or shortened deadline in the binary.
@@ -193,4 +193,45 @@ test('Agave reconciles a sold wage hold, preserves the loan share, and enforces 
   const cleared=await read();
   await settle(buyer.instruction('withdraw',cleared,b.publicKey,{balance:2269,amount:1769,expires:Math.floor(Date.now()/1000)+75}),[b]);
   assert.equal((await rpc.getTokenAccountBalance(buyer.treasury)).value.amount,'500');
+});
+
+import {saleWorld} from './club-sale-world.mjs';
+import {clubTradeTransaction,verifyClubTrade,verifyTradeState} from '../src/club-trade.js';
+import {decodeStarterMarker} from '../src/club-vault.js';
+
+test('Agave settles the signed starter sale, recovers the grant and verifies receipts once',{timeout:135000},async t=>{
+  const world=saleWorld(Math.floor(Date.now()/1000)-3,false);
+  const {terms,league,a,b,marker,buyer}=world;
+  const rpc=await validatorFor(t,world),plan={...terms,price:310000};
+  const trade=async patch=>{
+    const tx=clubTradeTransaction({...plan,...patch},(await rpc.getLatestBlockhash('finalized')).blockhash);
+    tx.partialSign(a);tx.partialSign(b);tx.partialSign(league);
+    assert.ok(tx.serialize().length<=1232);
+    return tx;
+  };
+  const bad=await trade({grant:0});
+  await assert.rejects(rpc.sendRawTransaction(bad.serialize()),/Instruction 2: invalid program argument/i);
+  const tx=await trade();
+  const sig=await rpc.sendRawTransaction(tx.serialize());
+  assert.equal((await rpc.confirmTransaction(sig,'finalized')).value.err,null);
+  const result=await rpc.getTransaction(sig,{commitment:'finalized',maxSupportedTransactionVersion:0});
+  const verified=verifyClubTrade(plan,sig,result);
+  assert.equal(verified.proceeds,60000);assert.equal(verified.recovered,250000);
+  assert.equal(verified.reserved,750);assert.ok(verified.fee>0 && verified.rent>0);
+  const [record,hold]=await rpc.getMultipleAccountsInfo([marker,buyer.wage(plan.buyer.rev)]);
+  assert.equal(decodeStarterMarker(record.data).agreement,plan.agreement);
+  const effective=verifyTradeState(plan,record,hold);
+  assert.ok(effective>=plan.quoted && effective<plan.expiry);
+  assert.throws(()=>verifyTradeState({...plan,sales:1},record,hold));
+  assert.throws(()=>verifyTradeState({...plan,annualBB:40000},record,hold));
+  assert.equal(decodeClub((await rpc.getAccountInfo(buyer.address)).data).reserved,750);
+  assert.throws(()=>verifyClubTrade({...plan,price:300000},sig,result));
+  assert.throws(()=>verifyClubTrade(plan,sig,{...result,meta:{...result.meta,fee:0}}));
+  for(const row of result.meta.postTokenBalances){
+    const uiTokenAmount={...row.uiTokenAmount,amount:String(Number(row.uiTokenAmount.amount)+1)};
+    const postTokenBalances=result.meta.postTokenBalances.map(r=>r===row?{...r,uiTokenAmount}:r);
+    assert.throws(()=>verifyClubTrade(plan,sig,{...result,meta:{...result.meta,postTokenBalances}}));
+  }
+  const again=await trade();
+  await assert.rejects(rpc.sendRawTransaction(again.serialize()),/Instruction 2: invalid program argument/i);
 });

@@ -8,6 +8,17 @@ const u64=n=>{
   if(!Number.isSafeInteger(n) || n<0)throw Error('Invalid unsigned club amount.');
   const b=Buffer.alloc(8);b.writeBigUInt64LE(BigInt(n));return b;
 };
+export const starterMarker=(program,mint)=>PublicKey.findProgramAddressSync([Buffer.from('starter'),bytes(mint)],pk(program))[0];
+export function decodeStarterMarker(raw){
+  const d=Buffer.from(raw);
+  if(d.length!==144)throw Error('Unexpected grant marker.');
+  const key=i=>String(pk(d.subarray(i,i+32)));
+  const grant=Number(d.readBigUInt64LE(96)),sales=Number(d.readBigUInt64LE(104));
+  const agreement=key(112)===String(PublicKey.default)?null:key(112);
+  if(!Number.isSafeInteger(sales) || (sales===0?![200000,250000,1000000].includes(grant) || agreement:grant!==0 || !agreement))
+    throw Error('Invalid grant marker.');
+  return {book:key(0),club:key(32),mint:key(64),grant,sales,agreement};
+}
 export function decodeClub(raw){
   const b=Buffer.from(raw);
   if(b.length!==408)throw Error('Unexpected club state.');
@@ -58,12 +69,27 @@ export function clubVault({program,league,bb},id){
       case 'challenge':return ix(4,[]);
       case 'finish':return ix(5,[]);
       case 'handover':return ix(6,[account(p.wallet,false,true)]);
-      case 'list':return ix(7,[account(p.mint),write(vault(p.mint))],u64(p.price),u64(p.expiry));
+      case 'list':return ix(7,[account(p.mint),write(vault(p.mint)),account(starterMarker(program,p.mint))],u64(p.price),u64(p.expiry));
       case 'buy':{
         const buyer=clubVault({program,league,bb},p.buyer.id);
         return ix(8,[write(buyer.address),write(buyer.treasury),write(treasury),write(vault(s.title)),
-          write(buyer.vault(s.title)),write(buyer.wage(p.buyer.rev))],u64(p.buyer.rev),u64(s.price),bytes(s.title),
+          write(buyer.vault(s.title)),write(buyer.wage(p.buyer.rev)),account(starterMarker(program,s.title))],u64(p.buyer.rev),u64(s.price),bytes(s.title),
           u64(p.annualBB),u64(p.end),u64(p.quoted));
+      }
+      case 'founderTrade':{
+        const buyer=clubVault({program,league,bb},p.buyer.id);
+        const seat=k=>PublicKey.findProgramAddressSync([Buffer.from('founder'),bytes(p.book),bytes(k)],programId)[0];
+        if(s.id!==String(pk(id)) || s.owner===p.buyer.owner || p.buyer.owner!==String(pk(actor)) ||
+           s.price || [s,p.buyer].some(c=>c.due || c.league!==String(pk(league)) || c.bb!==String(pk(bb))) ||
+           p.buyer.arrears || p.price<=0 || p.price+p.annualBB>Number.MAX_SAFE_INTEGER ||
+           p.annualBB<3000 || p.annualBB>40000 || p.expiry<=p.quoted || p.expiry>p.quoted+120 ||
+           p.end<=p.quoted || p.end-p.quoted>52*86400 || pk(p.agreement).equals(PublicKey.default))
+          throw Error('Review both clubs and current transfer terms.');
+        return ix(15,[write(buyer.address),write(buyer.treasury),write(treasury),write(vault(p.mint)),
+          write(buyer.vault(p.mint)),write(buyer.wage(p.buyer.rev)),write(starterMarker(program,p.mint)),
+          account(s.owner,false,true),write(ata(pk(bb),pk(p.book),true)),account(seat(id)),account(seat(p.buyer.id))],
+          u64(p.buyer.rev),u64(p.price),bytes(p.mint),u64(p.annualBB),u64(p.end),u64(p.quoted),
+          u64(p.grant),u64(p.expiry),bytes(p.agreement),u64(p.sellerVersion),u64(p.buyerVersion));
       }
       case 'withdraw':return ix(12,[write(treasury),write(ata(pk(bb),pk(s.owner)))],
         u64(p.amount),u64(p.balance),u64(p.expires));

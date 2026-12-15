@@ -117,7 +117,7 @@ pub(super) fn debit(
     let pay = x[0] == 132;
     let i = if pay { 11 } else { 10 };
     let starter = pay && pool[185] == 5;
-    require(a.len() == i + 3 + if starter { 4 } else { 0 } && x.len() == 90)?;
+    require(a.len() == i + 3 + if starter { 5 } else { 0 } && x.len() == 90)?;
     let id = key(pool, 96);
     let owner = verify_club(program, a[0].key, a[4].key, &id, &a[i + 1], num(x, 82))?;
     if pool[185] == 5 {
@@ -167,6 +167,7 @@ pub(super) fn debit(
         require(
             solana_program::hash::hash(product.as_bytes()).to_bytes() == key(x, 34).to_bytes(),
         )?;
+        resale::issue(program, book, a, &id, num(x, 66))?;
         move_tokens(&a[16], &a[17], vendor, title.key, a[i + 1].key, 1, &[])?;
     }
     // Reserve against the cap once. Failed CPIs roll back. Frozen reservations retain their original purpose.

@@ -190,7 +190,7 @@ pub(super) fn run(program: &Pubkey, a: &[AccountInfo], x: &[u8]) -> ProgramResul
         require(x.len() == 74)?;
     }
     let extra = if op == 132 && d[USE] == 5 {
-        7
+        8
     } else if d[USE] >= 5 {
         3
     } else {
