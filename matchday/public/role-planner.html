@@ -5,6 +5,7 @@
   <title>Role planner · Ballerz</title>
   <link rel="stylesheet" href="/matchday.css"><link rel="stylesheet" href="/role-planner.css"><link rel="stylesheet" href="/workspace.css">
   <link rel="stylesheet" href="/club-navigation.css">
+  <link rel="stylesheet" href="/club-form.css">
 </head>
 <body>
   <header class="mast"><div class="wrap mast-inner"><a class="brand" href="/">Ballerz<span>.</span></a>
@@ -15,6 +16,9 @@
     <nav class="plan-links" id="plan-links" aria-label="Club shortcuts" hidden></nav>
     <p id="load" role="status">Loading squads…</p>
     <div id="planner" hidden>
+      <div class="save-plan" hidden id="from-report">
+        <p id="report-note" role="status"></p><button type="button" class="secondary" id="reuse" hidden>Load starting XI</button>
+      </div>
       <div class="team-bar">
         <div><label for="club">Club</label><select id="club"></select></div>
         <div><label for="formation">Formation</label><select id="formation"></select></div>
@@ -37,6 +41,7 @@
         <section class="sheet role-sheet" aria-labelledby="role-heading"><h2 id="role-heading" tabindex="-1">Player role</h2>
           <form id="proposal">
             <label for="player">Player</label><select id="player"></select>
+            <div id="player-form"></div>
             <label id="swap-field" hidden>Starting place<select id="swap"></select></label>
             <fieldset><legend>Roles this player accepts</legend><div id="roles"></div></fieldset>
             <details><summary>Why these roles?</summary><p id="basis"></p>

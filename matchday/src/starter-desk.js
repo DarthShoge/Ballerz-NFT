@@ -1,3 +1,4 @@
+import {clubReports} from './club-reports.js';
 import {playerMoves} from './player-moves.js';
 import {tactics} from './football.js';
 import {validPlan} from '../public/club-plan.js';
@@ -41,6 +42,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     team.version++;
     db.prepare('INSERT OR REPLACE INTO starter_teams VALUES(?,?)').run(team.id,JSON.stringify(team));
   }
+  const reports=clubReports(db);
   const moves=playerMoves(db,{read,save,game,readRoster,clock});
   function ensure(id){
     const prior=read(id);
@@ -355,6 +357,19 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     save(t);
   }
   function play(id,season){
+    // League scheduling normally owns an outer transaction. Keep both sides'
+    // reports and kickoff snapshots atomic even during operator recovery.
+    db.exec('SAVEPOINT starter_result');
+    try{
+      const state=finish(id,season);
+      db.exec('RELEASE starter_result');
+      return state;
+    }catch(e){
+      db.exec('ROLLBACK TO starter_result; RELEASE starter_result');
+      throw e;
+    }
+  }
+  function finish(id,season){
     const g=game(id);
     check(g && clock()>=(g.league?.kickoff??g.deadline) && !g.result && g.league?.season===season?.id);
     if(g.funded){
@@ -392,7 +407,14 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
       return {id:side,name:club(side).name,players:[...plan,...fit.filter(p=>!taken.has(p.id)).slice(0,7)],
         plan:{formation,tactic:t.sheet.receipt.tactic??'balanced',xi:ids(plan)}};
     });
-    const result=season?.void?{kind:'no-contest',score:null}:sheets.every(Boolean)?playSheets(sheets,g.seed):
+    let reported=false;
+    const kind=g.sides[1]?'league':'cup';
+    const record=(teams,played)=>{
+      // Neutral qualifiers use temporary squads, never registered appearances.
+      if(!g.league?.neutral)reported=reports.record(id,kind,g.league?.kickoff??g.deadline,
+        teams,sheets.map(s=>s.plan),played,g.sides);
+    };
+    const result=season?.void?{kind:'no-contest',score:null}:sheets.every(Boolean)?playSheets(sheets,g.seed,record):
       sheets.some(Boolean)?{kind:'forfeit',score:sheets[0]?[3,0]:[0,3]}:{kind:'double-forfeit',score:null};
     const state={schedule:{deadlineAt:g.deadline,kickoffAt:g.league?.kickoff??g.deadline,starter:true},computerAway:!g.sides[1],result,
       plans:sheets.map(s=>s?.plan??null),receivedAt:times,kickoffCover:cover};
@@ -405,7 +427,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
       if(!side)continue;
       const t=read(side);
       const opponent=g.sides[1-i];
-      t.history.push({fixture:id,result,side:i,kickoff:state.schedule.kickoffAt,neutral:!!g.league?.neutral,computer:!opponent,
+      t.history.push({fixture:id,result,...(reported && {report:kind}),side:i,kickoff:state.schedule.kickoffAt,neutral:!!g.league?.neutral,computer:!opponent,
         opponent:opponent?club(opponent).name:'Riverside XI',plan:state.plans[i],receipt:t.sheet?.receipt,
         completion:!season?.void && eligible.includes(i),cover:cover[i]});
       save(t);
@@ -530,5 +552,5 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     }
     db.prepare('DELETE FROM starter_games WHERE id=?').run(g.id);
   }
-  return {moves,admin,sign,view,friendly,ensure,rotate,payment,marketPlayers,marketTitle,transferBasis,due,league:{assign,release,play,open,publish}};
+  return {reports,moves,admin,sign,view,friendly,ensure,rotate,payment,marketPlayers,marketTitle,transferBasis,due,league:{assign,release,play,open,publish}};
 }

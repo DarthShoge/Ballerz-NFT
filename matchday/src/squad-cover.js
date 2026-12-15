@@ -40,10 +40,11 @@ export function matchPlayer(p,i){
     passing:attributes.passing*5,finishing:attributes.finishing*5,stamina:attributes.stamina*5,
     defending:(attributes.handling??attributes.tackling)*5};
 }
-export function playSheets(sheets,seed){
+export function playSheets(sheets,seed,record){
   const teams=sheets.map(s=>({id:s.id,name:s.name,squad:s.players.map(matchPlayer)}));
   let n=parseInt(digest(seed).slice(0,8),16);
   const rng=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
   const result=simulateMatch(matchTeams(sheets.map(s=>s.plan),teams),rng);
+  record?.(teams,result);
   return {score:result.score,engineVersion:result.engineVersion,kind:result.kind,abandonmentEligible:result.abandonmentEligible};
 }

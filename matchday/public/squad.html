@@ -5,6 +5,7 @@
   <title>First team · Ballerz</title>
   <link rel="stylesheet" href="/matchday.css"><link rel="stylesheet" href="/squad.css">
   <link rel="stylesheet" href="/club-navigation.css">
+  <link rel="stylesheet" href="/club-form.css">
 </head>
 <body>
   <header class="mast"><div class="wrap mast-inner">
@@ -31,8 +32,10 @@
               <option value="MF">Midfielders</option><option value="FW">Forwards</option>
             </select></label>
           </div>
+          <label class="form-view" hidden>View<select id="form-view" aria-label="Squad view"></select></label>
           <div id="count" role="status"></div>
-          <table><thead><tr><th>Pos</th><th>Player</th><th>Age</th><th>Ability</th><th>Matchday</th></tr></thead>
+          <p id="form-description" hidden>Average rating per appearance, including substitutes. Minutes include added time. A dash means no appearances.</p>
+          <table id="roster"><thead><tr id="fields"><th>Pos</th><th>Player</th><th>Age</th><th>Ability</th><th>Matchday</th></tr></thead>
             <tbody id="rows"></tbody>
           </table>
         </section>

@@ -1,3 +1,4 @@
+import {renderReport,recentResults,reportPath} from './club-form.js';
 import {workspace,signClubAction,startFriendly} from './club-workspace.js';
 import {destination} from './manager-context.js';
 import {clubNavigation} from './club-navigation.js';
@@ -28,6 +29,13 @@ function render({data,club}){
   const {sheet,rolePlan}=squad;
   $('club').textContent=club.name+' · '+club.role;
   clubNavigation($('links'),club,matchesPath);
+  const params=new URLSearchParams(location.hash.slice(1));
+  if(params.has('fixture') || params.has('kind')){
+    $('overview').hidden=true;
+    $('status').textContent='';
+    $('content').hidden=false;
+    return;
+  }
   const next=$('next-game');
   const title=el('h2',sheet?'vs '+sheet.opponent:'No fixture due');
   title.id='opponent';
@@ -38,7 +46,9 @@ function render({data,club}){
       (sheet.receipt?'Submitted · Revise by ':'Submit by ')+localTime(sheet.deadline);
     next.append(el('p',note));
     if(sheet.neutral)next.append(el('p','Qualifiers use temporary squads.'));
-    next.append(link(sheet.result?'See result':locked?'See locked team':sheet.receipt?'Review selection':'Pick team',destination(club,'squad')));
+    const played=sheet.result && squad.history?.find(g=>g.fixture===sheet.fixture && g.report);
+    const target=played?reportPath(club.id,played.report,sheet.fixture):destination(club,'squad');
+    next.append(link(sheet.result?'See result':locked?'See locked team':sheet.receipt?'Review selection':'Pick team',target));
   }
   $('selection').textContent=rolePlan?'Saved XI · '+rolePlan.formation+' · '+rolePlan.promises.length+(rolePlan.promises.length===1?' draft role':' draft roles'):
     squad.planStale?'Availability changed. Review your XI in Role planner.':'Choose your starting XI in Match centre.';
@@ -49,6 +59,7 @@ function render({data,club}){
     $('resume').hidden=false;
     $('resume').after(el('p','vs '+(resume.opponent??'Eastport Rovers · AI')));
   }
+  recentResults($('recent'),club);
   renderCalendar($('calendar'),data,club);
   const candidates=data.clubs.filter(c=>c.id!==club.id && !['owner','manager'].includes(c.role) &&
     !friendlies.some(f=>f.opponent===c.id));
@@ -85,4 +96,8 @@ function render({data,club}){
 }
 addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
 addEventListener('hashchange',()=>location.reload());
-try{render(await workspace());}catch(e){status(e.message);}
+try{
+  const ctx=await workspace();
+  render(ctx);
+  await renderReport($('report'),ctx.club,ctx.data.wallet,new URLSearchParams(location.hash.slice(1)));
+}catch(e){status(e.message);}

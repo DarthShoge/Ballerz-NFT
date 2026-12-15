@@ -5,6 +5,7 @@
   <title>Matches · Ballerz</title>
   <link rel="stylesheet" href="/matchday.css"><link rel="stylesheet" href="/home.css"><link rel="stylesheet" href="/workspace.css">
   <link rel="stylesheet" href="/club-navigation.css">
+  <link rel="stylesheet" href="/club-form.css">
 </head>
 <body>
   <header class="mast"><div class="wrap mast-inner">
@@ -17,26 +18,30 @@
     <p id="status" role="status">Checking your club…</p>
     <div id="content" hidden>
       <nav class="desk-links" aria-label="Team selection" id="links"></nav>
-      <div class="home-grid">
-        <section class="home-card" id="next-game" aria-labelledby="opponent"></section>
+      <section id="report" aria-label="Match report" hidden></section>
+      <div id="overview">
+        <div class="home-grid">
+          <section class="home-card" id="next-game" aria-labelledby="opponent"></section>
+          <section class="home-card">
+            <h2>Club friendly</h2>
+            <p id="selection"></p>
+            <p>No BB or player progress. Each manager chooses from the eligible squad at creation.</p>
+            <div class="desk-actions"><button class="primary" id="play">Play club friendly</button><span>vs Eastport Rovers · Starter AI</span></div>
+            <a id="resume" hidden>Resume last friendly</a>
+          </section>
+        </div>
+        <section id="recent" aria-label="Recent results" hidden></section>
+        <section class="home-card" id="calendar" aria-label="Club calendar"></section>
         <section class="home-card">
-          <h2>Club friendly</h2>
-          <p id="selection"></p>
-          <p>No BB or player progress. Each manager chooses from the eligible squad at creation.</p>
-          <div class="desk-actions"><button class="primary" id="play">Play club friendly</button><span>vs Eastport Rovers · AI</span></div>
-          <a id="resume" hidden>Resume last friendly</a>
+          <h2>Invite a club</h2>
+          <p>Both teams need an active squad and separate managers. An invitation lasts 24 hours. Accepting shares matchday rosters and attributes with the opponent and fixes them for this friendly. Your saved roles stay private.</p>
+          <form id="invite" class="desk-actions">
+            <label>Opponent<select id="rival" required></select></label>
+            <button class="secondary" type="submit">Send invitation</button>
+          </form>
+          <div id="invitations"></div>
         </section>
       </div>
-      <section class="home-card" id="calendar" aria-label="Club calendar"></section>
-      <section class="home-card">
-        <h2>Invite a club</h2>
-        <p>Both teams need an active squad and separate managers. An invitation lasts 24 hours. Accepting shares matchday rosters and attributes with the opponent and fixes them for this friendly. Your saved roles stay private.</p>
-        <form id="invite" class="desk-actions">
-          <label>Opponent<select id="rival" required></select></label>
-          <button class="secondary" type="submit">Send invitation</button>
-        </form>
-        <div id="invitations"></div>
-      </section>
     </div>
   </main>
   <script src="/vendor/solana.js"></script><script type="module" src="/matches.js"></script>

@@ -17,6 +17,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openStore} from '../src/local-store.js';
+import {advanceLiveFixture} from '../src/live-fixture.js';
 
 test('Solflare playtest from manager home through name review, appointment, friendly, recovery and handover',async()=>{
   const dir=mkdtempSync(join(tmpdir(),'club-browser-')),file=join(dir,'fixtures.sqlite');
@@ -509,7 +510,7 @@ test('S09 office publishes the draw, signed neutral sheet, league deadlines, tab
 });
 
 test('two managers take a saved role plan into the correct squad, team sheet and live friendly',async t=>{
-  const {origin,manager}=await clubPlaytest(t);
+  const {origin,manager,store}=await clubPlaytest(t);
   const a=await manager('Fenwick Stars'),b=await manager('Moor Road',1280);
   const {page}=a,other=b.page;
   const link=(p,name)=>p.getByRole('link',{name,exact:true});
@@ -598,7 +599,27 @@ test('two managers take a saved role plan into the correct squad, team sheet and
   await page.locator('#commentary-stamp').waitFor({state:'attached'});
   await link(other,'Club matches').click();
   await other.locator('#club').filter({hasText:'Moor Road'}).waitFor();
-  assert.equal(a.current().wallet.unrestricted,0);
+  const fixture=a.current().matches[0].id;
+  // Run the real engine on the isolated test database, advancing its clock.
+  for(let attempt=0;attempt<5;attempt++){
+    const row=store.read(fixture),state=JSON.parse(row.state),now=Date.now();
+    for(let i=0;i<100 && state.live;i++)advanceLiveFixture(state,now+i*60000,{fastForward:true});
+    assert.ok(state.result);
+    if(store.update(fixture,row.version,state))break;
+  }
+  assert.equal(a.current().form.length,1);
+  await page.reload();
+  await link(page,'Club player ratings').click();
+  await other.reload();
+  await other.getByRole('button',{name:/Friendlies \(/}).click();
+  await link(other,'Player ratings').click();
+  for(const [p,manager] of [[page,a],[other,b]]){
+    const report=p.getByRole('region',{name:'Match report'});
+    await report.getByText(/Friendlies pay no BB/).waitFor();
+    assert.equal(await report.locator('h2 span').first().textContent(),manager.current().name);
+    assert.ok(p.url().endsWith('#club='+manager.id+'&kind=friendly&fixture='+fixture));
+    assert.equal(manager.current().wallet.unrestricted,0);
+  }
 });
 
 test('club market compares the selected player, persists a private shortlist and recovers a lost signature response',async t=>{
@@ -919,4 +940,120 @@ test('shared navigation keeps the selected appointment through every team tool a
   await page.getByRole('button',{name:'Connect Solflare'}).waitFor();
   assert.equal(await nav.count(),0);
   assert.equal((await a.request(origin+'/api/office/market?club='+other.id)).status,401);
+});
+
+test('a manager opens their played team from the calendar, planner, profile and market',async t=>{
+  const {origin,manager,file}=await clubPlaytest(t);
+  const first=await manager('Fenland Rovers',375),other=await manager('Slate Row',1280);
+  const {page,id,current}=first;
+  const {squad}=current(),fixture=squad.sheet.fixture;
+  first.change('squadSheet',{version:squad.version,fixture,xi:squad.sheet.xi.map(p=>p.id).join(',')},id);
+  const later=openStore(file,()=>squad.sheet.deadline+1000);
+  try{later.office.starters.admin({action:'play',id:fixture});}finally{later.close();}
+  const link=name=>page.getByRole('link',{name,exact:true});
+  const calendar=page.locator('#calendar');
+  const report=page.getByRole('region',{name:'Match report'});
+  const api=origin+'/api/office/report?club='+id+'&kind=cup&fixture='+fixture;
+  assert.equal((await fetch(api)).status,401);
+  assert.equal((await other.request(api)).status,403);
+  const res=await first.request(api);
+  assert.equal(res.status,200);
+  assert.match(res.headers.get('cache-control'),/no-store/);
+  const {report:record}=await res.json();
+  await page.goto(origin+'/matches.html#club='+id);
+  const recent=page.getByRole('region',{name:'Recent results'}).getByRole('link');
+  await recent.waitFor();
+  assert.equal(await recent.getAttribute('href'),'/matches.html#club='+id+'&kind=cup&fixture='+fixture);
+  assert.ok((await recent.textContent()).includes(record.score.join(' – ')));
+  assert.equal(await link('See result').getAttribute('href'),await recent.getAttribute('href'));
+  await calendar.getByRole('link',{name:'Match report'}).click();
+  await report.getByRole('heading',{name:'Player ratings'}).waitFor();
+  assert.equal(await calendar.isVisible(),false);
+  await link('All matches').click();
+  await recent.click();
+  await report.getByRole('heading',{name:'Player ratings'}).waitFor();
+  const line=record.players[0];
+  const item=report.locator('details').first();
+  await item.locator('summary').click();
+  assert.equal(await item.locator('summary strong').textContent(),line.rating.toFixed(1));
+  assert.equal(await item.getByRole('link',{name:'Transfer status'}).getAttribute('href'),'/market.html#club='+id+'&player='+line.id);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await item.getByRole('link',{name:'View profile'}).click();
+  await page.locator('#profile').getByRole('heading',{name:line.name,exact:true}).waitFor();
+  const view=page.getByRole('combobox',{name:'Squad view'});
+  await view.selectOption('cup');
+  const row=page.locator('#rows tr.current');
+  assert.deepEqual((await row.locator('td').allTextContents()).slice(-3),['1',String(line.minutes),line.rating.toFixed(1)]);
+  assert.ok(await page.locator('#rows td').getByText('—',{exact:true}).count()>0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.getByLabel('Find a player').fill(line.name);
+  assert.equal(await row.count(),1);
+  await view.selectOption('');
+  assert.equal(await page.getByRole('columnheader',{name:'Ability'}).count(),1);
+  await page.locator('#profile .player-form summary').click();
+  await page.locator('#profile .player-form a').click();
+  await report.getByRole('heading',{name:'Player ratings'}).waitFor();
+  await page.setViewportSize({width:1250,height:840});
+  await item.locator('summary').click();
+  await item.getByRole('link',{name:'Plan role'}).click();
+  await page.locator('#player-form summary').waitFor();
+  assert.equal(await page.locator('#player').inputValue(),line.id);
+  await link('Transfer status').click();
+  await page.locator('#detail .player-form summary').waitFor();
+  assert.equal(await page.locator('#detail h2').textContent(),line.name);
+  await page.getByRole('button',{name:'Compare recruitment options'}).click();
+  await page.getByText('Your player · '+line.name,{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Compare with your '+line.position).inputValue(),line.id);
+  assert.equal(await page.locator('#detail .player-form a').getAttribute('href'),'/matches.html#club='+id+'&kind=cup&fixture='+fixture);
+  await page.goto(origin+'/matches.html#club='+id+'&kind=cup&fixture='+fixture+'&club='+other.id);
+  await page.getByText(/Choose a single club/).waitFor();
+  assert.equal(await report.count(),0);
+  assert.equal(first.signed.length,0);
+});
+
+test('a manager can reuse a played XI as a draft without losing roles, signing automatically or bypassing eligibility',async t=>{
+  const {origin,manager,file,store}=await clubPlaytest(t);
+  const first=await manager('Lake Road',375),other=await manager('Oak Grove',1250);
+  const {id,page,current}=first;
+  const {squad}=current(),fixture=squad.sheet.fixture;
+  const original=squad.sheet.xi.map(p=>p.id);
+  const swapped=[...original];
+  [swapped[2],swapped[3]]=[swapped[3],swapped[2]];
+  const plan={version:squad.version,formation:'4-4-2',tactic:'balanced',xi:original.join(','),
+    promises:[{id:original[0],role:'rotation',start:3}]};
+  first.change('squadPlan',plan,id);
+  first.change('squadTactics',{fixture,version:current().squad.version,formation:'4-4-2',tactic:'press',xi:swapped.join(',')},id);
+  const later=openStore(file,()=>squad.sheet.deadline+1000);
+  try{later.office.starters.admin({action:'play',id:fixture});}finally{later.close();}
+  const hash='#club='+id+'&kind=cup&fixture='+fixture;
+  const planner=origin+'/role-planner.html';
+  await page.goto(origin+'/matches.html'+hash);
+  await page.getByRole('link',{name:'Review XI in role planner'}).click();
+  const button=page.getByRole('button',{name:'Load starting XI'});
+  await button.waitFor();
+  assert.equal(await page.locator('#tactic').inputValue(),'balanced');
+  assert.deepEqual(current().squad.rolePlan.xi,original);
+  await button.click();
+  assert.equal(await page.locator('#tactic').inputValue(),'press');
+  assert.match(await page.locator('#saved').textContent(),/Unsaved/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.equal(first.signed.length,0);
+  assert.deepEqual(current().squad.rolePlan.xi,original);
+  await page.getByRole('button',{name:'Save club plan'}).click();
+  await page.locator('#saved').filter({hasText:/^Saved/}).waitFor();
+  assert.equal(first.signed.length,1);
+  assert.deepEqual(current().squad.rolePlan.xi,swapped);
+  assert.deepEqual(current().squad.rolePlan.promises,plan.promises);
+  assert.equal(current().squad.rolePlan.tactic,'press');
+  assert.equal(current().squad.history.length,1);
+  await other.page.goto(planner+hash.replace(id,other.id));
+  await other.page.getByText(/This match report is unavailable/).waitFor();
+  assert.equal(await other.page.locator('#reuse').isVisible(),false);
+  await page.goto(planner+hash+'&xi=ignored');
+  await page.getByText(/This match report is unavailable/).waitFor();
+  store.office.starters.admin({action:'injury',club:id,players:[original[2]]});
+  await page.goto(planner+hash);
+  await page.getByText(/This XI no longer fits/).waitFor();
+  assert.equal(await button.count(),0);
+  assert.equal(first.signed.length,1);
 });

@@ -156,6 +156,8 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
     const data=view(id, state, side, receivedAt, after, playtest, !url.searchParams.has('after'));
     if(home || away){
       data.clubs=[{...data.clubs[0],...home},{...data.clubs[1],...away}];
+      if(state.result && store.office.starters?.reports?.has(side===0?state.officeClub:state.awayClub,'friendly',id))
+        data.clubReport=true;
       data.friendlySquad=state.officeHome?(state.officeHome.active?'first team':'preview'):'legacy demo';
     }
     if (state.schedule && !state.result && store.registration) data.transfers=store.registration.status();

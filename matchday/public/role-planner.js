@@ -1,6 +1,7 @@
 import {capacityPlan,roleOptions,roleTargets,windowText} from './role-capacity.js';
 import {workspace,signClubAction,Unconfirmed} from './club-workspace.js';
 import {formationPlayers,validPlan} from './club-plan.js';
+import {playerForm,readReport} from './club-form.js';
 import {clubNavigation} from './club-navigation.js';
 import {squadPath,plannerPath,marketPath} from './squad-links.js';
 import {destination} from './manager-context.js';
@@ -132,6 +133,7 @@ try {
       xi[next]=p.id;
       renderPitch();selectedPlace();changed();
     };
+    el('player-form').replaceChildren(playerForm(club,p.id));
     const links=el('plan-links');
     links.hidden=false;
     links.replaceChildren(...[['Player profile',squadPath(club.id,p.id)],['Transfer status',marketPath(club.id,p.id)],
@@ -167,6 +169,7 @@ try {
         el('back-save').hidden=true;
         document.querySelector('.planner-grid').inert=true;
         document.querySelector('.team-bar').inert=true;
+        el('from-report').inert=true;
       }
     }
   }
@@ -353,6 +356,38 @@ try {
     el('back-save').onclick=()=>{el('save').scrollIntoView({block:'center'});el('save').focus();};
     el('tactic').onchange=changed;
     addEventListener('hashchange',()=>location.reload());
+  }
+  // Fetch only our own saved lineup. No names, selections, ratings or
+  // commands come from the link. Show the current plan until the user acts.
+  const source=new URLSearchParams(location.hash.slice(1));
+  if(club && (source.has('kind') || source.has('fixture'))){
+    const note=el('report-note'),reuse=el('reuse');
+    el('from-report').hidden=false;
+    try{
+      const record=await readReport(club,context.data.wallet,source);
+      const {formation,tactic,xi}=record;
+      const fitsNow=()=>validPlan(squad(),{formation,tactic,xi,
+        promises:draft().rows.map(({id,role,start})=>({id,role,start}))},formations,tactics);
+      const unavailable='This XI no longer fits your available players or draft roles. Your plan is unchanged.';
+      if(!fitsNow())note.textContent=unavailable;
+      else{
+        note.textContent='vs '+record.opponent+' · '+localTime(record.at)+' · '+formation+' · '+tactics[tactic].label+
+          '. Replace the draft lineup and style only. Your role promises stay in place.';
+        reuse.hidden=false;
+        reuse.onclick=()=>{
+          if(!fitsNow()){note.textContent=unavailable;return;}
+          draft().xi=[...xi];
+          el('formation').value=formation;
+          el('tactic').value=tactic;
+          changeFormation();
+          note.textContent='Starting XI loaded from the match against '+record.opponent+'. Review before saving.';
+          reuse.hidden=true;
+          el('formation').focus();
+        };
+      }
+    }catch{
+      note.textContent='This match report is unavailable. Your plan is unchanged.';
+    }
   }
   changeClub();el('load').hidden=true;el('planner').hidden=false;
 } catch(e) {

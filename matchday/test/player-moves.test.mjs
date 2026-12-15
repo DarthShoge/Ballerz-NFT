@@ -31,6 +31,13 @@ for(const seconds of [-1,0,1])test('registration uses settlement time relative t
   assert.equal(result.plans[0].xi.includes(player.id),seconds>=0);
   assert.deepEqual(result.plans[1].xi,before);
   assert.equal(read(a,seller).history.at(-1).receipt.xi[0],player.id);
+  // A late settlement changes the visible squad but never moves a played
+  // performance across clubs. The old receipt alone is not an appearance.
+  const played=(key,c)=>ctx.office.report(addr(key),c.id,'league','transfer-test').players;
+  assert.equal(played(a,seller).some(p=>p.id===player.id && p.started),seconds>=0);
+  assert.ok(!played(b,buyer).some(p=>p.id===player.id));
+  assert.equal(ctx.find(a,seller.id).form[0].players.some(p=>p.id===player.id),seconds>=0);
+  assert.ok(!ctx.find(b,buyer.id).form.some(r=>r.players.some(p=>p.id===player.id)));
   assert.equal(market().eligible.includes(player.id),false);
   assert.ok(market(b).eligible.includes(player.id));
   assert.throws(()=>db.exec('DELETE FROM club_registrations'),/immutable/);

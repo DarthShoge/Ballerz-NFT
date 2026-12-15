@@ -11,6 +11,20 @@ Manager home uses the signed-in wallet to resume registration, select a club and
 3. **Register club** confirms the name and permanent club ID. **Use free squad** is a separate signed choice for 18 club-bound players and 12 academy reserves. These actions use the local playtest database and cost no SOL or BB. If a response is lost, use **Reload club status**.
 4. Open **First team** to inspect your players. **Role planner** saves the XI and role drafts. **Transfer market** compares players and saves a shortlist. **Matches** lets you submit a team sheet or play a friendly with your own squad. Each destination checks the current appointment. A free squad can play while founder admission is pending.
 
+## Match reports and form
+
+[Club performance reports](https://github.com/DarthShoge/Ballerz-NFT/issues/225) follow the manager's active appointment. In **Matches**, select a result or use the calendar for older games. You can open **Club player ratings** directly from a completed first-team friendly. Expand a player to see their match statistics. For a player still registered with your club, follow **View profile**, **Plan role** or **Transfer status**.
+
+In **First team**, switch **View** from **Squad overview** to a competition to compare appearances, minutes and mean ratings. The average counts each appearance once, including substitutes. A dash means no appearance in that sample. In recruitment comparisons the form figures belong to your selected squad member.
+
+Use **Review XI in role planner** to check whether you can field the same players again. **Load starting XI** replaces the draft lineup, formation and playing style while retaining draft roles. If any starter is unavailable or the shape cannot support those roles, your plan stays unchanged. **Save club plan** requires separate approval. This never submits a team sheet.
+
+New first-team AI friendlies use a fixed Eastport starter squad generated with the same attributes as a free squad. This is a playtest setting. It does not scale with your players. Existing fixtures, two-manager games and the separate Practice match keep their original opponents.
+
+The report keeps the club names and team selection used for that match. The timeline shows goals and assists, plus your substitutions, cards and injuries. It shows your score first, including away games. Player panels use your club's five latest reports in each competition and show the appearances within those games. Minutes include added time. These figures award no role credit, development or BB.
+
+Only a current owner or manager can open the private report. Reports start with newly completed matches. Preview teams, neutral qualifier squads, forfeits and unfinished games never produce registered appearances. The result and report are saved together. Refresh after a connection failure to check the recorded result.
+
 ## Play locally
 
 From **Practice match**, choose **Play AI** to kick off immediately with the team sheet shown in the match centre. Expand **Schedule a fixture** to choose a kickoff time for a multiplayer playtest. Eastport selects a starting XI by position and opens in a counterattacking 4-4-2. Its manager reviews the score and fatigue at 55, 69 and 80 minutes, adjusts the team instructions and can queue a like-for-like substitution at a stoppage. **Invite a manager** starts a two-manager friendly.
