@@ -1,7 +1,7 @@
-import {capacityPlan,roleOptions,roleTargets} from './role-capacity.js';
+import {capacityPlan,roleOptions,roleTargets,windowText} from './role-capacity.js';
 import {workspace,signClubAction,Unconfirmed} from './club-workspace.js';
 import {formationPlayers,validPlan} from './club-plan.js';
-import {squadPath,plannerPath,matchesPath} from './squad-links.js';
+import {squadPath,plannerPath,matchesPath,marketPath} from './squad-links.js';
 import {destination} from './manager-context.js';
 import {localTime} from './club-time.js';
 import {reviewPromise} from './promise-review.js';
@@ -13,9 +13,6 @@ const cost=role=>role==='development'?'4 training weeks':roleTargets[role]+' min
 const fits=result=>[result.minutes,result.training].every(r=>r.assigned===r.required);
 function fill(select,entries) {
   select.replaceChildren(...entries.map(([id,name])=>new Option(name,id)));
-}
-function windowText(row) {
-  return (row.role==='development'?'Weeks ':'Fixtures ')+row.start+'–'+(row.start+5);
 }
 function totals(result) {
   return [[result.minutes,'league minutes'],[result.training,'sessions in distinct training weeks']]
@@ -135,7 +132,7 @@ try {
     };
     const links=el('plan-links');
     links.hidden=false;
-    links.replaceChildren(...[['Player profile',squadPath(club.id,p.id)],['Matches',matchesPath(club.id)],
+    links.replaceChildren(...[['Player profile',squadPath(club.id,p.id)],['Matches',matchesPath(club.id)],['Transfer status',marketPath(club.id,p.id)],
       ['Team sheet',destination(club,'squad')]].map(([textContent,href])=>Object.assign(document.createElement('a'),{href,textContent})));
     history.replaceState(null,'',plannerPath(club.id,p.id));
   }

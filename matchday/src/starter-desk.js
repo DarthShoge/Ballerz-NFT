@@ -307,6 +307,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
   function deliveries(t,team){
     const ledger=treasury.ledger('test');
     return team.map(item=>{
+      if(!item.mint)return {player:item.id,title:false,wage:false};
       const purchase=starterClaim(ledger,t.id,item.mint);
       const title=!!(purchase?.funded===item.fee &&
         ledger.receipts.some(e=>e.signature===purchase.signature && e.delivery===item.mint));
@@ -456,6 +457,19 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     if(!t.bought && t.approved)t.approved.recheck=true;
     save(t);
   }
+  // Rebuild the approved bundle from the current title catalogue. Promotions,
+  // skill gains and substitute selections cannot create new resale rights.
+  function marketPlayers(id,group,squad){
+    const t=read(id);
+    const receipts=squad.draw?.settlement;
+    if(!group || !t?.active || !t.bought || t.group!==group || t.approved?.owner!==club(id).owner ||
+       t.approved.recheck || receipts?.length!==18 || !receipts.every(x=>x.title && x.wage))return [];
+    const approved=pack(t);
+    if(t.approved.order!==digest(t.round,t.id,approved))return [];
+    return squad.players.filter(p=>p.mint && !p.unavailable && !t.retiring?.includes(p.id) &&
+      p.mint===p.trainingId && p.kind!=='club-bound' && approved.some(x=>x.id===p.id && x.mint===p.mint &&
+        x.name===p.name && x.fee===p.fee && x.wage===p.wage && x.position===p.position));
+  }
   function marketTitle(id,player){
     const p=read(id)?.roster.find(p=>p.id===player);
     check(p?.mint && p.kind!=='club-bound' && p.mint===title(player),'Club-bound players cannot be sold or loaned.');
@@ -486,5 +500,5 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     }
     db.prepare('DELETE FROM starter_games WHERE id=?').run(g.id);
   }
-  return {admin,sign,view,friendly,ensure,rotate,payment,marketTitle,due,league:{assign,release,play,open,publish}};
+  return {admin,sign,view,friendly,ensure,rotate,payment,marketPlayers,marketTitle,due,league:{assign,release,play,open,publish}};
 }

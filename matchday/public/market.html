@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Transfer market · Ballerz</title>
+  <link rel="stylesheet" href="/matchday.css"><link rel="stylesheet" href="/home.css">
+  <link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/market.css">
+</head>
+<body>
+  <header class="mast"><div class="wrap mast-inner">
+    <a class="brand" href="/">Ballerz<span>.</span></a><div class="mast-rule"></div>
+    <nav class="club-nav" aria-label="Club management"><a href="/">Manager home</a><a href="/club.html">Club office</a></nav>
+  </div></header>
+  <main class="wrap home desk">
+    <div class="home-top"><span class="eyebrow" id="club">Club recruitment</span><button id="refresh">Refresh</button></div>
+    <h1>Transfer market</h1>
+    <p id="status" role="status">Checking your club…</p>
+    <div id="content" hidden>
+      <nav class="desk-links" id="links" aria-label="Your squad"></nav>
+      <section class="window" aria-labelledby="headline">
+        <div><h2 id="headline">Club activity</h2><p id="activity"></p></div>
+        <div id="eligibility"></div>
+      </section>
+      <div id="views" role="group" aria-label="Market views"></div>
+      <div class="exchange">
+        <section class="home-card" aria-labelledby="heading">
+          <h2 id="heading"></h2>
+          <p id="hint"></p>
+          <form class="desk-actions" id="filters" role="search">
+            <label>Player or club<input type="search" id="search" placeholder="Search names" autocomplete="off"></label>
+            <label>Position<select id="position"><option value="">All positions</option>
+              <option value="GK">Goalkeepers</option><option value="DF">Defenders</option>
+              <option value="MF">Midfielders</option><option value="FW">Forwards</option>
+            </select></label>
+          </form>
+          <p id="count" role="status"></p>
+          <div id="results"></div>
+        </section>
+        <section id="detail" aria-label="Player details" tabindex="-1" class="home-card"></section>
+      </div>
+      <p class="disclosure">Local playtest · Club approvals record interest only. A transfer still needs independent verification and separate settlement. No BB, wages, grants or registrations move here.</p>
+      <p><a href="/listings.html?wallet=solflare">Open the separate Devnet trial winger</a></p>
+    </div>
+  </main>
+  <script src="/vendor/solana.js"></script><script type="module" src="/market.js"></script>
+</body>
+</html>

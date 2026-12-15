@@ -1,3 +1,5 @@
+import {marketFields} from '../public/market-terms.js';
+import {clubMarket} from './club-market.js';
 import {clubFriendlies} from './club-friendlies.js';
 import {clubFinance} from './club-finance.js';
 import {scouting} from './scouting.js';
@@ -17,6 +19,7 @@ const hour=3600000,day=24*hour,holdTime=600000;
 const staff=['manager','coach','guardian'];
 const roles=['owner',...staff];
 const fields={
+  ...marketFields,
   friendlyInvite:['opponent','handle','revision'],
   friendlyAccept:['opponent','handle','revision','ticket'],friendlyDismiss:['opponent','handle','revision','ticket'],
   squadPlan:['version','formation','tactic','xi','promises'],
@@ -97,6 +100,7 @@ export function clubOffice(db,clock=Date.now,treasury){
   }
   const club=id=>JSON.parse(one('SELECT doc FROM office_clubs WHERE id=?',id)?.doc??'null');
   const owned=w=>one('SELECT id FROM office_clubs WHERE owner=?',w);
+  const market=clubMarket(db,club,starters,admission);
   const friendlies=clubFriendlies(db,club,starters);
   const hold=w=>one('SELECT * FROM office_holds WHERE wallet=?',w);
   function save(c){
@@ -136,10 +140,16 @@ export function clubOffice(db,clock=Date.now,treasury){
   function limit(w,action,max){
     check(one('SELECT count(*) n FROM office_actions WHERE wallet=? AND action=?',w,action).n<=max,'Hourly limit reached.');
   }
-  function act(w,{action,id,rev,params:p},now){
+  function act(w,{action,id,rev,params:p},now,proof){
     const c=id?club(id):null;
     check((id==='' && rev===0)||(c && c.rev===rev),'Club changed. Refresh before approving.');
     const owner=c?.owner===w;
+    if(Object.hasOwn(marketFields,action)){
+      const shortlist=action==='marketFollow' || action==='marketForget';
+      check(c && !c.pending && (owner || (shortlist && c.manager===w)));
+      admission.advance();
+      return market.act(c,action,p,now,proof);
+    }
     if(action==='scout'){
       check(c && (owner || c.manager===w) && !c.pending);
       scouts.order(id,p.mint,now);
@@ -229,6 +239,7 @@ export function clubOffice(db,clock=Date.now,treasury){
       check(recovery?c.guardian===w && !c.pending?.recovery:owner && !c.pending);
       check(validWallet(p.wallet) && !owned(p.wallet) && p.wallet!==c.guardian,'Choose another eligible Solana wallet.');
       if(c.pending)notify(c.pending.wallet,'Handover cancelled for @'+c.handle);
+      market.freeze(c.id);
       cancelHold(c.owner);c.invites={};
       c.pending={wallet:p.wallet,due:now+(recovery?3*day:0),recovery};
       const text=(recovery?'Recovery':'Handover')+' for @'+c.handle+' to '+p.wallet+' from '+new Date(c.pending.due).toISOString();
@@ -294,7 +305,7 @@ export function clubOffice(db,clock=Date.now,treasury){
         ed25519.verify(sig,Buffer.from(clubMessage(o)),bs58.decode(wallet),{zip215:false}),'Invalid club signature.');
       check(run('INSERT OR IGNORE INTO office_actions VALUES(?,?,?,?)',wallet,o.nonce,now,o.action).changes,'Already submitted.');
       check(one('SELECT count(*) n FROM office_actions WHERE wallet=?',wallet).n<=60,'Hourly limit reached.');
-      act(wallet,o,now);
+      act(wallet,o,now,{order:o,signature});
     });
   }
   function view(w){
@@ -324,6 +335,7 @@ export function clubOffice(db,clock=Date.now,treasury){
           out.wallet=treasury.wallet(c.id);
           if(r==='owner')out.cash=finance.view(c);
           out.squad=starters.view(c.id);
+          if(out.squad.active && !c.pending)out.market=market.activity(c,now);
           out.launch=launchIdentity(out);
         }
         return out;
@@ -344,13 +356,28 @@ export function clubOffice(db,clock=Date.now,treasury){
     if(w && c && (!creating || !c.pending) && (w===c.owner || w===c.manager))return {name:c.name,shortName:c.handle.slice(0,3).toUpperCase()};
     return null;
   }
-  return {scouts:w=>atomic(()=>({...scouts.view(w),epoch:version(w)})),
+  function transfers(w,id){
+    return atomic(now=>{
+      const c=club(id);
+      check(c && w && !c.pending && (c.owner===w || c.manager===w));
+      admission.advance();
+      return market.view(c,now);
+    });
+  }
+  return {transfers,scouts:w=>atomic(()=>({...scouts.view(w),epoch:version(w)})),
     finance,admission,starters,league,view,submit,version,team,resolve,queue:()=>atomic(()=>all("SELECT * FROM office_cases WHERE status='open' ORDER BY opened"))};
 }
 
 export async function officeApi(request,office,session){
   try{
-    if(new URL(request.url).pathname==='/api/office/withdrawal'){
+    const url=new URL(request.url);
+    if(url.pathname==='/api/office/market'){
+      check(request.method==='GET' && url.searchParams.getAll('club').length===1 &&
+        session.epoch===office.version(session.wallet));
+      const data=office.transfers(session.wallet,url.searchParams.get('club'));
+      return Response.json({...data,wallet:session.wallet},{headers:{'Cache-Control':'private, no-store'}});
+    }
+    if(url.pathname==='/api/office/withdrawal'){
       check(request.method==='POST' && request.headers.get('origin')===session.origin);
       const body=await request.json();
       check(session.epoch===office.version(session.wallet));

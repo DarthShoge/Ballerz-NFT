@@ -40,7 +40,7 @@ const matchInstructions = [
   {id: "pressing", phase: "Out of possession", label: "Pressing"},
   {id: "defensiveLine", phase: "Out of possession", label: "Defensive line"}
 ];
-import {squadPath,plannerPath,matchesPath} from './squad-links.js';
+import {marketPath,squadPath,plannerPath,matchesPath} from './squad-links.js';
 const query = new URLSearchParams(location.search);
 const inviteToken = new URLSearchParams(location.hash.slice(1)).get("invite");
 let id = query.get("fixture");
@@ -197,9 +197,10 @@ function applyModel(next,initial=false) {
   if(initial && model.friendlySquad){
     const club=model.clubs[model.side].id;
     const nav=document.querySelector('nav.club-nav');
-    if(nav)for(const [path,href] of [['/squad.html',squadPath(club)],['/role-planner.html',plannerPath(club)],['/club.html','/club.html#club-'+encodeURIComponent(club)]]){
+    if(nav)for(const [path,href] of [['/listings.html',marketPath(club)],['/squad.html',squadPath(club)],['/role-planner.html',plannerPath(club)],['/club.html','/club.html#club-'+encodeURIComponent(club)]]){
       const anchor=nav.querySelector('a[href="'+path+'"]');
       if(anchor)anchor.href=href;
+      if(anchor && path==='/listings.html')anchor.textContent='Transfer market';
     }
   }
   liveCursor=next.live?.frames.at(-1)?.seq ?? -1;
@@ -587,6 +588,16 @@ function openProfile(trigger) {
       `<div><dt>${label}</dt><dd>${attributeCell(attributeValue(player, key))}</dd></div>`).join("")}</dl></section>`).join("")}
   </div>`;
   profile.showModal();
+  if(model.friendlySquad==='first team' && club===model.clubs[model.side]){
+    const links=document.createElement('nav');
+    links.className='profile-tools';
+    links.setAttribute('aria-label','Manage this player');
+    for(const [textContent,href] of [['Squad profile',squadPath(club.id,id)],['Plan role',plannerPath(club.id,id)],
+      ['Transfer status',marketPath(club.id,id)]]){
+      links.append(Object.assign(document.createElement('a'),{href,textContent}));
+    }
+    profile.querySelector('.profile-head').after(links);
+  }
   const outlook=document.createElement('p');
   profile.querySelector('.profile-scale').after(outlook);
   fetch('/api/careers/'+encodeURIComponent(id),{cache:'no-store'}).then(response=>{

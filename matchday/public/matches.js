@@ -1,6 +1,6 @@
 import {workspace,signClubAction,startFriendly} from './club-workspace.js';
 import {destination} from './manager-context.js';
-import {squadPath,plannerPath} from './squad-links.js';
+import {marketPath,squadPath,plannerPath} from './squad-links.js';
 import {renderCalendar,scoreFor} from './club-calendar.js';
 import {localTime} from './club-time.js';
 
@@ -26,7 +26,7 @@ function render({data,club}){
   const {squad,friendlies,matches}=club;
   const {sheet,rolePlan}=squad;
   $('club').textContent=club.name+' · '+club.role;
-  $('links').append(link('First team',squadPath(club.id)),link('Role planner',plannerPath(club.id)),
+  $('links').append(link('First team',squadPath(club.id)),link('Transfer market',marketPath(club.id)),link('Role planner',plannerPath(club.id)),
     link('Club office',destination(club)));
   const next=$('next-game');
   const title=el('h2',sheet?'vs '+sheet.opponent:'No fixture due');

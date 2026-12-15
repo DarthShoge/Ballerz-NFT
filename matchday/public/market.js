@@ -1,0 +1,258 @@
+import {windowText} from './role-capacity.js';
+import {workspace,signClubAction,Unconfirmed} from './club-workspace.js';
+import {destination} from './manager-context.js';
+import {marketPath,squadPath,matchesPath,plannerPath} from './squad-links.js';
+import {marketTerms} from './market-terms.js';
+import {localTime} from './club-time.js';
+
+const $=id=>document.getElementById(id);
+const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
+const link=(text,href)=>Object.assign(el('a',text,'action'),{href});
+const button=(text,onclick,primary=false)=>Object.assign(el('button',text,primary?'primary':'secondary'),{type:'button',onclick});
+const money=n=>Number(n).toLocaleString('en-GB')+' BB';
+const bar=(...items)=>{const box=el('div','','desk-actions');box.append(...items);return box;};
+const status=text=>{$('status').textContent=text;};
+const detail=$('detail');
+function facts(entries){
+  const list=el('dl');
+  for(const [term,value] of entries)list.append(el('dt',term),el('dd',value));
+  return list;
+}
+async function refresh(context,restore){
+  const {club,data,player}=context;
+  const response=await fetch('/api/office/market?club='+encodeURIComponent(club.id),{cache:'no-store'});
+  if(response.status===401)location.reload();
+  if(!response.ok)throw Error('Check your access and refresh the market.');
+  const market=await response.json();
+  if(market.club!==club.id || market.wallet!==data.wallet || market.rev!==club.rev || market.squad!==club.squad.version)
+    throw Error('Your club changed. Refresh to check the current squad.');
+  const owner=club.role==='owner';
+  const {listings,tracked,eligible,version}=market;
+  const {players,pool}=club.squad;
+  const own=listings.filter(o=>o.terms.seller===club.id);
+  const external=listings.filter(o=>o.terms.seller!==club.id);
+  const options=pool.filter(p=>market.options.includes(p.id));
+  const trackedOptions=tracked.map(id=>options.find(p=>p.id===id)??{id,name:'Option closed',closed:true});
+  const roster=players.map(p=>({...p,own:true,offer:own.find(o=>o.terms.player===p.id)}));
+  const targets=external.map(o=>({...o,id:o.listing,name:o.terms.name,wage:o.wages,offer:o}));
+  const groups={
+    Players:{list:roster,title:'My squad',hint:'Select a player to check their title, wage and transfer status.'},
+    Listings:{list:targets,title:'Other clubs',hint:'Owners can register interest at the listed price. Each club sees only its own responses.'},
+    Recruitment:{list:options,title:'Recruitment',hint:'Compare the starter pool with your squad. Shortlisting never places a bid.'},
+    Shortlist:{list:trackedOptions,title:'Shortlist',hint:'Saved privately for the owner and manager of this club.'}
+  };
+  const requested=player?'Players':targets.length?'Listings':'Players';
+  let tab=restore?.tab??requested;
+  const params=new URLSearchParams(location.hash.slice(1));
+  const target=params.get('listing');
+  if(!restore && params.has('listing') && (player || !params.has('club') || params.getAll('listing').length!==1 ||
+      !targets.some(o=>o.id===target)))throw Error('This listing is no longer available. Open the transfer market from Manager home.');
+  let selected=restore?.id??player?.id??target;
+  let compared=restore?.compared??player?.id;
+  let busy=false;
+  const url=id=>marketPath(club.id,tab==='Players'?id:null,tab==='Listings'?id:null);
+  $('club').textContent=club.name+' · '+club.role;
+  $('links').replaceChildren(link('First team',squadPath(club.id)),link('Role planner',plannerPath(club.id)),
+    link('Matches',matchesPath(club.id)),link('Recruitment desk',destination(club,'recruit')));
+  $('headline').textContent=club.name;
+  $('activity').textContent=own.length+' listed · '+own.reduce((n,o)=>n+o.interests.length,0)+
+    ' replies · Interest sent on '+external.filter(o=>o.interests.length).length+' · '+tracked.length+' shortlisted';
+  $('eligibility').replaceChildren(el('strong',market.blocked?'Incoming checks':'Open for interest'),
+    el('p',market.blocked??'Transfer checks are repeated before a buyer is selected.'));
+  if(!owner)$('eligibility').append(el('p','You can edit the shortlist. Only the owner can approve terms.'));
+  $('content').hidden=false;
+  async function sign(action,params,success){
+    if(busy)return;
+    busy=true;
+    $('content').inert=true;
+    $('refresh').disabled=true;
+    status('Review the club action in your Ballerz wallet.');
+    try{
+      await signClubAction(data,club,action,{version,...params});
+    }catch(e){
+      busy=false;
+      $('refresh').disabled=false;
+      if(e instanceof Unconfirmed)$('content').hidden=true;
+      $('content').inert=false;
+      status(e.message);
+      $('status').scrollIntoView({block:'center'});
+      return;
+    }
+    $('content').hidden=true;
+    try{
+      await refresh(await workspace(),{tab,id:selected,compared});
+      status(success);
+      if(selected && detail.querySelector('h2'))detail.focus();
+    }catch{
+      status('Approval recorded. Refresh to view current terms.');
+    }finally{
+      $('content').inert=false;
+      $('refresh').disabled=false;
+    }
+  }
+  function ownState(p){
+    return p.offer?(p.offer.selected?'Buyer chosen':p.offer.interests.length?'Interest received':'Listed'):
+      p.kind==='club-bound'?'Club-bound':p.unavailable || (eligible.includes(p.id)?'Available to list':'Checks pending');
+  }
+  function describe(p){
+    if(p.closed)return ['Unavailable','Remove'];
+    if(p.own)return [ownState(p),p.offer?money(p.offer.price):money(p.wage)+' / year'];
+    if(p.offer)return [money(p.price),p.selected?'Buyer chosen':p.interests.length?'Interest sent':p.club];
+    return [money(p.fee),tracked.includes(p.id)?'Shortlisted':p.kind==='prospect'?'Prospect':'Starter'];
+  }
+  function compare(p){
+    const local=players.filter(x=>x.position===p.position).sort((a,b)=>b.ability-a.ability);
+    if(!local.length)return;
+    const field=el('label','Compare with your '+p.position);
+    const select=el('select');
+    for(const q of local)select.add(new Option(q.name+(q.unavailable?' · '+q.unavailable:''),q.id));
+    if(local.some(x=>x.id===compared))select.value=compared;
+    field.append(select);
+    const summary=el('div');
+    const diff=n=>(n>0?'+':'')+n;
+    function draw(){
+      const q=local.find(x=>x.id===select.value);
+      summary.replaceChildren(facts([['Ability',p.ability+' vs '+q.ability+' ('+diff(p.ability-q.ability)+')'],
+        ['Age',p.age+' vs '+q.age],['Annual wage difference',(p.wage>q.wage?'+':'')+money(p.wage-q.wage)]]),
+        link('View '+q.name,squadPath(club.id,q.id)));
+    }
+    select.onchange=()=>{compared=select.value;draw();};draw();
+    detail.append(el('h3','Squad comparison'),bar(field),summary);
+  }
+  function publish(p){
+    const label=el('label','Asking price in test BB');
+    const input=Object.assign(el('input'),{inputMode:'numeric',maxLength:16,value:String(p.fee)});
+    label.append(input);
+    const preview=el('p','','estimate');
+    const review=button('Review listing',()=>{
+      const price=Number(input.value);
+      const until=market.now+86400000;
+      if(until<=Date.now()){status('Refresh before listing.');return;}
+      input.disabled=review.disabled=true;
+      const terms=marketTerms(p,club,price,until);
+      confirmation.replaceChildren(el('p','Publish '+p.name+' for '+money(price)+' until '+localTime(until)+
+        '. Other clubs will see this title, age, position, ability, wage and grant.'),
+        el('code',p.mint),bar(button('Sign listing',()=>sign('marketList',terms,'Listing published.'),true),
+          button('Edit',()=>{confirmation.replaceChildren();input.disabled=review.disabled=false;input.focus();})));
+    });
+    const confirmation=el('div');
+    function quote(){
+      const price=Number(input.value);
+      review.disabled=!/^[1-9][0-9]*$/.test(input.value) || !Number.isSafeInteger(price+p.wage);
+      preview.textContent=review.disabled?'Enter a positive whole-BB amount.':
+        'On an independent sale, '+money(Math.min(price,p.fee))+' goes to the treasury and '+money(Math.max(0,price-p.fee))+
+        ' to your club before other obligations. '+(price<p.fee?'The club owes no grant shortfall. ':'')+
+        'The buyer also needs '+money(p.wage)+' for wages.';
+    }
+    input.oninput=quote;quote();
+    detail.append(el('h3','List this player'),bar(label,review),preview,confirmation);
+  }
+  function showOffer(o,own){
+    const {listing,terms,interests}=o;
+    detail.append(el('h3',o.selected?'Buyer chosen · Settlement pending':'Listed by '+o.club),
+      facts([['Price',money(o.price)],['Wage reserve',money(o.wages)],['Buyer total',money(o.total)],
+        ['Starter grant',money(terms.grant)],['Closes',localTime(Number(terms.until))]]),
+      el('code',terms.mint),el('p','Non-binding club approvals only. No funds or titles move.','note'));
+    if(own){
+      detail.append(el('p','Independent sale estimate · Treasury '+money(o.estimate.recovered)+
+        ' · Club '+money(o.estimate.sellerProceeds),'estimate'));
+      for(const bid of interests){
+        detail.append(el('h3',bid.name+' · @'+bid.buyerHandle));
+        if(!bid.chosen && owner)detail.append(bar(button('Choose buyer',()=>sign('marketSelect',
+          {listing,...terms,interest:bid.interest,buyer:bid.buyer,buyerHandle:bid.buyerHandle},
+          'Buyer chosen. Independent settlement is still required.'),true)));
+      }
+      if(owner)detail.append(bar(button('Cancel listing',()=>sign('marketCancel',{listing},'Listing cancelled.'))));
+    }else if(interests.length){
+      detail.append(el('p','Your interest is recorded.'));
+      if(owner)detail.append(bar(button('Withdraw interest',()=>sign('marketWithdraw',
+        {listing,interest:interests[0].interest},'Interest withdrawn.'))));
+    }else if(owner && o.canRespond){
+      detail.append(bar(button('Sign purchase interest',()=>sign('marketInterest',{listing,...terms},'Interest sent.'),true)));
+    }else if(owner)detail.append(el('p',market.blocked??'Separate control is required.'));
+  }
+  function inspect(p){
+    detail.replaceChildren();
+    if(!p){
+      detail.append(el('h2','No players found'),el('p','Try another view or clear the filters.'));
+      if(!options.length)detail.append(bar(link('Check recruitment',destination(club,'recruit'))));
+      else detail.append(bar(button('Explore recruitment',()=>switchTo('Recruitment'))));
+      return;
+    }
+    detail.append(el('small',p.own?ownState(p):p.offer?p.club:'Recruitment pool'),el('h2',p.name));
+    if(!p.closed){
+      detail.append(el('p',p.position+' · Age '+p.age+' · Ability '+p.ability+' · '+money(p.wage)+' / year'));
+    }
+    if(p.own){
+      detail.append(bar(link('Player profile',squadPath(club.id,p.id)),link('Plan role',plannerPath(club.id,p.id))));
+      const plan=club.squad.rolePlan;
+      if(plan){
+        const label=plan.xi.includes(p.id)?'Starting XI':'Reserves';
+        detail.append(el('p',label+' · '+plan.formation,'note'));
+        for(const role of plan.promises.filter(row=>row.id===p.id))
+          detail.append(el('p','Draft role · '+role.role+' · '+windowText(role),'note'));
+      }
+      if(p.offer)showOffer(p.offer,true);
+      else if(p.kind==='club-bound')detail.append(el('p','This player belongs to the club and cannot be sold or loaned.','estimate'),
+        bar(button('Compare recruitment options',()=>{compared=p.id;switchTo('Recruitment',p.position);})));
+      else if(!eligible.includes(p.id))detail.append(el('p',p.unavailable??'Check admission, title delivery, payroll and availability.'));
+      else if(owner)publish(p);
+    }else if(p.offer){showOffer(p.offer,false);compare(p);}
+    else{
+      if(!p.closed)detail.append(facts([['Estimated ceiling',p.range.join('–')],['Signing fee',money(p.fee)],
+        ['Fee and wages',money(p.fee+p.wage)]]));
+      detail.append(bar(tracked.includes(p.id)?
+        button('Remove from shortlist',()=>sign('marketForget',{player:p.id},'Removed from shortlist.')):
+        button('Add to shortlist',()=>sign('marketFollow',{player:p.id,name:p.name},'Added to your club shortlist.'),true),
+        ...(p.closed?[]:[link('Compare in recruitment',destination(club,'recruit')+'&option='+encodeURIComponent(p.id))])));
+      if(!p.closed)compare(p);
+    }
+  }
+  function redraw(){
+    const {list,title,hint}=groups[tab];
+    $('heading').textContent=title;
+    $('hint').textContent=hint;
+    const pos=$('position').value,q=$('search').value.trim().toLowerCase();
+    const rows=list.filter(p=>(!pos || p.position===pos) && (p.name+' '+(p.club??'')).toLowerCase().includes(q));
+    const current=rows.find(p=>p.id===selected)??rows[0];
+    selected=current?.id;
+    $('count').textContent=rows.length+' of '+list.length;
+    const results=$('results');
+    results.replaceChildren();
+    for(const p of rows){
+      const row=button('',()=>{
+        selected=p.id;
+        for(const child of results.children)child.setAttribute('aria-pressed',String(row===child));
+        history.replaceState(null,'',url(p.id));
+        inspect(p);detail.focus();
+      });
+      row.setAttribute('aria-pressed',String(current===p));
+      const [note,cost]=describe(p);
+      const name=el('span',p.name),label=el('span',note);
+      name.append(el('small',p.closed?p.id:p.position+' · '+p.ability+' ability'));
+      label.append(el('small',cost));
+      row.append(name,label);results.append(row);
+    }
+    const active=results.querySelector('[aria-pressed=true]');
+    if(active)results.scrollTop=active.offsetTop-results.offsetTop;
+    history.replaceState(null,'',url(selected));
+    inspect(current);
+  }
+  function switchTo(next,pos=''){
+    tab=next;selected=undefined;
+    $('search').value='';$('position').value=pos;
+    for(const b of $('views').children)b.setAttribute('aria-pressed',String(b.dataset.tab===tab));
+    redraw();
+  }
+  $('views').replaceChildren(...Object.entries(groups).map(([key,g])=>{
+    const b=button(g.title+' ('+g.list.length+')',()=>switchTo(key));
+    b.dataset.tab=key;b.setAttribute('aria-pressed',String(key===tab));return b;
+  }));
+  $('filters').onsubmit=e=>e.preventDefault();
+  $('search').oninput=$('position').onchange=redraw;
+  redraw();
+}
+$('refresh').onclick=()=>location.reload();
+addEventListener('hashchange',()=>location.reload());
+addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
+workspace().then(async ctx=>{await refresh(ctx);status('');}).catch(e=>status(e.message));
