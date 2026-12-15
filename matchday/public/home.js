@@ -1,5 +1,5 @@
 import {localTime as date} from './club-time.js';
-import {renderCalendar,scoreFor} from './club-calendar.js';
+import {renderCalendar,scoreFor,resumeFriendly,friendlyPath,friendlyStatus} from './club-calendar.js';
 import {recruitmentStep} from './recruitment.js';
 import {renderFinances} from './club-finances.js';
 import {clubNavigation} from './club-navigation.js';
@@ -70,6 +70,8 @@ function render(data){
     row(summary,'03   Pick your squad','Prepare your first team for the opening cup.');
   }else{
     if(team && !c.frozen){
+      const match=resumeFriendly(c.matches);
+      if(match)row(summary,'Resume friendly vs '+(match.opponent??'Eastport Rovers'),friendlyStatus(match),friendlyPath(match));
       if(team.active)row(summary,'Players',team.players.length+' registered · '+team.academy.length+' academy reserves');
       else row(summary,'First team','No active squad yet',destination(c,'squad'));
       if(team.active){

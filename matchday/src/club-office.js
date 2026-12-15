@@ -1,6 +1,7 @@
 import {marketFields} from '../public/market-terms.js';
 import {clubExchange} from './club-exchange.js';
 import {clubMarket} from './club-market.js';
+import {clubMatches} from './club-match-status.js';
 import {clubFriendlies} from './club-friendlies.js';
 import {clubFinance} from './club-finance.js';
 import {scouting} from './scouting.js';
@@ -105,6 +106,7 @@ export function clubOffice(db,clock=Date.now,treasury){
   const market=clubMarket(db,club,starters,admission);
   const exchange=clubExchange(db,atomic,market,admission,finance);
   const friendlies=clubFriendlies(db,club,starters);
+  const matches=clubMatches(db,club);
   const hold=w=>one('SELECT * FROM office_holds WHERE wallet=?',w);
   function save(c){
     c.rev++;
@@ -348,15 +350,7 @@ export function clubOffice(db,clock=Date.now,treasury){
         }
         if(r==='owner'||r==='manager'){
           out.friendlies=friendlies.active(c,now);
-          out.matches=all(`SELECT id,json_extract(state,'$.result') IS NOT NULL finished,json_extract(state,'$.result.score') score,
-            json_extract(state,'$.officeClub') home,json_extract(state,'$.awayClub') away,
-            EXISTS(SELECT 1 FROM office_reports r WHERE r.club=? AND r.kind='friendly' AND r.fixture=fixtures.id) report
-            FROM fixtures WHERE json_extract(state,'$.officeClub')=? OR json_extract(state,'$.awayClub')=? ORDER BY rowid DESC`,c.id,c.id,c.id)
-            .map(({id,finished,score,home,away,report})=>{
-              const visitor=c.id===away,goals=JSON.parse(score);
-              return {id,finished,...(report && {report:true}),score:visitor && goals?goals.reverse():goals,
-                ...(away && {visitor,opponent:club(visitor?home:away)?.name})};
-            });
+          out.matches=matches(c.id,w);
           out.wallet=treasury.wallet(c.id);
           if(r==='owner')out.cash=finance.view(c);
           out.squad=starters.view(c.id);

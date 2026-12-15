@@ -1,3 +1,4 @@
+import {signInMessage} from '../public/sign-in-message.js';
 import {walletLogin} from './wallet-login.mjs';
 import {Keypair} from '@solana/web3.js';
 import {ed25519} from '@noble/curves/ed25519';
@@ -13,21 +14,29 @@ import {join} from 'node:path';
 import {openStore} from '../src/local-store.js';
 import {clubMessage} from '../public/club-message.js';
 
-export async function clubPlaytest(t,database){
+export async function clubPlaytest(t,database,{playtest=false}={}){
   const folder=mkdtempSync(join(tmpdir(),'club-play-')),file=database??join(folder,'fixtures.sqlite');
   const store=openStore(file),errors=[];
-  const server=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{
-    env:{PATH:process.env.PATH,HOST:'127.0.0.1',PORT:'0',FIXTURE_DB:file},stdio:['ignore','pipe','inherit']});
-  const stopped=once(server,'close');
-  let browser;
+  let server,stopped,browser;
+  async function launch(port){
+    server=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{
+      env:{PATH:process.env.PATH,HOST:'127.0.0.1',PORT:port,FIXTURE_DB:file,BALLERZ_PLAYTEST_CONTROLS:playtest?'1':'0'},
+      stdio:['ignore','pipe','inherit']});
+    stopped=once(server,'close');
+    const [line]=await Promise.race([once(server.stdout,'data'),stopped.then(()=>{throw Error('Startup failed.');})]);
+    return String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+  }
+  async function restart(){
+    server.kill();await stopped;
+    assert.equal(await launch(new URL(origin).port),origin);
+  }
   t.after(async()=>{
     await browser?.close();
     server.kill();await stopped;store.close();
     rmSync(folder,{recursive:true,force:true});
     assert.deepEqual(errors,[]);
   });
-  const [line]=await Promise.race([once(server.stdout,'data'),stopped.then(()=>{throw Error('Startup failed.');})]);
-  const origin=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+  const origin=await launch('0');
   browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
   async function manager(name,width=390){
     const key=Keypair.generate(),login=await walletLogin(origin,key),{wallet}=login;
@@ -53,6 +62,12 @@ export async function clubPlaytest(t,database){
     const signed=[];
     await page.exposeFunction('signClub',bytes=>{
       const message=Buffer.from(bytes),text=message.toString();
+      if(playtest && text.startsWith(new URL(origin).host+' wants you to sign in')){
+        const [,nonce,start,end]=text.match(/Nonce: ([a-f0-9]{64})\nIssued At: (.+)\nExpiration Time: (.+)$/);
+        assert.equal(Date.parse(end)-Date.parse(start),120000);
+        assert.equal(text,signInMessage(origin,wallet,nonce,Date.parse(start),Date.parse(end)));
+        return [...sign(message)];
+      }
       assert.match(text,/^Ballerz club office/);
       const order=JSON.parse(text.slice(text.indexOf('{')));
       assert.equal(order.wallet,wallet);
@@ -66,5 +81,5 @@ export async function clubPlaytest(t,database){
     },wallet);
     return {...login,id,change,current,page,signed};
   }
-  return {file,origin,store,manager,browser};
+  return {file,origin,store,manager,browser,restart};
 }

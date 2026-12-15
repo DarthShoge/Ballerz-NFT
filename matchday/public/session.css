@@ -2,3 +2,7 @@
 #wallet-session span:first-child{color:#d4fa73}
 #wallet-session button{font:inherit;color:#fff;padding:4px 9px;border-radius:5px;border:1px solid #aec3b8;background:transparent;cursor:pointer;width:auto;min-height:0}
 #wallet-session button:hover{color:#10271f;background:#d4fa73}
+
+body.match-paused > :not(#fixture-reconnect){display:none!important}
+#fixture-reconnect{margin:12vh auto;padding:clamp(18px,4vw,36px);width:min(94%,560px)}
+#fixture-reconnect[hidden]{display:none}

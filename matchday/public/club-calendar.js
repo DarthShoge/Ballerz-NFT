@@ -2,6 +2,24 @@ import {reportPath} from './club-form.js';
 import {localTime as date} from './club-time.js';
 import {destination} from './manager-context.js';
 
+export function resumeFriendly(matches=[]) {
+  return matches.find(m=>!m.finished && (m.phase==='live' || m.phase==='half-time')) ??
+    matches.find(m=>!m.finished && m.phase==='waiting') ?? matches.find(m=>!m.finished);
+}
+
+export const friendlyPath=m=>'/?fixture='+encodeURIComponent(m.id)+'&club=1';
+
+export function friendlyStatus(m) {
+  if(m.finished)return m.score?.join(' – ')??'Finished';
+  if(m.phase==='selection')return 'Choose your XI';
+  if(m.phase==='waiting')return 'Waiting for the other manager';
+  if(m.phase==='half-time' || m.phase==='live'){
+    const clock=m.phase==='half-time'?'Half-time':'Live · '+m.minute+'′';
+    return clock+' · '+m.score.join(' – ');
+  }
+  return 'In progress';
+}
+
 function resultText(kind){
   if(kind==='double-forfeit')return 'Both teams forfeited';
   if(kind==='double-abandonment')return 'Both teams abandoned';
@@ -105,10 +123,10 @@ export function renderCalendar(container,data,club){
       model.friendlies.forEach((m,i)=>{
         const row=el('article');
         const actions=el('div');
-        actions.append(link(m.finished?'View result':'Resume friendly','/?fixture='+encodeURIComponent(m.id)+'&club=1'));
+        actions.append(link(m.finished?'View result':'Resume friendly',friendlyPath(m)));
         if(m.report)actions.append(el('br'),link('Player ratings',reportPath(club.id,'friendly',m.id)));
         row.append(el('strong',m.opponent?(m.visitor?'Away':'Home')+' · '+m.opponent:'Friendly '+(model.friendlies.length-i)),
-          el('span',m.score?.join(' – ')??(m.finished?'Finished':'In progress')),actions);
+          el('span',friendlyStatus(m)),actions);
         rows.append(row);
       });
     }else for(const g of model[key])rows.append(fixtureRow(g,club));

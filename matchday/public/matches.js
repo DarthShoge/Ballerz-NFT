@@ -3,7 +3,7 @@ import {workspace,signClubAction,startFriendly} from './club-workspace.js';
 import {destination} from './manager-context.js';
 import {clubNavigation} from './club-navigation.js';
 import {matchesPath} from './squad-links.js';
-import {renderCalendar,scoreFor} from './club-calendar.js';
+import {renderCalendar,scoreFor,resumeFriendly,friendlyPath,friendlyStatus} from './club-calendar.js';
 import {localTime} from './club-time.js';
 
 const $=id=>document.getElementById(id);
@@ -53,11 +53,12 @@ function render({data,club}){
   $('selection').textContent=rolePlan?'Saved XI · '+rolePlan.formation+' · '+rolePlan.promises.length+(rolePlan.promises.length===1?' draft role':' draft roles'):
     squad.planStale?'Availability changed. Review your XI in Role planner.':'Choose your starting XI in Match centre.';
   $('play').onclick=()=>run(()=>startFriendly(club.id));
-  const resume=matches.find(m=>!m.finished);
+  const resume=resumeFriendly(matches);
   if(resume){
-    $('resume').href='/?fixture='+encodeURIComponent(resume.id)+'&club=1';
+    $('resume').href=friendlyPath(resume);
+    if(resume.phase==='live' || resume.phase==='half-time')$('resume').textContent='Return to live match';
     $('resume').hidden=false;
-    $('resume').after(el('p','vs '+(resume.opponent??'Eastport Rovers · AI')));
+    $('resume').after(el('p','vs '+(resume.opponent??'Eastport Rovers · AI')+' · '+friendlyStatus(resume)));
   }
   recentResults($('recent'),club);
   renderCalendar($('calendar'),data,club);

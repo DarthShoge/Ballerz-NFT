@@ -1,3 +1,4 @@
+import {friendlyPath,friendlyStatus} from './club-calendar.js';
 import {localTime as date} from './club-time.js';
 import {clubNavigation} from './club-navigation.js';
 import {squadPath} from './squad-links.js';
@@ -266,8 +267,8 @@ function panel(c){
     })));
     c.matches.forEach((m,i)=>{
       const a=el('a','Friendly '+(c.matches.length-i)+' · '+(m.finished?'Result':'Resume'));
-      a.href='/?fixture='+encodeURIComponent(m.id)+'&club=1';
-      box.append(el('p',a));
+      a.href=friendlyPath(m);
+      box.append(el('p',a,' · '+(m.opponent??'Eastport Rovers')+' · '+friendlyStatus(m)));
     });
   }
   if(!c.frozen && (owner||c.role==='coach')){

@@ -5,6 +5,31 @@ const exit=document.getElementById('sign-out');
 const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('ballerz-session'):null;
 let closing=false;
 function hide(){document.documentElement.hidden=true;}
+// A fixture can keep running while this browser is disconnected. Hide its
+// private state until a fresh document request can recheck both permissions.
+const reconnect=document.getElementById('fixture-reconnect');
+let paused=false;
+function pauseMatch(){
+  if(closing || !reconnect || !new URLSearchParams(location.search).has('fixture'))return false;
+  if(!paused){
+    paused=true;
+    for(const modal of document.querySelectorAll('dialog[open]'))modal.close();
+    for(const child of document.body.children)if(child!==reconnect){
+      child.hidden=true;
+      child.inert=true;
+    }
+    document.body.classList.add('match-paused');
+    reconnect.hidden=false;
+    document.documentElement.hidden=false;
+    reconnect.querySelector('button').focus();
+  }
+  return true;
+}
+if(reconnect){
+  addEventListener('offline',pauseMatch);
+  addEventListener('online',()=>{if(paused)check();});
+  reconnect.querySelector('button').onclick=check;
+}
 async function logout(){
   if(closing)return;
   closing=true;
@@ -15,9 +40,13 @@ async function logout(){
     channel?.postMessage('logout');
     location.reload();
   }catch{
+    document.body.classList.remove('match-paused');
     document.body.replaceChildren(exit);
+    exit.hidden=false;
+    exit.inert=false;
     exit.textContent='Sign-out failed. Retry';
-    closing=false;
+    // Keep session checks paused until a deliberate sign-out retry.
+    exit.onclick=()=>{closing=false;logout();};
     document.documentElement.hidden=false;
   }
 }
@@ -25,10 +54,16 @@ async function check(){
   if(closing)return;
   try{
     const response=await fetch('/api/auth/session',{cache:'no-store'});
+    if(response.status>=500 && pauseMatch())return;
     const current=response.ok && await response.json();
-    if(current.wallet!==wallet || String(current.expires)!==expires)throw Error();
-    if(!closing)document.documentElement.hidden=false;
-  }catch{hide();location.reload();}
+    if(closing)return;
+    if(paused || current.wallet!==wallet || String(current.expires)!==expires){
+      hide();location.reload();return;
+    }
+    document.documentElement.hidden=false;
+  }catch{
+    if(!closing && !pauseMatch()){hide();location.reload();}
+  }
 }
 exit.onclick=logout;exit.disabled=false;
 if(channel)channel.onmessage=()=>{hide();location.reload();};
