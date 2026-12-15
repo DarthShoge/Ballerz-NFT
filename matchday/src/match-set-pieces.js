@@ -15,7 +15,7 @@ export function stageCorner(attack, defence, side, flag, position = Object.assig
   const attackers = attack.players.filter(player => isActive(player) && player.position !== 'GK');
   const defenders = defence.players.filter(player => isActive(player) && player.position !== 'GK').sort(byAerialAbility);
   const keeper = defence.players.find(player => isActive(player) && player.position === 'GK');
-  const taker = attackers.reduce((best, player) =>
+  const taker = attackers.find(p => p.id === attack.setPieces?.corner) ?? attackers.reduce((best, player) =>
     deliveryAbility(player) > deliveryAbility(best) ? player : best);
   const queue = attackers.filter(player => player !== taker).sort(byAerialAbility);
   const signs = flag.y < centre ? 1 : -1;

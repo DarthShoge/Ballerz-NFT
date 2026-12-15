@@ -4,6 +4,7 @@ import { optionsFor, roleOptions, selectedRoles } from './role-selection.js';
 import { advanceLiveFixture, liveFixtureView, orderTouchline, startLiveFixture } from './live-fixture.js';
 import { TEAM_SHEET_LOCK_MS, worldDate } from './world-clock.js';
 import { recordedMatchReport } from './match-statistics.js';
+import { takerKinds, takers } from './set-piece-takers.js';
 import { playerDuties } from './match-tactics.js';
 import { playingRosters } from './friendly-ratings.js';
 import { tacticalPreview } from './tactical-preview.js';
@@ -12,7 +13,7 @@ import { markingPositions, markingTarget } from './marking-targets.js';
 import { individualInstructions, individualValues } from './player-instructions.js';
 
 const defaults = clubs.map(club => defaultPlan(club));
-const catalog = { clubs, defaults, tactics, instructions, playerDuties };
+const catalog = { clubs, defaults, tactics, instructions, playerDuties, takerKinds };
 const tacticCatalog = {formations, formationSlots, formationCoordinates, defensiveSlotMap, roleOptions, individualInstructions, markingPositions};
 const encode = value => Array.from(value, x => x.toString(16).padStart(2, '0')).join('');
 const newKey = () => encode(crypto.getRandomValues(new Uint8Array(32)));
@@ -41,6 +42,9 @@ function view(id, state, side, time, after, playtest, includeTactics) {
     ? time >= schedule.deadlineAt || state.live || state.result
     : state.plans[side]);
   const rosters=fixtureRosters(state);
+  const live=liveFixtureView(state.live, after);
+  if (live) live.setPieces = takers(state.live.checkpoint.teams[side].setPieces,
+    live.teams[side].players.filter(p => p.active));
   return {
     ...catalog, clubs:rosters, defaults:rosters===clubs ? defaults : rosters.map((club,i)=>
       i===side && state.officeHome ? (i===0?state.officeSelection:state.awaySelection)??defaultPlan(club) : defaultPlan(club)),
@@ -48,7 +52,7 @@ function view(id, state, side, time, after, playtest, includeTactics) {
     computerAway: Boolean(state.computerAway),
     ready: state.plans.map(Boolean), result: recordedMatchReport(state.result), teamSheetLocked,
     ...(state.appearanceReceipt ? {appearanceReceipt:state.appearanceReceipt} : {}),
-    schedule: schedule ?? null, live: liveFixtureView(state.live, after),
+    schedule: schedule ?? null, live,
     ...(state.registrations && {fixtureSuspensions:Object.entries(state.registrations)
       .filter(([,entry])=>entry.suspended)
       .map(([player,entry])=>({player,name:clubs.flatMap(club=>club.squad).find(p=>p.id===player)?.name,
@@ -243,6 +247,8 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
     if (problem) return error(problem, 400);
     const plan = {formation: submitted.formation, tactic: submitted.tactic, xi: submitted.xi};
     if (submitted.defensiveFormation && submitted.defensiveFormation !== 'same') plan.defensiveFormation = submitted.defensiveFormation;
+    const setPieces = takers(submitted.setPieces, rosters[side].squad);
+    if (Object.keys(setPieces).length) plan.setPieces = setPieces;
     if (submitted.playerRoles) {
       const roles = {};
       for (const [index, player] of orderedXI(rosters[side], plan).entries()) {

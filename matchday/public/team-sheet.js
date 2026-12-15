@@ -44,10 +44,34 @@ export function teamSheet(club,g,{el,p,button,details,send},rolePlan){
     g.cover.need+' fixture-only AI stand-ins. '+(g.computer?'No cup rewards.':
       g.cover.eligible?'Within the reward allowance.':'Points only. No BB or completion credit.'):
     g.neutral?'Temporary squads use 4-4-2.':'Other formations require eleven available players in the right positions.';
+  const setPieces={...g.receipt?.setPieces};
+  const specialists=el('div');
+  const assignments=el('div');
+  assignments.className='team-controls';
+  if(!g.neutral)specialists.append(el('strong','Set-piece takers'),assignments,
+    p('Attacking free kicks apply in the final third. Selection returns to automatic if a player is unavailable.'));
   function render(){
     pitch.replaceChildren();
+    assignments.replaceChildren();
+    const eligible=players.filter(x=>x.position!=='GK' && x.kind!=='stand-in');
+    for(const [kind,label] of Object.entries(g.takerKinds??{})){
+      if(!eligible.some(p=>p.id===setPieces[kind]))delete setPieces[kind];
+      const field=el('select',option('','Automatic'),...eligible.map(x=>option(x.id,x.name)));
+      field.value=setPieces[kind]??'';
+      field.onchange=()=>{
+        if(field.value)setPieces[kind]=field.value;
+        else delete setPieces[kind];
+        render();
+        assignments.querySelectorAll('select')[index].focus({preventScroll:true});
+      };
+      const index=assignments.childElementCount;
+      assignments.append(el('label',label,field));
+    }
     const list=el('ol');
-    players.forEach((player,i)=>list.append(el('li',layout.slots[i]+' · '+player.name)));
+    players.forEach((player,i)=>{
+      const duties=Object.entries(g.takerKinds??{}).filter(([kind])=>setPieces[kind]===player.id).map(([,label])=>label);
+      list.append(el('li',[layout.slots[i],player.name,...duties].join(' · ')));
+    });
     preview.querySelector('ol')?.remove();
     preview.append(list);
     let i=0;
@@ -105,11 +129,12 @@ export function teamSheet(club,g,{el,p,button,details,send},rolePlan){
   if(g.receipt && (saved!==layout.id || players.some((p,i)=>g.receipt.xi[i]!==p.id))){
     review.append(el('strong','Availability has changed. This is a suggested revision. Your signed sheet stays on file until you sign again.'));
   }
-  review.append(p('Select a shirt to change the player or swap positions.'),pitch,bench,preview,
+  review.append(p('Select a shirt to change the player or swap positions.'),pitch,bench,specialists,preview,
     button(g.receipt?'Revise competitive sheet':'Submit competitive sheet',()=>{
       const xi=players.map(x=>x.id).join(',');
       send(g.neutral?'qualifierSheet':'squadTactics',{fixture:g.fixture,xi,
-        ...(!g.neutral && {formation:layout.id}),tactic:style.value});
+        ...(!g.neutral && {formation:layout.id}),tactic:style.value,
+        ...(!g.neutral && Object.keys(setPieces).length && {setPieces:{...setPieces}})});
     }));
   hint();message();render();
   return review;
