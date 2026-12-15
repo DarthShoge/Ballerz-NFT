@@ -1,3 +1,4 @@
+import {annualWage,ensureWageRates} from './wage-observations.js';
 import {clubVault} from './club-vault.js';
 import {PublicKey} from '@solana/web3.js';
 import {incomingStatus,requireIncoming} from './incoming-transfers.js';
@@ -53,6 +54,33 @@ export function payroll(db,clock){
   function release(id,ref){
     check(db.prepare('UPDATE club_commitments SET released=1 WHERE club=? AND ref=? AND released=0').run(id,ref).changes===1);
   }
+  // Only a funded opening order can seed its own wage year. Future rates need
+  // their normal weekly evidence. Never overwrite a published rate or infer
+  // a contract from the price, a later skill gain or a browser-supplied wage.
+  function openingRate(deal,cfg,quoted){
+    const {basis,terms}=deal,{year,mint}=basis;
+    const epoch=db.prepare('SELECT start_at FROM world_clock WHERE id=1').get()?.start_at;
+    const startAt=epoch+(year-1)*GAME_YEAR_MS;
+    check(money(epoch) && money(year) && year>0 && money(startAt) && quoted*1000>=startAt &&
+      quoted*1000<startAt+GAME_YEAR_MS,'Verify the wage year and publish the current annual wage.');
+    check(basis.player===terms.player && mint===terms.mint && basis.escrow && basis.order);
+    const {annualBB}=annualWage([basis.ability]);
+    check(annualBB===Number(terms.wage),'Review the opening wage assessment.');
+    ensureWageRates(db);
+    const proof={source:'funded starter assessment',...basis,startAt,annualBB,genesis:cfg.genesis,
+      bbMint:cfg.bb,sponsor:cfg.league,book:cfg.book};
+    const prior=db.prepare(`SELECT r.*,p.evidence FROM player_wage_rates r LEFT JOIN player_wage_proofs p USING(mint,year)
+      WHERE r.mint=? AND r.year=?`).get(mint,year);
+    if(prior){
+      const evidence=prior.evidence && JSON.parse(prior.evidence);
+      check(prior.startAt===startAt && prior.annualBB===annualBB && evidence &&
+        Object.entries(proof).every(([k,v])=>evidence[k]===v),'Reconcile existing wage evidence.');
+      return;
+    }
+    check(!db.prepare('SELECT 1 FROM player_wage_rates WHERE mint=?').get(mint));
+    db.prepare('INSERT INTO player_wage_rates VALUES(?,?,?,?)').run(mint,year,startAt,annualBB);
+    db.prepare('INSERT INTO player_wage_proofs VALUES(?,?,?)').run(mint,year,JSON.stringify({...proof,publishedAt:clock()}));
+  }
   function purchase(seller,buyer,balance,quoted=Math.floor(clock()/1000)){
     const now=quoted*1000,current=commitments(buyer.id);
     check(money(now) && Math.abs(clock()-now)<60000 && current.status==='eligible');
@@ -81,7 +109,7 @@ export function payroll(db,clock){
     const terms=allocation(db,linked?.payroll??state.id,hold,until);
     return {hold,terms,ix:api.instruction('settle',state,state.owner,{...terms,mint:hold.mint})};
   }
-  return {bind,commitments,hold,release,purchase,settlement};
+  return {bind,commitments,hold,release,openingRate,purchase,settlement};
 }
 
 // Read the on-chain reserve at the buyer revision. Never accept a browser-supplied sale date.

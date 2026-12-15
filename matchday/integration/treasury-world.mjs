@@ -3,8 +3,8 @@ import {clubWorld} from './club-world.mjs';
 import {treasury,poolState,obligation} from '../src/treasury.js';
 
 export const freshId=()=>String(Keypair.generate().publicKey);
-export function treasuryWorld(initial,epoch){
-  const world=clubWorld(epoch,initial);
+export function treasuryWorld(initial,epoch,teams){
+  const world=clubWorld(epoch,initial,teams);
   const {league,svm,cfg,a,send,seller}=world;
   const board=Array.from({length:3},()=>Keypair.generate());
   const manifest={program:cfg.program,mint:cfg.bb,operator:league.publicKey,trustees:board.map(k=>k.publicKey),network:'test'};

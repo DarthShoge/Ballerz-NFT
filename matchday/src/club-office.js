@@ -1,4 +1,5 @@
 import {marketFields} from '../public/market-terms.js';
+import {clubExchange} from './club-exchange.js';
 import {clubMarket} from './club-market.js';
 import {clubFriendlies} from './club-friendlies.js';
 import {clubFinance} from './club-finance.js';
@@ -101,6 +102,7 @@ export function clubOffice(db,clock=Date.now,treasury){
   const club=id=>JSON.parse(one('SELECT doc FROM office_clubs WHERE id=?',id)?.doc??'null');
   const owned=w=>one('SELECT id FROM office_clubs WHERE owner=?',w);
   const market=clubMarket(db,club,starters,admission);
+  const exchange=clubExchange(db,atomic,market,admission,finance);
   const friendlies=clubFriendlies(db,club,starters);
   const hold=w=>one('SELECT * FROM office_holds WHERE wallet=?',w);
   function save(c){
@@ -224,6 +226,7 @@ export function clubOffice(db,clock=Date.now,treasury){
       notify(c.pending.wallet,'Change cancelled for @'+c.handle);
       c.pending=null;
     }else if(action==='accept'){
+      check(!exchange.locked(id),'Reconcile the pending player transfer first.');
       check(c.pending?.wallet===w && !owned(w) && now>=c.pending.due,'Check eligibility and the acceptance time.');
       admission.advance();
       for(const k of roles){
@@ -236,6 +239,7 @@ export function clubOffice(db,clock=Date.now,treasury){
       c.owner=w;c.pending=null;
     }else if(action==='recover'||action==='handover'){
       const recovery=action==='recover';
+      check(recovery || !exchange.locked(id),'Reconcile the pending player transfer first.');
       check(recovery?c.guardian===w && !c.pending?.recovery:owner && !c.pending);
       check(validWallet(p.wallet) && !owned(p.wallet) && p.wallet!==c.guardian,'Choose another eligible Solana wallet.');
       if(c.pending)notify(c.pending.wallet,'Handover cancelled for @'+c.handle);
@@ -364,7 +368,7 @@ export function clubOffice(db,clock=Date.now,treasury){
       return market.view(c,now);
     });
   }
-  return {transfers,scouts:w=>atomic(()=>({...scouts.view(w),epoch:version(w)})),
+  return {exchange,transfers,scouts:w=>atomic(()=>({...scouts.view(w),epoch:version(w)})),
     finance,admission,starters,league,view,submit,version,team,resolve,queue:()=>atomic(()=>all("SELECT * FROM office_cases WHERE status='open' ORDER BY opened"))};
 }
 

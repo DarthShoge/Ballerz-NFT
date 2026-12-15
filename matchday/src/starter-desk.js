@@ -470,6 +470,15 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
       p.mint===p.trainingId && p.kind!=='club-bound' && approved.some(x=>x.id===p.id && x.mint===p.mint &&
         x.name===p.name && x.fee===p.fee && x.wage===p.wage && x.position===p.position));
   }
+  function transferBasis(id,player){
+    // marketPlayers has already rechecked the full signed order and all deliveries.
+    const t=read(id),item=pack(t).find(p=>p.id===player),ledger=treasury.ledger('test');
+    const {year,order}=t.approved;
+    const payment=ledger.receipts.find(e=>e.club===id && e.purpose==='founderWage' && e.amount===item.wage &&
+      e.id===wageAllocation(id,e.recipient,item.wage,{mint:item.mint,year}));
+    check(payment?.signature && t.bought && item.mint && t.approved.order===digest(t.round,id,pack(t)));
+    return {club:id,player,mint:item.mint,year,order,ability:item.ability,escrow:payment.signature};
+  }
   function marketTitle(id,player){
     const p=read(id)?.roster.find(p=>p.id===player);
     check(p?.mint && p.kind!=='club-bound' && p.mint===title(player),'Club-bound players cannot be sold or loaned.');
@@ -500,5 +509,5 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     }
     db.prepare('DELETE FROM starter_games WHERE id=?').run(g.id);
   }
-  return {admin,sign,view,friendly,ensure,rotate,payment,marketPlayers,marketTitle,due,league:{assign,release,play,open,publish}};
+  return {admin,sign,view,friendly,ensure,rotate,payment,marketPlayers,marketTitle,transferBasis,due,league:{assign,release,play,open,publish}};
 }

@@ -7,9 +7,10 @@ import {TOKEN_PROGRAM_ID,ASSOCIATED_TOKEN_PROGRAM_ID,AccountLayout,MINT_SIZE,Aut
 import {LiteSVM,FailedTransactionMetadata} from 'litesvm';
 import {paidTerm,decodeTerm,hash,identity,DAY,claimTerms} from '../src/paid-term.js';
 
-export function termWorld(epoch=1700000000,initial=100000){
+export function termWorld(epoch=1700000000,initial=100000,teams={}){
  const svm=new LiteSVM().withSigverify(true).withBlockhashCheck(true);
- const [league,a,b,payroll,caller]=Array.from({length:5},()=>Keypair.generate());
+ const [league,payroll,caller]=Array.from({length:3},()=>Keypair.generate());
+ const {a=Keypair.generate(),b=Keypair.generate()}=teams;
  const program=Keypair.generate().publicKey,payer=league.publicKey;
  const assets=process.env.SOLANA_TEST_PROGRAM_DIR;
  const programs=[[program,process.env.PAID_PROGRAM],[TOKEN_PROGRAM_ID,join(assets,'spl_token.so')],

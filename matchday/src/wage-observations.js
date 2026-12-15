@@ -21,13 +21,20 @@ export function annualWage(abilities) {
   return {median,annualBB};
 }
 
+export function ensureWageRates(db){
+  db.exec(`CREATE TABLE IF NOT EXISTS player_wage_rates (
+    mint TEXT NOT NULL, year INTEGER NOT NULL, startAt INTEGER NOT NULL,
+    annualBB INTEGER NOT NULL CHECK(annualBB >= 0), PRIMARY KEY(mint,year)) STRICT;
+    CREATE TABLE IF NOT EXISTS player_wage_proofs(
+      mint TEXT NOT NULL, year INTEGER NOT NULL, evidence TEXT NOT NULL,
+      PRIMARY KEY(mint,year), FOREIGN KEY(mint,year) REFERENCES player_wage_rates(mint,year)) STRICT;`);
+}
+
 // Private operator inputs. Weekly observations are keyed by the permanent title,
 // independent of ownership, team selection, temporary condition and loan status.
 export function wageObservations(db,loadConfig,clock=Date.now) {
   const development=developmentAbility(db);
-  db.exec(`CREATE TABLE IF NOT EXISTS player_wage_proofs(
-      mint TEXT NOT NULL, year INTEGER NOT NULL, evidence TEXT NOT NULL,
-      PRIMARY KEY(mint,year), FOREIGN KEY(mint,year) REFERENCES player_wage_rates(mint,year)) STRICT;`);
+  ensureWageRates(db);
   function calendar(now=clock()) {
     const start=db.prepare('SELECT start_at FROM world_clock WHERE id=1').get()?.start_at;
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(now) || now<start)

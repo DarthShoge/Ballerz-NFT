@@ -1,3 +1,6 @@
+import bs58 from 'bs58';
+import {ed25519} from '@noble/curves/ed25519';
+import {clubMessage} from '../public/club-message.js';
 import {randomUUID} from 'node:crypto';
 import {marketTerms,termFields} from '../public/market-terms.js';
 import {requireClub as check} from './club-names.js';
@@ -19,6 +22,7 @@ export function clubMarket(db,club,starters,admission){
     CREATE INDEX IF NOT EXISTS offer_club ON market_offers(seller);
     CREATE INDEX IF NOT EXISTS interest_club ON market_interests(buyer);
     CREATE TABLE IF NOT EXISTS market_shortlist(club TEXT,player TEXT,PRIMARY KEY(club,player)) STRICT;
+    CREATE TABLE IF NOT EXISTS market_choices(listing TEXT PRIMARY KEY,interest TEXT NOT NULL,selection TEXT NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS market_approvals(
       ref TEXT PRIMARY KEY,club TEXT NOT NULL,at INTEGER NOT NULL,proof TEXT NOT NULL) STRICT;`);
   const run=(q,...args)=>db.prepare(q).run(...args);
@@ -62,6 +66,7 @@ export function clubMarket(db,club,starters,admission){
     const listings=[];
     for(const row of all('SELECT * FROM market_offers ORDER BY rowid DESC')){
       const {listing,expires,player,seller}=row;
+      if(db.prepare('SELECT 1 FROM transfer_locks WHERE listing=?').get(listing))continue;
       if(expires<=now){remove(listing);continue;}
       const s=side(seller),p=s.players?.find(x=>x.id===player);
       const terms=JSON.parse(row.terms);
@@ -95,6 +100,8 @@ export function clubMarket(db,club,starters,admission){
   }
   function act(current,action,p,now,proof){
     check(p.version===version(current.id),'The market changed. Refresh before signing.');
+    if(action==='marketList' || action==='marketSelect' || action==='marketInterest')
+      check(!db.prepare('SELECT 1 FROM transfer_locks WHERE club=?').get(current.id),'Reconcile the pending transfer.');
     const {data,me,pool}=desk(current,now);
     const ref=randomUUID();
     const offer=data.listings.find(o=>o.listing===p.listing);
@@ -131,6 +138,7 @@ export function clubMarket(db,club,starters,admission){
         }else{
           check(action==='marketSelect' && mine && offer.interests.some(b=>b.interest===p.interest &&
             b.buyer===p.buyer && b.buyerHandle===p.buyerHandle));
+          run('INSERT OR REPLACE INTO market_choices VALUES(?,?,?)',offer.listing,p.interest,ref);
           run('UPDATE market_offers SET selected=? WHERE listing=?',p.interest,offer.listing);
           run('DELETE FROM market_interests WHERE listing=? AND interest<>?',offer.listing,p.interest);
         }
@@ -150,5 +158,32 @@ export function clubMarket(db,club,starters,admission){
         listing:o.listing,name:o.terms.name,selected:o.selected,until:Number(o.terms.until)}))
     };
   }
-  return {act,freeze,activity,view:(c,now)=>desk(c,now).data};
+  // Revalidate a selected negotiation for the private settlement worker. Legacy
+  // choices without a linked selection proof require new approvals.
+  function deal(listing,now){
+    const row=db.prepare(`SELECT o.seller,i.buyer,i.interest,c.selection FROM market_offers o
+      JOIN market_interests i ON i.listing=o.listing AND o.selected=i.interest
+      JOIN market_choices c ON c.listing=o.listing AND c.interest=i.interest WHERE o.listing=?`).get(listing);
+    check(row,'Select an independent buyer before settlement.');
+    const seller=club(row.seller),buyer=club(row.buyer);
+    const offer=desk(seller,now).data.listings.find(o=>o.listing===listing);
+    check(offer?.selected && offer.interests.some(i=>i.interest===row.interest && i.chosen && i.buyer===buyer.id));
+    const terms=offer.terms;
+    function proof(ref,c,action,extra){
+      const saved=db.prepare('SELECT * FROM market_approvals WHERE ref=? AND club=?').get(ref,c.id);
+      check(saved && saved.at<=now);
+      const {order,signature}=JSON.parse(saved.proof);
+      check(order.action===action && order.wallet===c.owner && order.id===c.id &&
+        order.expires>saved.at && Object.entries({...terms,...extra}).every(([k,v])=>order.params[k]===v) &&
+        ed25519.verify(Buffer.from(signature,'base64'),Buffer.from(clubMessage(order)),bs58.decode(c.owner),{zip215:false}),
+        'Review the signed negotiation again.');
+    }
+    proof(listing,seller,'marketList',{});
+    proof(row.interest,buyer,'marketInterest',{listing});
+    proof(row.selection,seller,'marketSelect',{listing,interest:row.interest,buyer:buyer.id,buyerHandle:buyer.handle});
+    const side=c=>({id:c.id,owner:c.owner,handle:c.handle,group:admission.recruitment(c.id).group});
+    return {listing,interest:row.interest,selection:row.selection,seller:side(seller),buyer:side(buyer),terms,
+      basis:starters.transferBasis(seller.id,terms.player)};
+  }
+  return {act,freeze,activity,deal,remove,advance,view:(c,now)=>desk(c,now).data};
 }

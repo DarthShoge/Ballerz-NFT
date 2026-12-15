@@ -5,7 +5,7 @@ import {clubVault,decodeClub} from './club-vault.js';
 import {requireClub as check} from './club-names.js';
 import {liquidity,money,payroll} from './club-payroll.js';
 
-function tokens(account,owner,bb){
+export function tokens(account,owner,bb){
   check(account?.owner.equals(TOKEN_PROGRAM_ID));
   const d=account.data;
   check(d.length===165 && d[108]===1 && new PublicKey(d.subarray(0,32)).equals(bb) &&
@@ -48,6 +48,7 @@ export function verifyWithdrawal(q,amount,signature,result){
 export function clubFinance(db,clock){
   const book=payroll(db,clock);
   db.exec(`
+    CREATE TABLE IF NOT EXISTS transfer_locks(club TEXT PRIMARY KEY,listing TEXT NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS club_network(id INTEGER PRIMARY KEY CHECK(id=1),doc TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS club_quotes(club TEXT PRIMARY KEY,doc TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS club_cashouts(club TEXT PRIMARY KEY,doc TEXT NOT NULL);
@@ -69,7 +70,8 @@ export function clubFinance(db,clock){
     const status=book.commitments(c.id);
     if(!q || q.state.owner!==c.owner)return {...status,reason:'Awaiting a verified test vault.'};
     const summary=liquidity(q.balance,q.state);
-    const reason=c.pending || q.state.due?'Control change in progress.':
+    const reason=db.prepare('SELECT 1 FROM transfer_locks WHERE club=?').get(c.id)?'Reconcile the pending player transfer.':
+      c.pending || q.state.due?'Control change in progress.':
       status.status!=='eligible' || q.state.arrears?'Reconcile all overdue wages and completed years.':
       q.state.committed!==status.committed?'Reconcile outstanding commitments.':
       q.expires<=now()?'Refresh the test vault checkpoint.':
@@ -209,5 +211,5 @@ export function clubFinance(db,clock){
     check(!local(id).pending);
     return book.settlement(rpc,cfg,state,revision,resale);
   }
-  return {book,view,request,refresh,relay,reconcile,transfer,settlement};
+  return {pin,book,view,request,refresh,relay,reconcile,transfer,settlement};
 }
