@@ -717,3 +717,94 @@ async function negotiate({origin,seller,buyer,db,club,player}){
   assert.equal(db.prepare('SELECT COUNT(*) n FROM market_approvals').get().n,5);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM market_offers').get().n,0);
 }
+
+import {transferOffice,sign as signTransfer} from '../test-support/transfer-office.mjs';
+import {a as sellingOwner,b as buyingOwner} from '../test-support/club-office.mjs';
+
+test('two owners review and sign in the transfer market, recover a lost reply and open the registered player',{timeout:75000},async t=>{
+  const cleanup=[];
+  const fixture=transferOffice({after:fn=>cleanup.unshift(fn)},{live:true});
+  const {prepare,ctx,listing,relay,finalize,player,seller,buyer,review}=fixture;
+  const {origin,browser}=await clubPlaytest(t,ctx.file);
+  t.after(()=>{for(const fn of cleanup)fn();});
+  async function open(key,side,width){
+    const login=await walletLogin(origin,key);
+    const page=await login.page(browser,{viewport:{width,height:900}});
+    page.setDefaultTimeout(8500);
+    page.on('pageerror',err=>assert.fail(err.message));
+    const signed=[];
+    await page.exposeFunction('signLocal',wire=>{
+      assert.equal(review(key).wire,wire);
+      signed.push(wire);return signTransfer(key,wire);
+    });
+    await page.addInitScript(address=>{
+      window.solflare={publicKey:address,connect:async()=>({publicKey:address}),
+        async signTransaction(tx){
+          if(window.decline)throw Error('Declined');
+          const wire=btoa(String.fromCharCode(...tx.serialize({requireAllSignatures:false})));
+          const approved=await window.signLocal(wire);
+          return solanaWeb3.Transaction.from(Uint8Array.from(atob(approved),c=>c.charCodeAt(0)));
+        }};
+    },login.wallet);
+    const url=origin+'/market.html#club='+side.id+(key===sellingOwner?'&player='+player.id:'&listing='+listing);
+    const button=name=>page.getByRole('button',{name,exact:true});
+    return {page,signed,url,button,open:async()=>{await page.goto('about:blank');await page.goto(url);}};
+  }
+  const left=await open(sellingOwner,seller,375),right=await open(buyingOwner,buyer,1200);
+  await left.open();
+  await left.page.getByText(/Waiting for a fresh quote/).waitFor();
+  assert.equal(await left.button('Review transfer').count(),0);
+  ctx.advance(Date.now()-ctx.view(sellingOwner).now);
+  await prepare();
+  await left.open();
+  await left.page.route('**/api/office/settlement',async route=>{
+    const response=await route.fetch();
+    const quote=await response.json();
+    await route.fulfill({response,json:{...quote,maximum:1}});
+  },{times:1});
+  await left.button('Review transfer').click();
+  await left.page.getByText(/The quote changed/).waitFor();
+  assert.equal(await left.button('Sign sale').count(),0);
+  for(const side of [left,right]){
+    await side.open();
+    await side.page.locator('#wallet-session').getByText('Local test').waitFor();
+    const jump=side.page.getByRole('button',{name:'Review · '+player.name});
+    await jump.click();
+    assert.ok(await jump.evaluate(b=>getComputedStyle(b).color!==getComputedStyle(b).backgroundColor));
+    await side.button('Review transfer').click();
+    await side.page.getByText(/Treasury write-off/).waitFor();
+    await side.page.getByText('Accounts and transaction reference').click();
+    assert.ok(await side.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await left.page.evaluate(()=>{window.decline=true;});
+  await left.button('Sign sale').click();
+  await left.page.getByText(/No approval submitted/).waitFor();
+  assert.equal(left.signed.length,0);
+  await left.open();await left.button('Review transfer').click();
+  await left.page.route('**/api/office/settlement',async route=>{
+    if(route.request().postDataJSON().action==='sign'){
+      await route.fetch();return route.abort();
+    }
+    await route.continue();
+  });
+  await left.button('Sign sale').click();
+  await left.page.getByText(/Response unavailable/).waitFor();
+  await left.open();
+  await left.page.getByText(/Waiting for the other owner/).waitFor();
+  assert.equal(await left.button('Sign sale').count(),0);
+  await right.button('Sign purchase').click();
+  await right.page.getByText(/Waiting for the sponsor/).waitFor();
+  assert.equal(left.signed.length,1);assert.deepEqual(left.signed,right.signed);
+  const pending=await relay();
+  await right.open();await right.page.getByText(/Waiting for finality/).waitFor();
+  await right.page.getByText(pending.signature,{exact:true}).waitFor();
+  finalize(Math.floor(ctx.view(sellingOwner).now/1000));
+  assert.equal((await relay()).state,'registered');
+  await right.open();
+  await right.page.locator('#transfer-log summary').filter({hasText:'Registered'}).click();
+  await right.page.getByRole('link',{name:'Open player'}).click();
+  assert.ok(right.page.url().includes(buyer.id) && right.page.url().includes(player.id));
+  await left.page.goto(origin+'/market.html#club='+seller.id);
+  await left.page.getByText('My squad (17)').waitFor();
+  assert.ok(await left.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});

@@ -1,3 +1,4 @@
+import {settlementPanel,transferHistory} from './transfer-review.js';
 import {windowText} from './role-capacity.js';
 import {workspace,signClubAction,Unconfirmed} from './club-workspace.js';
 import {destination} from './manager-context.js';
@@ -46,7 +47,7 @@ async function refresh(context,restore){
   const params=new URLSearchParams(location.hash.slice(1));
   const target=params.get('listing');
   if(!restore && params.has('listing') && (player || !params.has('club') || params.getAll('listing').length!==1 ||
-      !targets.some(o=>o.id===target)))throw Error('This listing is no longer available. Open the transfer market from Manager home.');
+      (!targets.some(o=>o.id===target) && !market.settlement.history.some(h=>h.listing===target))))throw Error('This listing is no longer available. Open the transfer market from Manager home.');
   let selected=restore?.id??player?.id??target;
   let compared=restore?.compared??player?.id;
   let busy=false;
@@ -55,11 +56,25 @@ async function refresh(context,restore){
   $('links').replaceChildren(link('First team',squadPath(club.id)),link('Role planner',plannerPath(club.id)),
     link('Matches',matchesPath(club.id)),link('Recruitment desk',destination(club,'recruit')));
   $('headline').textContent=club.name;
-  $('activity').textContent=own.length+' listed · '+own.reduce((n,o)=>n+o.interests.length,0)+
-    ' replies · Interest sent on '+external.filter(o=>o.interests.length).length+' · '+tracked.length+' shortlisted';
+  const replies=own.reduce((n,o)=>n+o.interests.length,0);
+  $('activity').textContent=own.length+' listed · '+replies+(replies===1?' reply':' replies')+
+    ' · Interest sent on '+external.filter(o=>o.interests.length).length+' · '+tracked.length+' shortlisted';
   $('eligibility').replaceChildren(el('strong',market.blocked?'Incoming checks':'Open for interest'),
     el('p',market.blocked??'Transfer checks are repeated before a buyer is selected.'));
   if(!owner)$('eligibility').append(el('p','You can edit the shortlist. Only the owner can approve terms.'));
+  for(const a of market.settlement.approvals){
+    const listing=listings.find(o=>o.listing===a.listing);
+    if(!listing?.selected)continue;
+    const seller=listing.terms.seller===club.id;
+    const signed=seller?a.sellerSigned:a.buyerSigned;
+    $('eligibility').append(button((signed || !owner?'View status · ':'Review · ')+listing.terms.name,()=>{
+      switchTo(seller?'Players':'Listings','',seller?listing.terms.player:listing.listing);
+      const panel=detail.querySelector('.trade-review');
+      panel?.scrollIntoView({block:'center'});
+      panel?.focus({preventScroll:true});
+    }));
+  }
+  transferHistory($('transfer-log'),club,market.settlement.history);
   $('content').hidden=false;
   async function sign(action,params,success){
     if(busy)return;
@@ -121,7 +136,7 @@ async function refresh(context,restore){
   }
   function publish(p){
     const label=el('label','Asking price in test BB');
-    const input=Object.assign(el('input'),{inputMode:'numeric',maxLength:16,value:String(p.fee)});
+    const input=Object.assign(el('input'),{inputMode:'numeric',maxLength:16,value:p.fee?String(p.fee):''});
     label.append(input);
     const preview=el('p','','estimate');
     const review=button('Review listing',()=>{
@@ -142,19 +157,21 @@ async function refresh(context,restore){
       preview.textContent=review.disabled?'Enter a positive whole-BB amount.':
         'On an independent sale, '+money(Math.min(price,p.fee))+' goes to the treasury and '+money(Math.max(0,price-p.fee))+
         ' to your club before other obligations. '+(price<p.fee?'The club owes no grant shortfall. ':'')+
-        'The buyer also needs '+money(p.wage)+' for wages.';
+        'The buyer also reserves up to '+money(p.wage)+' for wages.';
     }
     input.oninput=quote;quote();
     detail.append(el('h3','List this player'),bar(label,review),preview,confirmation);
   }
   function showOffer(o,own){
     const {listing,terms,interests}=o;
-    detail.append(el('h3',o.selected?'Buyer chosen · Settlement pending':'Listed by '+o.club),
-      facts([['Price',money(o.price)],['Wage reserve',money(o.wages)],['Buyer total',money(o.total)],
+    const quoted=market.settlement.approvals.some(a=>a.listing===listing);
+    detail.append(el('h3',o.selected?'Buyer chosen · Settlement pending':'Listed by '+o.club));
+    if(!quoted)detail.append(facts([['Price',money(o.price)],['Annual wage',money(o.wages)],['Buyer total · full year',money(o.total)],
         ['Starter grant',money(terms.grant)],['Closes',localTime(Number(terms.until))]]),
-      el('code',terms.mint),el('p','Non-binding club approvals only. No funds or titles move.','note'));
+      el('code',terms.mint),el('p','Listing and interest are non-binding. The final quote uses only the remaining wage year.','note'));
+    if(o.selected)settlementPanel(detail,{club,wallet:data.wallet,offer:o,settlement:market.settlement});
     if(own){
-      detail.append(el('p','Independent sale estimate · Treasury '+money(o.estimate.recovered)+
+      if(!quoted)detail.append(el('p','Independent sale estimate · Treasury '+money(o.estimate.recovered)+
         ' · Club '+money(o.estimate.sellerProceeds),'estimate'));
       for(const bid of interests){
         detail.append(el('h3',bid.name+' · @'+bid.buyerHandle));
@@ -238,8 +255,8 @@ async function refresh(context,restore){
     history.replaceState(null,'',url(selected));
     inspect(current);
   }
-  function switchTo(next,pos=''){
-    tab=next;selected=undefined;
+  function switchTo(next,pos='',id){
+    tab=next;selected=id;
     $('search').value='';$('position').value=pos;
     for(const b of $('views').children)b.setAttribute('aria-pressed',String(b.dataset.tab===tab));
     redraw();

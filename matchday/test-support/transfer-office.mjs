@@ -16,7 +16,7 @@ export function sign(key,wire){
 
 // Deterministic account *layouts*, disposable keys. Independent Agave coverage
 // runs the same sale with the actual program and no mocked custody accounts.
-export function transferOffice(t,{fixture=false}={}){
+export function transferOffice(t,{fixture=false,live=false}={}){
   const league=Keypair.generate(),mint=Keypair.generate();
   const cfg={network:'test',genesis:id(),program:id(),league:addr(league),bb:id(),trustees:[id(),id(),id()],maxTotalLamports:6000000};
   const bank=treasury({...cfg,operator:cfg.league,mint:cfg.bb});
@@ -28,7 +28,7 @@ export function transferOffice(t,{fixture=false}={}){
     };
     return {world:{playerMint:mint.publicKey},network,sellerSeat:seat(seller),buyerSeat:seat(buyer)};
   };
-  const trade=tradingClubs(t,{chain}),{ctx,seller,buyer,terms,list,market,command,trial,player}=trade;
+  const trade=tradingClubs(t,{chain,start:live?Date.now()-2*day:undefined}),{ctx,seller,buyer,terms,list,market,command,trial,player}=trade;
   if(fixture){
     const cup=ctx.find(b,buyer.id).squad.sheet;
     ctx.office.starters.admin({action:'play',id:cup.fixture});

@@ -5,6 +5,9 @@ import assert from 'node:assert/strict';
 import {saleWorld} from './club-sale-world.mjs';
 import {hash} from '../src/paid-term.js';
 import {treasuryJournal} from '../src/treasury-journal.js';
+import {operate,localOperator} from '../scripts/club-transfer.mjs';
+import {origin} from '../test-support/club-office.mjs';
+import {officeApi} from '../src/club-office.js';
 import {auditSales} from '../src/club-sale-ledger.js';
 
 function chain({db,a,b,seller,buyer}){
@@ -55,7 +58,9 @@ export async function sponsoredSale(t,rpc,market){
   const oldXI=squad(a,seller).players.slice(0,11).map(p=>p.id);
   savePlan(a,seller,oldXI);
   const existing=await (await ctx.fixture(a,'',{opponent:'computer',clubId:seller.id})).json();
-  const agreement=await prepare();
+  const operator=action=>operate(exchange(),{...localOperator({...cfg,port:Number(new URL(rpc.rpcEndpoint).port)}),cfg,listing,action});
+  const {agreement}=await operator('prepare');
+  assert.equal((await operator('status')).state,'waiting');
   const proof=JSON.parse(db.prepare('SELECT evidence FROM player_wage_proofs WHERE mint=?').get(player.mint).evidence);
   assert.equal(proof.annualBB,player.wage);assert.equal(proof.club,seller.id);assert.ok(proof.escrow);
   const quote=key=>exchange().review(addr(key),listing);
@@ -70,13 +75,24 @@ export async function sponsoredSale(t,rpc,market){
   const wrong=Transaction.from(Buffer.from(offer.wire,'base64'));
   wrong.instructions[2].data.writeBigUInt64LE(1n,17);
   assert.throws(()=>approve(a,sign(a,wrong.serialize({requireAllSignatures:false}).toString('base64'))));
-  assert.ok(approve(a,left).sellerSigned);
+  const post=async(key,club,signed)=>{
+    const wallet=addr(key);
+    const res=await officeApi(new Request(origin+'/api/office/settlement',{method:'POST',
+      headers:{origin,'content-type':'application/json'},
+      body:JSON.stringify({action:signed?'sign':'review',club,listing,signed})}),
+      ctx.office,{origin,wallet,epoch:ctx.office.version(wallet)});
+    assert.equal(res.status,200);
+    return res.json();
+  };
+  assert.equal((await post(a,seller.id)).wire,offer.wire);
+  assert.ok((await post(a,seller.id,left)).sellerSigned);
   assert.equal(quote(b).wire,bid.wire);
   const submit=(patch={},key=league,connection=rpc)=>exchange().relay(connection,{...cfg,...patch},listing,key);
   await assert.rejects(submit(),/Both owners/);
   ctx.restart();
   assert.equal(await prepare(),agreement);
-  assert.ok(approve(b,right).buyerSigned);assert.ok(approve(b,right).buyerSigned);
+  assert.ok((await post(b,buyer.id,right)).buyerSigned);assert.ok(approve(b,right).buyerSigned);
+  assert.equal((await operator('status')).state,'ready');
   await assert.rejects(submit({maxTotalLamports:1}),/budget/);
   await assert.rejects(submit({},g));
   db.prepare('INSERT INTO club_commitments VALUES(?,?,1,0)').run(buyer.id,'temporary');
@@ -109,7 +125,7 @@ export async function sponsoredSale(t,rpc,market){
   assert.equal(squad(b,buyer).version,beforeBuyer.version);
   assert.equal(exchange().locked(buyer.id),listing);
   db.exec('DROP TRIGGER fail_second');ctx.restart();
-  const first=await exchange().reconcile(rpc,cfg,listing);
+  const first=await operator('reconcile');
   const second=await submit();
   assert.deepEqual(first,second);assert.equal(first.state,'registered');
   assert.equal(db.prepare('SELECT count(*) n FROM club_registrations').get().n,1);

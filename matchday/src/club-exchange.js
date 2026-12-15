@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {Transaction,PublicKey} from '@solana/web3.js';
 import {isDeepStrictEqual as same} from 'node:util';
 import {ClubError,requireClub as check} from './club-names.js';
@@ -54,7 +55,43 @@ export function clubExchange(db,atomic,market,admission,finance){
       return plan.agreement;
     });
   }
-  function review(wallet,listing,signed){
+  function activity(club,market){
+    const pin=db.prepare('SELECT doc FROM club_network WHERE id=1').get();
+    const approvals=[];
+    for(const offer of market.listings){
+      if(!offer.selected)continue;
+      const saved=row(offer.listing);
+      if(!saved)continue;
+      const job=JSON.parse(saved.job);
+      if(job.plan.expiry*1000<=market.now || !offer.interests.some(i=>i.chosen && i.interest===job.deal.interest))continue;
+      if(![job.deal.seller.id,job.deal.buyer.id].includes(club))continue;
+      const wire=build(job).serialize({requireAllSignatures:false}).toString('base64');
+      const digest=createHash('sha256').update(wire+'|'+job.maximum).digest('base64');
+      approvals.push({listing:offer.listing,until:job.plan.expiry*1000,agreement:job.plan.agreement,digest,
+        sellerSigned:!!saved.seller,buyerSigned:!!saved.buyer});
+    }
+    const history=db.prepare(`SELECT listing,state,signature,json_extract(job,'$.deal') deal,receipt FROM club_sales
+      WHERE json_extract(job,'$.deal.seller.id')=? OR json_extract(job,'$.deal.buyer.id')=?
+      ORDER BY rowid DESC LIMIT 20`).all(club,club).map(r=>{
+        const {terms,seller,buyer}=JSON.parse(r.deal),sold=seller.id===club;
+        const receipt=JSON.parse(r.receipt);
+        return {listing:r.listing,signature:r.signature,state:r.state,name:terms.name,player:terms.player,
+          side:sold?'seller':'buyer',other:sold?buyer.handle:seller.handle,price:Number(terms.price),
+          ...(receipt && {reference:receipt.agreement,effective:receipt.effective*1000,
+            ...(sold?{proceeds:receipt.proceeds,recovered:receipt.recovered}:{reserved:receipt.reserved})})};
+      });
+    return {approvals,history,...(approvals.length && pin && {network:JSON.parse(pin.doc)})};
+  }
+  function progress(listing){
+    const prior=pending(listing);
+    if(prior)return {state:prior.state,signature:prior.signature};
+    return atomic(now=>{
+      const {job,quote}=live(listing,now);
+      return {state:quote.seller && quote.buyer?'ready':'waiting',agreement:job.plan.agreement,blockhash:job.blockhash,until:job.plan.expiry*1000,
+        sellerSigned:!!quote.seller,buyerSigned:!!quote.buyer};
+    });
+  }
+  function review(wallet,listing,signed,club){
     return atomic(now=>{
       const {job,quote}=live(listing,now),{plan,deal}=job;
       const {network,genesis,program,league,bb,book}=plan;
@@ -64,7 +101,7 @@ export function clubExchange(db,atomic,market,admission,finance){
         plan.price===Number(deal.terms.price) && plan.grant===Number(deal.terms.grant) &&
         plan.annualBB===Number(deal.terms.wage));
       const side=plan.seller.owner===wallet?'seller':plan.buyer.owner===wallet?'buyer':null;
-      check(side);
+      check(side && (club===undefined || deal[side].id===club));
       const tx=build(job);
       if(signed!==undefined){
         check(typeof signed==='string' && signed.length<=1700);
@@ -85,6 +122,9 @@ export function clubExchange(db,atomic,market,admission,finance){
         buyerId:deal.buyer.id,until:plan.expiry*1000,yearEnd:plan.end*1000,price:plan.price,wages,total,recovered,
         proceeds:plan.price-recovered,writtenOff:plan.grant-recovered,league:plan.league,program:plan.program,
         genesis:plan.genesis,bb:plan.bb,maximum:job.maximum,sellerSigned:!!quote.seller,buyerSigned:!!quote.buyer,
+        sellerKey:plan.seller.owner,buyerKey:plan.buyer.owner,book:plan.book,blockhash:job.blockhash,
+        sellerRevision:plan.seller.rev,buyerRevision:plan.buyer.rev,sellerVersion:plan.sellerVersion,
+        buyerVersion:plan.buyerVersion,quoted:plan.quoted,
         wire:tx.serialize({requireAllSignatures:false}).toString('base64')};
     });
   }
@@ -121,12 +161,14 @@ export function clubExchange(db,atomic,market,admission,finance){
       return journal.status(pending(listing));
     });
   }
-  async function relay(rpc,manifest,listing,key){
+  async function relay(rpc,manifest,listing,key,expected){
     if(pending(listing)){
+      check(!expected);
       check(String(key?.publicKey)===manifest.league);
       return reconcile(rpc,manifest,listing,true);
     }
     const {quote,job}=atomic(now=>live(listing,now));
+    if(expected)check(job.plan.agreement===expected.agreement && job.blockhash===expected.blockhash);
     check(quote.seller && quote.buyer,'Both owners must sign the same transaction.');
     const {plan,deal}=job;
     const tx=build(job);
@@ -145,5 +187,5 @@ export function clubExchange(db,atomic,market,admission,finance){
     });
     return reconcile(rpc,manifest,listing,true);
   }
-  return {prepare,review,relay,reconcile,locked:journal.locked};
+  return {prepare,review,relay,reconcile,activity,progress,locked:journal.locked};
 }

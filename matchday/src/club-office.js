@@ -365,7 +365,8 @@ export function clubOffice(db,clock=Date.now,treasury){
       const c=club(id);
       check(c && w && !c.pending && (c.owner===w || c.manager===w));
       admission.advance();
-      return market.view(c,now);
+      const data=market.view(c,now);
+      return {...data,settlement:exchange.activity(id,data)};
     });
   }
   return {exchange,transfers,scouts:w=>atomic(()=>({...scouts.view(w),epoch:version(w)})),
@@ -380,6 +381,19 @@ export async function officeApi(request,office,session){
         session.epoch===office.version(session.wallet));
       const data=office.transfers(session.wallet,url.searchParams.get('club'));
       return Response.json({...data,wallet:session.wallet},{headers:{'Cache-Control':'private, no-store'}});
+    }
+    if(url.pathname==='/api/office/settlement'){
+      check(request.method==='POST' && !url.search && request.headers.get('origin')===session.origin &&
+        request.headers.get('content-type')?.split(';')[0].trim()==='application/json');
+      const body=await request.json();
+      check(session.epoch===office.version(session.wallet) && body && Object.getPrototypeOf(body)===Object.prototype);
+      const {club,listing,action,signed}=body;
+      check(typeof club==='string' && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(club) &&
+        typeof listing==='string' && /^[a-f0-9-]{36}$/.test(listing) &&
+        ((action==='review' && Object.keys(body).length===3) ||
+          (action==='sign' && Object.keys(body).length===4 && typeof signed==='string')));
+      const quote=office.exchange.review(session.wallet,listing,signed,club);
+      return Response.json(quote,{headers:{'Cache-Control':'private, no-store'}});
     }
     if(url.pathname==='/api/office/withdrawal'){
       check(request.method==='POST' && request.headers.get('origin')===session.origin);

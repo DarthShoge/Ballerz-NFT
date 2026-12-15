@@ -13,8 +13,8 @@ import {join} from 'node:path';
 import {openStore} from '../src/local-store.js';
 import {clubMessage} from '../public/club-message.js';
 
-export async function clubPlaytest(t){
-  const folder=mkdtempSync(join(tmpdir(),'club-play-')),file=join(folder,'fixtures.sqlite');
+export async function clubPlaytest(t,database){
+  const folder=mkdtempSync(join(tmpdir(),'club-play-')),file=database??join(folder,'fixtures.sqlite');
   const store=openStore(file),errors=[];
   const server=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{
     env:{PATH:process.env.PATH,HOST:'127.0.0.1',PORT:'0',FIXTURE_DB:file},stdio:['ignore','pipe','inherit']});
@@ -63,5 +63,5 @@ export async function clubPlaytest(t){
     },wallet);
     return {...login,id,change,current,page,signed};
   }
-  return {file,origin,store,manager};
+  return {file,origin,store,manager,browser};
 }

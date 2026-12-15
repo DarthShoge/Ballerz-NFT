@@ -130,7 +130,7 @@ const server = http.createServer(async (req, res) => {
       }
       const career=/^\/api\/careers\/([a-z]+-\d+)$/.exec(url.pathname);
       const response = url.pathname==='/api/training' ? await trainingApi(request,db.training,session)
-        : ['/api/office','/api/office/market','/api/office/withdrawal'].includes(url.pathname) ? await officeApi(request,db.office,session) : career ? (req.method==='GET' ?
+        : ['/api/office','/api/office/market','/api/office/settlement','/api/office/withdrawal'].includes(url.pathname) ? await officeApi(request,db.office,session) : career ? (req.method==='GET' ?
         Response.json(db.careers.player(career[1]),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))
         : url.pathname==='/api/scouting' ? (req.method==='GET' ?
           Response.json(db.office.scouts(session.wallet),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))
@@ -159,7 +159,7 @@ const server = http.createServer(async (req, res) => {
       const {wallet,expires}=session;
       const bar='<link rel="stylesheet" href="/session.css"><script type="module" src="/session.js"></script></head>'+
         '<body data-wallet="'+wallet+'" data-expires="'+expires+'"><aside id="wallet-session">'+
-        '<span>Devnet</span><span title="'+wallet+'">'+wallet.slice(0,5)+'…'+wallet.slice(-5)+'</span>'+
+        '<span>'+(path==='/market.html'?'Local test':'Devnet')+'</span><span title="'+wallet+'">'+wallet.slice(0,5)+'…'+wallet.slice(-5)+'</span>'+
         '<button type="button" id="sign-out" disabled>Sign out</button></aside>';
       data=data.toString().replace(/<\/head>\s*<body>/i,bar);
     }
