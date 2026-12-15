@@ -1,0 +1,18 @@
+.desk h1{font-size:clamp(2.6rem,6vw,4rem)}
+.desk-links,.desk-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 0}
+.desk-links a,.desk a.action{display:inline-flex;padding:.7rem 1rem;border:1px solid #b7c6b5;border-radius:.5rem;background:var(--panel);text-decoration:none}
+.desk-links a:hover,.desk a.action:hover{background:#e6f5bf}
+.desk .desk-actions>span{font-size:.88rem;color:#485b4e}
+.desk .desk-actions label{display:grid;gap:.4rem;flex:1 1 12rem;min-width:0;font-weight:650}
+.desk .desk-actions :is(select,input){min-width:0;max-width:100%;padding:.65rem;border:1px solid #93a693;background:white;border-radius:6px;color:var(--ink)}
+.desk :is(a,button,select,input):focus-visible,.planner :is(a,button,select,input):focus-visible{outline:3px solid #9c5200;outline-offset:3px}
+.desk #status:not(:empty){background:#edf4df;padding:1rem;margin-top:1rem;border-left:4px solid #5f8036}
+.desk #next-game{background:linear-gradient(115deg,#183b2f,#254734);color:white}
+.desk #next-game p{color:#edf5e2}
+.desk #opponent{font-size:clamp(1.7rem,3vw,2.3rem);margin:.6rem 0}
+.desk #next-game a{margin-top:1rem;background:var(--green);color:var(--forest)}
+.desk #next-game small{color:var(--green);font-weight:750;text-transform:uppercase;letter-spacing:.12em}
+.desk .desk-actions[hidden]{display:none}
+.desk form.desk-actions{align-items:flex-end}
+.desk article .desk-actions{margin-bottom:0}
+@media(max-width:650px){.desk-links a{flex-grow:1;justify-content:center;padding:.65rem}.desk .desk-actions label{flex-basis:100%}}

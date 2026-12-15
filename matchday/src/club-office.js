@@ -1,3 +1,4 @@
+import {clubFriendlies} from './club-friendlies.js';
 import {clubFinance} from './club-finance.js';
 import {scouting} from './scouting.js';
 import {leagueDesk} from './league-desk.js';
@@ -16,6 +17,9 @@ const hour=3600000,day=24*hour,holdTime=600000;
 const staff=['manager','coach','guardian'];
 const roles=['owner',...staff];
 const fields={
+  friendlyInvite:['opponent','handle','revision'],
+  friendlyAccept:['opponent','handle','revision','ticket'],friendlyDismiss:['opponent','handle','revision','ticket'],
+  squadPlan:['version','formation','tactic','xi','promises'],
   scout:['mint'],squadTactics:['version','fixture','xi','formation','tactic'],
   qualifierSheet:['version','fixture','xi','tactic'],squadFree:['version','offer'],squadSheet:['version','fixture','xi'],squadPromote:['version','player'],
   squadKeep:['version','round'],squadBid:['version','round','option','out','terms'],
@@ -33,7 +37,7 @@ function commandShape(o){
   if(Object.keys(o).length!==keys.length || !keys.every(k=>Object.hasOwn(o,k)))return false;
   const allowed=fields[o.action];
   return Object.keys(o.params).every(k=>allowed.includes(k)) &&
-    allowed.every(k=>k==='expires'?Number.isSafeInteger(o.params[k]):
+    allowed.every(k=>k==='promises'?Array.isArray(o.params[k]):k==='expires'?Number.isSafeInteger(o.params[k]):
       (k==='handle' && o.action==='reserve' && o.params[k]===undefined)||typeof o.params[k]==='string');
 }
 const role=(c,w)=>roles.find(k=>c[k]===w)??'spectator';
@@ -93,6 +97,7 @@ export function clubOffice(db,clock=Date.now,treasury){
   }
   const club=id=>JSON.parse(one('SELECT doc FROM office_clubs WHERE id=?',id)?.doc??'null');
   const owned=w=>one('SELECT id FROM office_clubs WHERE owner=?',w);
+  const friendlies=clubFriendlies(db,club,starters);
   const hold=w=>one('SELECT * FROM office_holds WHERE wallet=?',w);
   function save(c){
     c.rev++;
@@ -140,6 +145,15 @@ export function clubOffice(db,clock=Date.now,treasury){
       scouts.order(id,p.mint,now);
       save(c);
       return;
+    }
+    if(action.startsWith('friendly')){
+      check((owner || c?.manager===w) && !c.pending);
+      if(action==='friendlyInvite')limit(w,action,10);
+      return friendlies.act(c,action,p,now);
+    }
+    if(action==='squadPlan'){
+      check((owner || c?.manager===w) && !c.pending);
+      return starters.sign(c,action,p,owner);
     }
     if(action==='qualifierSheet' || action==='squadSheet' || action==='squadTactics'){
       check((owner || c?.manager===w) && !c.pending && league.participating(id));
@@ -298,8 +312,15 @@ export function clubOffice(db,clock=Date.now,treasury){
           if(c.pending && (target||r==='owner'||r==='guardian'))out.pending={...c.pending,target,slots:admission.slots(c.id)};
         }
         if(r==='owner'||r==='manager'){
-          out.matches=all(`SELECT id,json_extract(state,'$.result') IS NOT NULL finished,json_extract(state,'$.result.score') score
-           FROM fixtures WHERE json_extract(state,'$.officeClub')=? ORDER BY rowid DESC`,c.id).map(m=>({...m,score:JSON.parse(m.score)}));
+          out.friendlies=friendlies.active(c,now);
+          out.matches=all(`SELECT id,json_extract(state,'$.result') IS NOT NULL finished,json_extract(state,'$.result.score') score,
+            json_extract(state,'$.officeClub') home,json_extract(state,'$.awayClub') away
+            FROM fixtures WHERE json_extract(state,'$.officeClub')=? OR json_extract(state,'$.awayClub')=? ORDER BY rowid DESC`,c.id,c.id)
+            .map(({id,finished,score,home,away})=>{
+              const visitor=c.id===away,goals=JSON.parse(score);
+              return {id,finished,score:visitor && goals?goals.reverse():goals,
+                ...(away && {visitor,opponent:club(visitor?home:away)?.name})};
+            });
           out.wallet=treasury.wallet(c.id);
           if(r==='owner')out.cash=finance.view(c);
           out.squad=starters.view(c.id);

@@ -1,4 +1,5 @@
 import {tactics} from './football.js';
+import {validPlan} from '../public/club-plan.js';
 import {formationSlots,formations} from './match-formations.js';
 import {randomBytes} from 'node:crypto';
 import {PublicKey} from '@solana/web3.js';
@@ -145,9 +146,15 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const list=t.won?replace(rows(t.held),t.out,players.get(t.won)):rows(t.held);
     return list.map(p=>({...p,mint:title(p.id)}));
   }
+  const profiles=roster=>roster.map((p,i)=>({...p,number:i+1,attributes:matchPlayer(p,i).attributes}));
   function friendly(id,fixture){
     const t=ensure(id);
     const {roster,absence}=readRoster(t,clock());
+    const saved=t.rolePlan;
+    if(saved && validPlan(profiles(roster),saved,formations,tactics)){
+      const {formation,tactic,xi}=saved;
+      return {active:true,selection:{formation,tactic,xi},squad:roster.map(matchPlayer).filter(p=>!absence[p.id])};
+    }
     const {xi,available}=lineup(roster,absence,[fixture,id]);
     const starters=new Set(ids(xi));
     return {active:!!t.active,squad:[...xi,...available.filter(p=>!starters.has(p.id))].map(matchPlayer)};
@@ -179,8 +186,10 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const t=ensure(id),r=round(t.round),g=game(t.game);
     const proposed=r?pack(t):catalogue.squads[0];
     const {roster}=readRoster(t,clock());
-    const players=roster.map((p,i)=>({...p,attributes:matchPlayer(p,i).attributes}));
+    const players=profiles(roster);
+    const rolePlan=t.rolePlan && validPlan(players,t.rolePlan,formations,tactics)?t.rolePlan:null;
     const data={version:String(t.version),active:!!t.active,players,academy:t.academy,
+      rolePlan,planStale:!!t.rolePlan && !rolePlan,
       incoming:incomingStatus(db,t.id,clock()).status,
       legal:legalXI(t.roster),projected:legalXI(t.roster.filter(p=>!t.retiring?.includes(p.id))),
       free:digest('free',id,ids(t.roster)),sheet:g?editor(t,g):null,history:t.history,
@@ -204,6 +213,13 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
   function sign(c,action,p,owner){
     const t=ensure(c.id),r=round(t.round),now=clock();
     check(p.version===String(t.version) && !c.pending,'Refresh your squad before signing.');
+    if(action==='squadPlan'){
+      const plan={formation:p.formation,tactic:p.tactic,xi:p.xi.split(','),promises:p.promises};
+      check(t.active && validPlan(profiles(readRoster(t,now).roster),plan,formations,tactics),
+        'Review the current squad, positions and role capacity.');
+      t.rolePlan={...plan,savedAt:now};
+      save(t);return;
+    }
     if(action==='squadFree'){
       check(owner && !t.active && (!t.game || !game(t.game).league) && p.offer===digest('free',t.id,ids(t.roster)));
       if(r){t.active=true;save(t);return;}
@@ -316,6 +332,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     }
     t.bought=clock();t.active=true;
     t.academy.push(...t.roster.filter(p=>p.kind==='club-bound' && p.id.startsWith('bound-'+t.id+'-y')));
+    delete t.rolePlan;
     t.roster=team;t.absence={};t.sheet=null;if(!retain)t.game=null;t.retiring=[];
     r.deadline=Math.max(r.deadline,clock()+day);
     db.prepare('UPDATE starter_rounds SET doc=? WHERE id=?').run(JSON.stringify(r),r.id);
@@ -433,6 +450,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const t=read(id);
     if(!t)return;
     t.choice=null;
+    delete t.rolePlan;
     // Partly paid titles remain reserved. Only a verified current controller
     // can sign again for the same order after transfer or wallet recovery.
     if(!t.bought && t.approved)t.approved.recheck=true;

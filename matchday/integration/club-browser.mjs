@@ -1,3 +1,4 @@
+import {clubPlaytest} from './club-playtest.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {textContrast} from './text-contrast.mjs';
 import {fundedReceipts} from './starter-receipts.mjs';
@@ -501,4 +502,89 @@ test('S09 office publishes the draw, signed neutral sheet, league deadlines, tab
   }finally{
     await browser?.close();server.kill();await stopped;store.close();db.close();rmSync(dir,{recursive:true,force:true});
   }
+});
+
+test('two managers take a saved role plan into the correct squad, team sheet and live friendly',async t=>{
+  const {origin,manager}=await clubPlaytest(t);
+  const a=await manager('Fenwick Stars'),b=await manager('Moor Road',1280);
+  const {page}=a,other=b.page;
+  const link=(p,name)=>p.getByRole('link',{name,exact:true});
+  const button=(p,name)=>p.getByRole('button',{name,exact:true});
+  await page.goto(origin);
+  await link(page,'First team').click();
+  const sub=a.current().squad.players.at(-1);
+  await page.locator('#rows').getByRole('button',{name:sub.name,exact:true}).click();
+  await link(page,'Plan role').click();
+  await page.getByRole('group',{name:'Club starting eleven'}).waitFor();
+  const lockedLink=page.url();
+  assert.equal(await page.locator('#player').inputValue(),sub.id);
+  assert.equal(await page.locator('#age').inputValue(),String(sub.age));
+  assert.equal(await page.locator('#age').isDisabled(),true);
+  assert.equal(await page.locator('#shirts button').count(),11);
+  assert.equal(await page.getByText(/Northbank/).count(),0);
+  await other.goto(lockedLink);
+  await other.getByText(/This club or player is unavailable/).waitFor();
+  assert.equal(await other.locator('#player option').count(),0);
+  await page.getByLabel('Formation',{exact:true}).selectOption('4-3-3');
+  await page.getByLabel('Playing style',{exact:true}).selectOption('press');
+  await page.locator('#swap').selectOption('9');
+  await page.getByLabel('Promise starts at fixture').fill('3');
+  await button(page,'Add to draft').click();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await button(page,'Save club plan').click();
+  await page.locator('#saved').filter({hasText:/^Saved/}).waitFor();
+  assert.equal(a.signed[0].action,'squadPlan');
+  assert.equal(a.current().squad.rolePlan.xi[9],sub.id);
+  assert.equal(await page.locator('#formation').inputValue(),'4-3-3');
+  assert.match(await page.locator('#promises').textContent(),/Fixtures 3–8/);
+  assert.equal(await page.getByLabel('Promise starts at fixture').inputValue(),'3');
+  let writes=0;
+  await page.route('**/api/office',async route=>{
+    writes++;
+    assert.equal((await route.fetch()).status(),200);
+    await route.abort('failed');
+  },{times:1});
+  await page.getByLabel('Promise starts at fixture').fill('12');
+  await button(page,'Add to draft').click();
+  await button(page,'Save club plan').click();
+  await button(page,'Reload club status').waitFor();
+  assert.equal(await button(page,'Save club plan').count(),0);
+  await button(page,'Reload club status').click();
+  await page.locator('#promises').getByText(/Fixtures 12–17/).waitFor();
+  assert.equal(writes,1);
+  await link(page,'Team sheet').click();
+  await page.getByText(/From your saved role plan/).waitFor();
+  assert.equal(await page.getByRole('combobox',{name:'Formation'}).inputValue(),'4-3-3');
+  assert.equal(await page.getByRole('combobox',{name:'Playing style'}).inputValue(),'press');
+  assert.ok(!a.current().squad.sheet.receipt);
+  await page.goto(origin);
+  await link(page,'Matches').click();
+  await page.getByRole('combobox',{name:'Opponent'}).selectOption(b.id);
+  await button(page,'Send invitation').click();
+  await button(page,'Cancel invitation').waitFor();
+  assert.equal(a.current().matches.length,0);
+  await other.goto(origin);
+  await link(other,'Friendly invitation · Fenwick Stars').click();
+  await button(other,'Accept friendly').click();
+  await link(other,'Resume last friendly').waitFor();
+  assert.equal(a.current().matches[0].id,b.current().matches[0].id);
+  await page.reload();
+  await link(page,'Resume last friendly').waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await link(page,'Resume last friendly').click();
+  await link(other,'Resume last friendly').click();
+  for(const p of [page,other]){
+    await p.getByText('Fenwick Stars',{exact:true}).first().waitFor();
+    await p.getByText('Moor Road',{exact:true}).first().waitFor();
+    assert.equal(await p.locator('[data-player^="northbank-"]').count(),0);
+  }
+  assert.equal(await page.locator('#sheet-formation').inputValue(),'4-3-3');
+  assert.ok(await page.locator('[data-player="'+sub.id+'"]').count()>0);
+  assert.match(await link(other,'Squad').getAttribute('href'),new RegExp(b.id));
+  await page.getByRole('button',{name:/Lock team sheet/}).click();
+  await other.getByRole('button',{name:/Lock team sheet/}).click();
+  await page.locator('#commentary-stamp').waitFor({state:'attached'});
+  await link(other,'Club matches').click();
+  await other.locator('#club').filter({hasText:'Moor Road'}).waitFor();
+  assert.equal(a.current().wallet.unrestricted,0);
 });

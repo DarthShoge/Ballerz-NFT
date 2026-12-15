@@ -99,6 +99,10 @@ export function defaultPlan(club, formation, tactic = 'balanced') {
 export function fixtureRosters(state) {
   if(state.officeClub && state.officeHome){
     const {active,...home}=state.officeHome;
+    if(state.awayClub && state.officeAway){
+      const {active:playing,...away}=state.officeAway;
+      return [home,away];
+    }
     return [home,clubs[1]];
   }
   return fixtureClubs(state.registrations);

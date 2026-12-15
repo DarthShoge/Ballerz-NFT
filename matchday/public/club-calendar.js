@@ -102,7 +102,7 @@ export function renderCalendar(container,data,club){
       rows.append(el('p','No BB or progress. Each friendly keeps its original squad.'));
       model.friendlies.forEach((m,i)=>{
         const row=el('article');
-        row.append(el('strong','Friendly '+(model.friendlies.length-i)),
+        row.append(el('strong',m.opponent?(m.visitor?'Away':'Home')+' · '+m.opponent:'Friendly '+(model.friendlies.length-i)),
           el('span',m.score?.join(' – ')??(m.finished?'Finished':'In progress')),
           link(m.finished?'View result':'Resume friendly','/?fixture='+encodeURIComponent(m.id)+'&club=1'));
         rows.append(row);

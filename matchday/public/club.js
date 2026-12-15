@@ -1,5 +1,5 @@
 import {localTime as date} from './club-time.js';
-import {squadPath} from './squad-links.js';
+import {squadPath,plannerPath,matchesPath} from './squad-links.js';
 import {preference} from './manager-context.js';
 import {leaguePanel} from './league.js';
 import {squadPanel} from './starters.js';
@@ -173,6 +173,12 @@ function panel(c){
     squad.id='squad-'+c.id;
     const profiles=el('a','Open squad and player profiles');
     profiles.href=squadPath(c.id);squad.prepend(profiles);box.append(squad);
+    if(c.squad.active && !c.frozen){
+      const links=el('p');
+      links.append(Object.assign(el('a','Role planner'),{href:plannerPath(c.id)}),' · ',
+        Object.assign(el('a','Matches'),{href:matchesPath(c.id)}));
+      profiles.after(links);
+    }
   }
   if(owner && !c.frozen)box.append(founderPanel(c,data.founderStats,{el,p,button,details,date,sign}));
   if(c.matches){

@@ -50,7 +50,9 @@ export function openStore(filename,clock=Date.now) {
         // transaction as the fixture. No client-provided squad is accepted.
         const home=office.team(state.officeClub,wallet,true);
         if(!home || state.schedule || !state.computerAway)return false;
-        state.officeHome={id:state.officeClub,...home,...office.starters.friendly(state.officeClub,id)};
+        const {selection,...squad}=office.starters.friendly(state.officeClub,id);
+        state.officeHome={id:state.officeClub,...home,...squad};
+        if(selection)state.officeSelection=selection;
       }
       return create.run(id, JSON.stringify(state));
     },state,now),

@@ -1,4 +1,9 @@
 import {capacityPlan,roleOptions,roleTargets} from './role-capacity.js';
+import {workspace,signClubAction,Unconfirmed} from './club-workspace.js';
+import {formationPlayers,validPlan} from './club-plan.js';
+import {squadPath,plannerPath,matchesPath} from './squad-links.js';
+import {destination} from './manager-context.js';
+import {localTime} from './club-time.js';
 import {reviewPromise} from './promise-review.js';
 
 const el=id=>document.getElementById(id);
@@ -18,10 +23,36 @@ function totals(result) {
       r.assigned+' of '+r.required+' '+unit+' fit.':r.required+' '+unit+' planned.').join(' ');
 }
 try {
-  const response=await fetch('/api/clubs');
-  if (!response.ok) throw Error();
-  const {clubs,defaults,formations,formationCoordinates,formationSlots}=await response.json();
-  const drafts=new Map(clubs.map(c=>[c.id,{shape:'4-4-2',rows:[]}]));
+  const practice=new URLSearchParams(location.search).get('practice')==='1' && ['', '#draft'].includes(location.hash);
+  const response=await fetch(practice?'/api/clubs':'/api/formations',{cache:'no-store'});
+  if(!response.ok)throw Error('Could not load formations. Please refresh.');
+  const catalog=await response.json();
+  const {defaults,formationCoordinates,formationSlots,tactics}=catalog;
+  const context=practice?null:await workspace();
+  const club=context?.club,team=club?.squad,saved=team?.rolePlan;
+  const clubs=practice?catalog.clubs:[{id:club.id,name:club.name,squad:team.players}];
+  const formations=practice?catalog.formations:Object.fromEntries(Object.entries(catalog.formations)
+    .filter(([,shape])=>formationPlayers(team.players,shape).length===11));
+  if(!Object.keys(formations).length)throw Error('Too few available players for a full XI. Check cover in Club office.');
+  const drafts=new Map(clubs.map(c=>[c.id,{shape:saved?.formation??(formations['4-4-2']?'4-4-2':Object.keys(formations)[0]),
+    xi:saved?.xi,rows:(saved?.promises??[]).map(row=>({...row,positions:[c.squad.find(p=>p.id===row.id).position],events:[]}))}]));
+  if(club){
+    el('intro').textContent=club.name+' · '+club.role+' · '+team.players.length+' registered players';
+    el('role-heading').textContent='Player role · Draft';
+    el('pitch').setAttribute('aria-label','Club starting eleven');
+    el('club').disabled=true;
+    el('tactic-field').hidden=false;
+    fill(el('tactic'),Object.entries(tactics).map(([id,t])=>[id,t.label]));
+    el('tactic').value=saved?.tactic??'balanced';
+    el('age').disabled=true;
+    el('age').previousElementSibling.textContent='Registered age';
+    el('save-bar').hidden=false;
+    el('draft-note').textContent='Save the club plan to share the XI and draft roles with your manager. Reviews below are practice only.';
+    el('saved').textContent=team.planStale?'Availability changed. Rebuild your plan.':saved?
+      'Saved '+localTime(saved.savedAt):'New friendlies and unsigned team sheets start with your saved XI. No contracts change.';
+    el('view-draft').onclick=e=>{e.preventDefault();el('draft').scrollIntoView();};
+    el('reload').onclick=()=>location.reload();
+  }else el('intro').textContent='Practice · Demo squads. Drafts stay in this tab.';
   let reviewing=null;
   const fixtureOutcomes={played:'League fixture played','own-forfeit':'Own avoidable forfeit (fit player)',
     injury:'Verified injury absence',opponent:'Fixture lost to opponent',service:'Fixture lost to service outage'};
@@ -39,10 +70,8 @@ try {
   function renderPitch() {
     const clubIndex=clubs.findIndex(club=>club.id===el('club').value);
     const shape=draft().shape,players=squad();
-    const starters=defaults[clubIndex].xi.map(id=>players.find(p=>p.id===id));
-    const ordered=[...starters,...players.filter(p=>!starters.includes(p))];
-    const eleven=Object.keys(positionNames).flatMap(position=>
-      ordered.filter(p=>p.position===position).slice(0,formations[shape][position]));
+    const eleven=formationPlayers(players,formations[shape],draft().xi??(practice?defaults[clubIndex].xi:[]));
+    draft().xi=eleven.map(p=>p.id);
     const coordinates=formationCoordinates[shape],depths=coordinates.map(point=>point.x);
     const back=Math.min(...depths),front=Math.max(...depths);
     el('pitch-shape').textContent=shape;
@@ -54,7 +83,7 @@ try {
       button.setAttribute('aria-controls','proposal');
       const index=eleven.indexOf(p);
       if (index===-1) {
-        button.textContent=p.name+' · '+p.position;
+        button.textContent=p.name+' · '+p.position+(p.unavailable?' · '+p.unavailable:'');
         el('reserves').append(button);
       } else {
         const {x,y}=coordinates[index],slot=formationSlots[shape][index];
@@ -64,7 +93,12 @@ try {
         button.style.bottom=(9+(x-back)/(front-back)*82)+'%';
         const shirt=document.createElement('span'),caption=document.createElement('span');
         shirt.className='shirt';shirt.textContent=p.number;
-        caption.className='surname';caption.textContent=slot+' · '+p.name.split(' ').at(-1);
+        caption.className='surname';
+        if(club){
+          const position=document.createElement('span');
+          position.className='pitch-slot';position.textContent=slot;
+          caption.append(position,p.name.split(' ').at(-1));
+        }else caption.textContent=slot+' · '+p.name.split(' ').at(-1);
         button.append(shirt,caption);
         el('shirts').append(button);
       }
@@ -86,9 +120,64 @@ try {
       button.setAttribute('aria-pressed',String(selected));
     }
   }
-  function evidence() {
+  function selectedPlace(){
+    const p=player(),{xi,shape}=draft(),index=xi.indexOf(p.id);
+    const choices=xi.map((id,i)=>[squad().find(x=>x.id===id),i]).filter(([x])=>x.position===p.position);
+    fill(el('swap'),[...(index<0?[['','Reserve']]:[]),...choices.map(([x,i])=>[String(i),formationSlots[shape][i]+' · '+x.name])]);
+    el('swap').value=index<0?'':String(index);
+    el('swap-field').hidden=!!p.unavailable;
+    el('swap').onchange=()=>{
+      if(el('swap').value==='')return;
+      const next=Number(el('swap').value);
+      if(index>=0)xi[index]=xi[next];
+      xi[next]=p.id;
+      renderPitch();selectedPlace();changed();
+    };
+    const links=el('plan-links');
+    links.hidden=false;
+    links.replaceChildren(...[['Player profile',squadPath(club.id,p.id)],['Matches',matchesPath(club.id)],
+      ['Team sheet',destination(club,'squad')]].map(([textContent,href])=>Object.assign(document.createElement('a'),{href,textContent})));
+    history.replaceState(null,'',plannerPath(club.id,p.id));
+  }
+  function changed(){
+    if(!club)return;
+    el('saved').textContent='Unsaved changes · Save to use this plan in your next match.';
+    el('save').disabled=!fits(plan(draft().rows));
+    if(el('save').disabled)el('saved').textContent='Change formation or remove a promise to fit available minutes and training.';
+  }
+  async function save(){
+    const {shape:formation,xi,rows}=draft();
+    const promises=rows.map(({id,role,start})=>({id,role,start}));
+    const tactic=el('tactic').value;
+    if(!validPlan(squad(),{formation,xi,promises,tactic},formations,tactics)){
+      el('saved').textContent='Review your XI and draft roles before saving.';
+      return;
+    }
+    el('planner').inert=true;
+    el('saved').textContent='Check the XI and roles in Solflare. This saves a plan only.';
+    try{
+      await signClubAction(context.data,club,'squadPlan',{version:team.version,formation,tactic,xi:xi.join(','),promises});
+      location.reload();
+    }catch(e){
+      el('planner').inert=false;
+      el('saved').textContent=e.message;
+      el('saved').scrollIntoView({block:'nearest'});
+      el('reload').hidden=false;
+      if(e instanceof Unconfirmed){
+        el('save').hidden=true;
+        el('back-save').hidden=true;
+        document.querySelector('.planner-grid').inert=true;
+        document.querySelector('.team-bar').inert=true;
+      }
+    }
+  }
+  function evidence(selectExisting=false) {
+    if(club){el('age').value=player().age;selectedPlace();}
     const {score,median,skills,roles}=roleOptions(player(),squad(),el('age').valueAsNumber);
-    const previous=el('roles').querySelector(':checked')?.value;
+    const existing=club && selectExisting && draft().rows.find(row=>row.id===player().id);
+    if(existing)el('start').value=existing.start;
+    else if(club && selectExisting)el('start').value='1';
+    const previous=existing?.role??el('roles').querySelector(':checked')?.value;
     const selected=roles.includes(previous)?previous:roles[0];
     el('roles').replaceChildren();
     for (const value of roles) {
@@ -114,6 +203,7 @@ try {
     el('suggestion').hidden=true;el('suggestion').onclick=null;
     el('period').textContent=training?'First training week':'Promise starts at fixture';
     el('window-range').textContent=el('start').validity.valid?'Review window: '+windowText(row).toLowerCase():'';
+    if(player().unavailable){feedback('blocked','Unavailable',player().unavailable);return;}
     if (!el('start').validity.valid || !el('age').validity.valid) {
       feedback('blocked','Check the scenario','Enter a starting period from 1 to 52 and a valid age if supplied.');
       return;
@@ -175,7 +265,7 @@ try {
       name.textContent=p.name;meta.textContent=labels[row.role]+' · '+cost(row.role)+' · '+windowText(row);
       info.append(name,meta);
       remove.type='button';remove.className='remove';remove.textContent='Remove';remove.setAttribute('aria-label','Remove '+p.name);
-      remove.onclick=()=>{rows.splice(index,1);renderDraft();preview();el('player').focus();};
+      remove.onclick=()=>{rows.splice(index,1);renderDraft();preview();changed();el('player').focus();};
       const actions=document.createElement('div'),review=document.createElement('button');
       actions.className='promise-actions';
       review.type='button';review.className='plain';review.textContent='Review';
@@ -238,13 +328,15 @@ try {
   function changeClub() {
     fill(el('player'),squad().map(p=>[p.id,p.name+' · '+positionNames[p.position]]));
     el('formation').value=draft().shape;el('age').value='';
-    renderPitch();evidence();renderDraft();preview();
+    if(context?.player)el('player').value=context.player.id;
+    renderPitch();evidence(true);renderDraft();preview();
   }
   function changePlayer() {
-    el('age').value='';highlightPlayer();evidence();preview();
+    el('age').value='';highlightPlayer();evidence(true);preview();
   }
   function changeFormation() {
     draft().shape=el('formation').value;renderPitch();renderDraft();preview();
+    if(club){selectedPlace();changed();}
   }
   el('club').onchange=changeClub;
   el('player').onchange=changePlayer;
@@ -254,7 +346,18 @@ try {
   el('proposal').onsubmit=event=>{
     event.preventDefault();preview();
     if (el('add').disabled) return;
-    draft().rows.push({...proposal(),events:[]});renderDraft();preview();
+    draft().rows.push({...proposal(),events:[]});renderDraft();preview();changed();
   };
+  if(club){
+    el('save').onclick=save;
+    el('back-save').hidden=false;
+    el('back-save').onclick=()=>{el('save').scrollIntoView({block:'center'});el('save').focus();};
+    el('tactic').onchange=changed;
+    addEventListener('hashchange',()=>location.reload());
+  }
   changeClub();el('load').hidden=true;el('planner').hidden=false;
-} catch {el('load').textContent='The role planner could not load the squads. Refresh to try again.';}
+} catch(e) {
+  el('planner').hidden=true;
+  el('load').textContent=e.message||'The role planner could not load the squads. Refresh to try again.';
+}
+addEventListener('pageshow',e=>{if(e.persisted)location.reload();});

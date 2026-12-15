@@ -538,3 +538,117 @@ test('only current club authority signs roster and exact competition sheet, inde
   assert.ok(squad().sheet.receipt.receivedAt<squad().sheet.deadline);
   assert.equal(view(a).clubs[0].wallet.unrestricted,0);
 });
+
+function activeClub(ctx,owner,name){
+  const {id,squad}=ctx.register(owner,name);
+  ctx.act(owner,'squadFree',{version:squad.version,offer:squad.free},id);
+  return ctx.find(owner,id);
+}
+
+function planFor(squad){
+  const xi=squad.sheet.xi.map(p=>p.id);
+  [xi[1],xi[2]]=[xi[2],xi[1]];
+  return {version:squad.version,formation:'4-4-2',tactic:'press',xi:xi.join(','),
+    promises:[{id:xi[0],role:'regular',start:3}]};
+}
+
+test('signed club plans are private, capacity checked and persisted separately from locked selections',async t=>{
+  const ctx=setup(t),{act,find,fixture,signed,submit,restart}=ctx;
+  const {id,squad}=activeClub(ctx,a,'New River');
+  const foreign=activeClub(ctx,b,'Lower Vale');
+  const plan=planFor(squad),player=plan.promises[0];
+  const otherKeeper=squad.players.find(p=>p.position==='GK'&&p.id!==player.id);
+  const read=()=>find(a,id).squad;
+  assert.throws(()=>act(x,'squadPlan',plan,id));
+  for(const patch of [
+    {formation:'3-5-2'},{formation:'constructor'},{tactic:'__proto__'},
+    {xi:plan.xi.replace(player.id,foreign.squad.players[0].id)},
+    {xi:plan.xi.replace(player.id,plan.xi.split(',')[1])},
+    {promises:[{...player,minutes:5}]},{promises:[{...player,start:0}]},
+    {promises:[{...player,id:foreign.squad.players[0].id}]},
+    {promises:[{...player,role:'development'}]},
+    {promises:[player,{...player,start:5}]},{promises:[player,{...player,id:otherKeeper.id}]}
+  ])assert.throws(()=>act(a,'squadPlan',{...plan,...patch},id));
+  assert.equal(read().rolePlan,null);
+  act(a,'appoint',{role:'manager',wallet:addr(m)},id);act(m,'join',{role:'manager'},id);
+  const msg=signed(m,'squadPlan',plan,id);
+  const changed=structuredClone(msg);changed.order.params.promises[0].start++;
+  assert.throws(()=>submit(m,changed),/signature/);
+  submit(m,msg);restart();
+  assert.throws(()=>submit(m,msg));
+  assert.throws(()=>act(a,'squadPlan',plan,id));
+  assert.equal(find(x,id).squad,undefined);
+  assert.deepEqual(read().rolePlan.promises,[player]);
+  assert.ok(!read().sheet.receipt);
+  const match=await (await fixture(m,'',{opponent:'computer',clubId:id})).json();
+  const model=async()=> (await fixture(m,'/'+match.id)).json();
+  assert.equal((await model()).defaults[0].xi.join(','),plan.xi);
+  assert.equal((await model()).defaults[0].tactic,'press');
+  assert.ok(!JSON.stringify(await model()).includes('promises'));
+  const sheet={version:read().version,fixture:squad.sheet.fixture,xi:plan.xi,formation:'4-4-2',tactic:'balanced'};
+  act(a,'squadTactics',sheet,id);
+  const receipt=read().sheet.receipt;
+  act(m,'squadPlan',{...plan,version:read().version,tactic:'counter',promises:[]},id);
+  assert.deepEqual(read().sheet.receipt,receipt);
+  assert.equal((await model()).defaults[0].tactic,'press');
+  ctx.office.starters.admin({action:'injury',club:id,players:[player.id]});
+  assert.equal(read().rolePlan,null);
+  assert.equal(read().planStale,true);
+  assert.throws(()=>act(m,'squadPlan',{...plan,version:read().version},id));
+  assert.ok((await model()).clubs[0].squad.some(p=>p.id===player.id));
+  const late=signed(m,'squadPlan',{...plan,version:read().version},id);
+  act(a,'appoint',{role:'manager',wallet:''},id);
+  assert.throws(()=>submit(m,late));
+  assert.equal((await fixture(m,'/'+match.id)).status,403);
+});
+
+test('a club friendly needs two independent clubs, binds the invitation, and never discloses the opposing draft',async t=>{
+  const ctx=setup(t),{act,find,fixture,signed,submit,advance}=ctx;
+  const home=activeClub(ctx,a,'Grove Lane'),away=activeClub(ctx,b,'Red Ford');
+  const params=c=>({opponent:c.id,handle:c.handle,revision:String(c.rev)});
+  const invite=()=>act(a,'friendlyInvite',params(away),home.id);
+  const host=()=>find(a,home.id),guest=()=>find(b,away.id);
+  const reply=()=>({...params(home),ticket:guest().friendlies[0].ticket});
+  assert.throws(()=>act(x,'friendlyInvite',params(away),home.id));
+  assert.throws(()=>act(a,'friendlyInvite',params(home),home.id));
+  assert.throws(()=>act(a,'friendlyInvite',{...params(away),handle:'fake'},home.id));
+  invite();assert.throws(invite);
+  assert.equal(find(x,home.id).friendlies,undefined);
+  const ticket=reply().ticket;
+  assert.throws(()=>act(a,'friendlyAccept',{...params(away),ticket},home.id));
+  assert.throws(()=>act(x,'friendlyAccept',reply(),away.id));
+  act(a,'friendlyDismiss',{...params(away),ticket},home.id);
+  invite();assert.throws(()=>act(b,'friendlyAccept',{...reply(),ticket},away.id));
+  act(b,'friendlyDismiss',reply(),away.id);
+  invite();advance(day);
+  assert.equal(guest().friendlies.length,0);
+  act(b,'squadPlan',planFor(away.squad),away.id);
+  invite();const accept=signed(b,'friendlyAccept',reply(),away.id);
+  submit(b,accept);ctx.restart();assert.throws(()=>submit(b,accept));
+  assert.equal(guest().friendlies.length,0);
+  assert.equal(host().matches.length,1);
+  assert.equal(guest().matches[0].visitor,true);
+  const path='/'+host().matches[0].id;
+  assert.equal(guest().matches[0].id,host().matches[0].id);
+  assert.equal((await fixture(x,path)).status,403);
+  assert.equal((await fixture(a,path+'/join',{})).status,403);
+  const first=await (await fixture(a,path)).json(),second=await (await fixture(b,path)).json();
+  assert.deepEqual([first.side,second.side],[0,1]);
+  assert.equal(first.defaults[1].tactic,'balanced');
+  assert.equal(second.defaults[1].tactic,'press');
+  assert.equal(first.clubs[1].name,away.name);
+  assert.equal(second.clubs[0].name,home.name);
+  assert.ok(first.clubs.every(c=>c.squad.length===18 && c.squad.every(p=>!('wage' in p))));
+  assert.equal((await fixture(b,path+'/ready',first.defaults[0])).status,400);
+  assert.equal((await fixture(b,path+'/ready',second.defaults[1])).status,200);
+  assert.equal((await (await fixture(a,path)).json()).plans[1],null);
+  const started=await (await fixture(a,path+'/ready',first.defaults[0])).json();
+  assert.ok(started.live);
+  assert.equal(started.computerAway,false);
+  assert.ok(!started.schedule);
+  assert.equal(guest().wallet.unrestricted,0);
+  act(b,'appoint',{role:'manager',wallet:addr(a)},away.id);
+  act(a,'join',{role:'manager'},away.id);
+  assert.equal((await fixture(a,path)).status,403);
+  assert.throws(()=>act(a,'friendlyInvite',params(guest()),home.id));
+});
