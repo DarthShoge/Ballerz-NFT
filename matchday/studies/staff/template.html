@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-__HASH__'; base-uri 'none'; form-action 'none'">
+<title>Ballerz · Staff desk rehearsal</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#15352c;background:#f7f5eb;font:16px/1.5 'Segoe UI',Arial,sans-serif;--line:#c9cfc1;--pine:#13352b;--lime:#d8f582}
+body,h1,h2,h3,p{margin:0}
+a{color:#22603f}button,input,select{font:inherit;color:inherit;max-width:100%}
+button,select,input{background:#fffef8;border:1px solid #acbbac;border-radius:4px;padding:9px 12px}
+button{cursor:pointer;font-weight:650;text-align:center;font-size:14px}
+button:disabled{cursor:default;background:#ecece4;color:#777a73;border-color:#dcded7}
+button:enabled:hover{text-decoration:underline;text-underline-offset:4px}
+:focus-visible{outline:3px solid #db7e16;outline-offset:3px}
+h1,h2,h3{font-family:Georgia,serif;line-height:1.08;letter-spacing:-.04em;font-size:28px}
+h1{font-size:clamp(36px,5vw,62px);margin:8px 0 12px}h3{font-size:20px}
+p+p,h2+p,h3+p{margin-top:10px}
+small,.kicker{display:block;font-size:11px;font-weight:750;letter-spacing:1.5px;text-transform:uppercase;color:#4e675b}
+header{background:var(--pine);color:#fff}
+header small{color:var(--lime)}
+.wrap{width:min(1140px,92%);margin:auto}
+.row,nav,.buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.row{justify-content:space-between}
+header .row{padding:14px 0}
+.logo{font:bold italic 32px/1 Arial;letter-spacing:-2px}
+.logo i{color:var(--lime)}
+nav{gap:4px}
+nav button{border:0;background:none;color:#f3f7f0}
+nav button[aria-pressed=true]{background:var(--lime);color:var(--pine)}
+.mast{padding:22px 0 16px;border-bottom:4px double var(--pine);margin-bottom:22px}
+.mast strong{font: bold 25px Georgia;letter-spacing:-1px}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:30px}
+aside{border-left:1px solid var(--line);padding-left:26px;min-width:0}
+.lead{font:19px/1.45 Georgia;color:#354d43;max-width:65ch}
+.block{border-top:2px solid var(--pine);margin-top:22px;padding-top:15px}
+.sheet{background:#fffef7;border:1px solid var(--line);padding:20px}
+.tag{color:#943c17}
+.line{border-bottom:1px solid var(--line);padding:11px 0}
+.line:last-child{border:0}
+.amount{font-variant-numeric:tabular-nums;font-weight:bold;white-space:nowrap}
+.sub{font-size:14px;color:#4f6257}
+.jump{display:inline-block;font-size:14px;font-weight:700;margin-top:10px}
+.notice{padding:13px 16px;background:#e5eddb;border-left:4px solid #416a4a;margin:15px 0;font-size:15px}
+.notice.error{background:#faead7;color:#6f330e;border-color:#a74911}
+strong.big{display:block;font-size:32px;line-height:1.1;letter-spacing:-1px}
+.primary:enabled,button.role[aria-pressed=true]{background:var(--pine);color:white;border-color:var(--pine)}
+.buttons,label{margin-top:13px}
+label{display:block;font-size:14px;font-weight:650}
+select,input{display:block;width:100%;margin-top:5px;font-size:15px;font-weight:400}
+table{width:100%;font-size:14px;border-collapse:collapse}
+th{text-align:left}td,th{border-bottom:1px solid var(--line);padding:10px 0}
+td:last-child{text-align:right;padding-left:8px}
+#jobs strong{font-size:15px}
+[hidden]{display:none!important}
+.roles{display:grid;gap:6px;margin-top:18px}.role{text-align:left}
+.report{font:24px/1.38 Georgia;padding:17px 0}
+.calc{display:grid;grid-template-columns:1fr 1fr;gap:0 15px}
+footer{border-top:1px solid var(--line);padding:18px 0 26px;margin-top:32px}
+#weekly{padding-left:19px}li{padding:5px 0}
+@media(max-width:800px){.grid{grid-template-columns:1fr;gap:20px}aside{border:0;border-top:1px solid var(--line);padding:18px 0 0}.mast{padding:15px 0}.sheet{padding:15px}nav button{padding:9px 7px}header .row{gap:14px}header small{font-size:10px}.amount{white-space:normal}.roles{grid-template-columns:1fr 1fr}.calc{gap:0 10px}select{font-size:14px}}
+@media(min-width:801px){#hire aside{position:sticky;align-self:start;top:12px}}
+@media(max-width:400px){.roles,.calc{grid-template-columns:1fr}.buttons button{width:100%}}
+</style>
+</head>
+<body>
+<header><div class="wrap row"><div class="logo">Ballerz<i>.</i></div><nav aria-label="Study chapters"><button data-page="hire" aria-pressed="true">Coach hire</button><button data-page="staff" aria-pressed="false">Staff roles</button><button data-page="cost" aria-pressed="false">Cost model</button></nav><small>Offline design study</small></div></header>
+<main class="wrap">
+<div class="mast row"><strong>Harbour Vale FC</strong><small>Fictional club · No wallet or live payments</small></div>
+<section id="hire" class="grid">
+<div>
+<small class="tag">01 / Proposed service · Owner review</small>
+<h1>Hire a development coach</h1>
+<p class="lead">Help Sol Vale improve his finishing while keeping him fresh for Saturday. Try a fixed quote, then cancel halfway through to see where every BB goes.</p>
+<a href="#scenario" class="jump">Try the order controls ↓</a>
+<div class="block">
+<div class="row"><h2>One game week</h2><strong>__WEEK_HOURS__ real hours</strong></div>
+<p class="sub">Illustrative price only · No renewal · Three deliverables · Six attempts at most</p>
+<div id="jobs"></div>
+<div class="line row"><b>Total reservation</b><strong id="total"></strong></div>
+<p class="sub">The sample agent can recommend work. It has no wallet or booking authority. Training still has __CLUB_LIMIT__ club sessions and __PLAYER_LIMIT__ per player each game week.</p>
+</div>
+<div class="block">
+<h2>Try a scenario</h2>
+<label>Starting conditions<select id="scenario"><option value="ready">Owner · Eligible income</option><option value="manager">Manager · No spending rights</option><option value="restricted">Owner · Mostly restricted funds</option><option value="debt">Owner · Wages overdue</option><option value="cap">Owner · Budget below quote</option></select></label>
+<p class="sub">Changing scenario starts a fresh, independent example.</p>
+<div class="buttons"><button class="primary" id="approve">Reserve example BB</button><button id="reset">Reset example</button></div>
+<div id="status" class="notice" role="status"></div>
+<div class="buttons"><button id="deliver" class="primary">Deliver next item</button><button id="fail">Simulate failure</button><button id="retry">Replay last receipt</button></div>
+<div class="buttons"><button id="cancel">Cancel</button><button id="revoke">Revoke appointment</button><button id="transfer">Change owner</button><button id="expire">End week</button></div>
+<a href="#receipt" class="jump">Check balances and receipts</a>
+</div>
+</div>
+<aside id="receipt" tabindex="-1">
+<div class="sheet">
+<div class="row"><small>Club income · Test BB</small><b id="state"></b></div>
+<strong class="big" id="available"></strong><p class="sub">Available after protecting wages</p>
+<table aria-label="Example funds"><tbody id="money"></tbody></table>
+</div>
+<div class="block"><h2>Delivery record</h2><p class="sub" id="counts"></p><ol id="weekly"></ol></div>
+<div class="block"><h3>What to check</h3><p class="sub">A failed run costs the platform compute. It earns no service fee. The original club receives any unused reservation. Grant money and player wages stay untouched.</p></div>
+</aside>
+</section>
+<section id="staff" class="grid" hidden>
+<div><small class="tag">02 / Seven proposed appointments</small><h1>Who can do what?</h1>
+<p class="lead">Choose a staff member to inspect the evidence behind their recommendation and the limits of the role.</p>
+<div id="roles" class="roles"></div>
+<p class="notice">Revoking an appointment stops pending work. Only an authorised human can bind a contract, spend, sign a team sheet or publish an attributed answer.</p>
+</div>
+<aside><div class="sheet" aria-live="polite" id="brief"></div>
+<label>Try an exception<select id="exception"><option value="normal">Current appointment</option><option value="revoked">Revoked appointment</option><option value="club">Different club</option><option value="extra">Extra command inside the draft</option></select></label>
+<p class="sub">This demonstration accepts a predefined draft for the current role. Changing the appointment or adding instructions should block it.</p></aside>
+</section>
+<section id="cost" hidden class="grid">
+<div><small class="tag">03 / Sensitivity test</small><h1>What does it cost?</h1>
+<p class="lead">One game week is one real day. Compare the same service over a day, a real week or the 52-day game year. All costs are illustrative.</p>
+<div class="calc">
+<label>Eligible clubs<input id="clubs" type="number" min="1" max="100000" value="80"></label>
+<label>Adoption (%)<input id="adoption" type="number" min="0" max="100" value="25"></label>
+<label>Attempts per order<input id="calls" type="number" min="0" max="6" value="3"></label>
+<label>Cost per attempt (0.001 USD)<input id="costMillis" type="number" min="0" max="1000000" value="20"></label>
+<label>Period<select id="periods"><option value="1">One real day</option><option value="7">Seven real days</option><option value="52">One game year</option></select></label>
+</div>
+<p class="notice">Each period assumes a new opt-in each day from the same number of clubs. The fee ceiling assumes successful delivery on each available item. If all attempts fail, fees are zero and all reserved BB must return.</p>
+</div>
+<aside><div class="sheet" id="totals" role="status"></div><p class="sub block">USD models compute alone. BB is an in-game unit. No exchange rate, revenue forecast, operating margin or live price is implied.</p></aside>
+</section>
+<footer class="sub">S19 · Proposed staff experience · Synthetic examples only · Reload to discard changes</footer>
+</main>
+<script type="module">__CODE__</script>
+</body></html>
