@@ -3,6 +3,10 @@
 .window p{color:#edf3e9}
 #eligibility{border-left:1px solid #779580;padding-left:22px}
 #eligibility strong{color:var(--green)}
+#eligibility button{background:var(--green);color:var(--forest);border:0;display:block;line-height:1.35;white-space:normal;height:auto;min-height:44px;max-width:100%;margin:10px 0 0}
+#eligibility button:hover{background:white}
+#detail .trade-review dl{font-size:.9rem;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
+#detail .trade-review h3{scroll-margin-top:6rem}
 #views{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 12px}
 #views button,#results button{background:var(--panel);border:1px solid #bac9bd;color:var(--forest);text-align:left;border-radius:8px;line-height:1.35;height:auto;white-space:normal}
 #views button[aria-pressed=true]{color:white;background:var(--forest);border-color:var(--forest)}
@@ -38,3 +42,13 @@
  #views button{padding:10px}
  #results button{font-size:14px}
 }
+
+.trade-review{border:1px solid #b6c9b6;background:#f5f9ed;border-radius:12px;padding:16px;margin:18px 0;overflow-wrap:anywhere}
+#detail .trade-review h3{margin:0 0 6px}
+.trade-review button{margin:10px 8px 0 0}
+.trade-review .transfer-total{font-size:1.5rem;letter-spacing:-.02em}
+.trade-review summary,#transfer-log summary{cursor:pointer;font-weight:700;padding:10px 0}
+.trade-review code,#transfer-log code{display:block;font-size:.85rem;margin:4px 0 14px;overflow-wrap:anywhere;word-break:break-word}
+#transfer-log{margin-top:14px;overflow-wrap:anywhere}
+#transfer-log details+details{border-top:1px solid var(--line)}
+#transfer-log summary{line-height:1.4}
