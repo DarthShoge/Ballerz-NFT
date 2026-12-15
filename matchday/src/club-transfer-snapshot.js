@@ -35,7 +35,7 @@ export async function transferSnapshot(rpc,manifest,deal,minContextSlot=0){
   const seats=[founderState(data(2)),founderState(data(3))];
   const mark=decodeStarterMarker(data(5));
   check(mark.book===cfg.book && mark.mint===mint && mark.club===deal.seller.id &&
-    mark.grant===Number(deal.terms.grant) && tokens(value[4],seller.address,new PublicKey(mint))===1,
+    mark.sales===deal.sales && mark.grant===Number(deal.terms.grant) && tokens(value[4],seller.address,new PublicKey(mint))===1,
     'Reconcile current title and grant before settlement.');
   check(seats[0].group!==seats[1].group && deal.seller.group!==deal.buyer.group);
   const keys=c=>[c.owner,c.guardian,c.manager,c.coach].filter(Boolean);
