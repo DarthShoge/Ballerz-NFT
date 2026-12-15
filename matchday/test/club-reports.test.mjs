@@ -152,7 +152,7 @@ test('home and away reports use the signed league lineups and exclude forfeits',
 
 for(const computer of [false,true])test('friendly ratings share the winning fixture write and stay separate · computer '+computer,async t=>{
   const ctx=setup(t),home=activeClub(ctx,a,'Pine Road'),away=activeClub(ctx,b,'Fen Park');
-  const store=openStore(ctx.file);t.after(()=>store.close());
+  const store=ctx.track(openStore(ctx.file));
   const host=()=>ctx.find(a,home.id),guest=()=>ctx.find(b,away.id);
   const params=other=>({opponent:other.id,handle:other.handle,revision:String(other.rev)});
   let id;
@@ -163,14 +163,28 @@ for(const computer of [false,true])test('friendly ratings share the winning fixt
     id=host().matches[0].id;
   }
   for(const [key,side] of computer?[[a,0]]:[[a,0],[b,1]]){
-    const {defaults}=await (await ctx.fixture(key,'/'+id)).json();
-    assert.equal((await ctx.fixture(key,'/'+id+'/ready',defaults[side])).status,200);
+    const {defaults,friendlyRatingVersion}=await (await ctx.fixture(key,'/'+id)).json();
+    assert.equal(friendlyRatingVersion,1);
+    const ready=await ctx.fixture(key,'/'+id+'/ready',{...defaults[side],friendlyRatings:{version:99}});
+    assert.equal(ready.status,200);
+    const view=await ready.json();
+    assert.equal(view.friendlyRatingVersion,1);
+    assert.doesNotMatch(JSON.stringify(view),/"friendlyRatings"|"skillGains"|"trainingId"/);
+    assert.ok(view.clubs.every(c=>c.squad.every(p=>Object.values(p.attributes).every(Number.isInteger))));
   }
   const row=store.read(id),state=JSON.parse(row.state),now=Date.now();
+  assert.equal(state.friendlyRatings.version,1);
+  for(const team of state.live.checkpoint.teams){
+    for(const p of [...team.players,...team.bench])assert.deepEqual(p.attributes,state.friendlyRatings.sides[team.side][p.id]);
+  }
+  const tampered=structuredClone(state);
+  tampered.friendlyRatings.sides[0][state.plans[0].xi[0]].passing=20;
+  assert.equal(store.update(id,row.version,tampered),false);
+  assert.equal(store.update(id,row.version,{...state,friendlyRatings:undefined}),false);
   if(computer){
     const [us,ai]=fixtureRosters(state);
     assert.deepEqual(ai.squad,clubStock('eastport-practice').map(matchPlayer));
-    assert.deepEqual(state.plans[1],computerPlan(ai));
+    assert.deepEqual(state.plans[1],{...computerPlan(ai),tactic:'press'});
     assert.ok(!validatePlan(ai,state.plans[1],us));
     assert.ok(!ai.squad.some(p=>us.squad.some(q=>q.id===p.id)));
     const legacy={...state};delete legacy.computerRoster;
@@ -180,6 +194,7 @@ for(const computer of [false,true])test('friendly ratings share the winning fixt
   for(let i=0;i<100 && state.live;i++)advanceLiveFixture(state,now+i*60000,{fastForward:true});
   assert.ok(state.result);
   assert.equal(store.update(id,row.version-1,state),false);
+  assert.equal(store.update(id,row.version,{...state,friendlyRatings:tampered.friendlyRatings}),false);
   assert.equal(store.update(id,row.version,{...state,computerRoster:{squad:[]}}),false);
   const altered=structuredClone(state);
   altered.plans[0].xi.reverse();
@@ -239,7 +254,7 @@ test('a friendly created in preview stays separate even if activation precedes k
   const {defaults,friendlySquad}=await (await ctx.fixture(a,'/'+id)).json();
   assert.equal(friendlySquad,'preview');
   assert.equal((await ctx.fixture(a,'/'+id+'/ready',defaults[0])).status,200);
-  const store=openStore(ctx.file);t.after(()=>store.close());
+  const store=ctx.track(openStore(ctx.file));
   const row=store.read(id),state=JSON.parse(row.state),now=Date.now();
   for(let i=0;i<100 && state.live;i++)advanceLiveFixture(state,now+i*60000,{fastForward:true});
   assert.ok(state.result);

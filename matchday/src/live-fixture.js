@@ -1,4 +1,5 @@
-import { fixtureRosters, instructions, matchTeams } from './football.js';
+import { playingRosters } from './friendly-ratings.js';
+import { instructions, matchTeams } from './football.js';
 import { advanceMatch, atHalfTime, checkpointMatch, liveMatchReport, matchResult, pitchFrame,
   restoreMatch, startMatch } from './match-engine.js';
 import { dutyProblem, instructionProblem, instructionValues, playerDuties } from './match-tactics.js';
@@ -27,7 +28,7 @@ function matchRandom(live) {
 export function startLiveFixture(state, time) {
   const live = {startedAt: time, nextAt: time, seed: state.matchSeed, sequence: 0, halfTimeUntil: null,
     timing: {matchSpeed: MATCH_SECONDS_PER_SECOND, halfTimeMs: HALF_TIME_MS}};
-  const game = startMatch(matchTeams(state.plans,fixtureRosters(state)), matchRandom(live),
+  const game = startMatch(matchTeams(state.plans,playingRosters(state)), matchRandom(live),
     {recordLeagueRoles:state.schedule?.competition==='league'});
   if (state.withdrawnLoanReserves)
     for (const team of game.teams) team.bench=team.bench.filter(player=>!state.withdrawnLoanReserves.includes(player.id));

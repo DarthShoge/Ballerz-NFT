@@ -1,6 +1,6 @@
 import {clubs,fixtureRosters} from './football.js';
-import {computerPlan} from './computer-manager.js';
 import {clubStock} from './starter-stock.js';
+import {friendlyPlan,playingRosters,rateSquad} from './friendly-ratings.js';
 import {matchPlayer} from './squad-cover.js';
 import {isDeepStrictEqual} from 'node:util';
 import {treasuryJournal} from './treasury-journal.js';
@@ -30,7 +30,7 @@ export function openStore(filename,clock=Date.now) {
   const rankings=rankedIntake(db,clock);
   // A request received before lock can finish after a different process has
   // recorded a return. Its old XI must never change the recorded commitment.
-  const update = db.prepare(sql.update+` AND (
+  const update = db.prepare(sql.update+` AND json_extract(state,'$.friendlyRatings') IS ? AND (
     json_extract(state,'$.plans')=? OR NOT EXISTS (
       SELECT 1 FROM json_each(state,'$.registrations') r JOIN sporting_loans l
       ON l.agreement=json_extract(r.value,'$.loan') WHERE l.returned=1))`);
@@ -55,14 +55,16 @@ export function openStore(filename,clock=Date.now) {
         // transaction as the fixture. No client-provided squad is accepted.
         const home=office.team(state.officeClub,wallet,true);
         if(!home || state.schedule || !state.computerAway)return false;
-        const {selection,...squad}=office.starters.friendly(state.officeClub,id);
+        const {selection,ratings,...squad}=office.starters.friendly(state.officeClub,id);
         state.officeHome={id:state.officeClub,...home,...squad};
         if(selection)state.officeSelection=selection;
         // Start new club friendlies against a fixed starter squad. Keep the
         // snapshot and XI with the fixture, independent of future development.
         if(squad.active){
-          state.computerRoster={...clubs[1],squad:clubStock('eastport-practice').map(matchPlayer)};
-          state.plans[1]=computerPlan(state.computerRoster);
+          const opposition=clubStock('eastport-practice');
+          state.computerRoster={...clubs[1],squad:opposition.map(matchPlayer)};
+          state.friendlyRatings={version:1,sides:[ratings,rateSquad(opposition)]};
+          state.plans[1]=friendlyPlan(playingRosters(state)[1]);
         }
       }
       return create.run(id, JSON.stringify(state));
@@ -82,7 +84,8 @@ export function openStore(filename,clock=Date.now) {
     },
     update(id,version,state,now=clock()) {
       const data=JSON.stringify(state);
-      const write=()=>update.run(data,id,version,JSON.stringify(state.plans) ?? null).changes===1;
+      const write=()=>update.run(data,id,version,JSON.stringify(state.friendlyRatings) ?? null,
+        JSON.stringify(state.plans) ?? null).changes===1;
       if(state.officeClub && !state.schedule && state.result){
         db.exec('BEGIN IMMEDIATE');
         try{

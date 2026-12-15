@@ -5,6 +5,7 @@ import { advanceLiveFixture, liveFixtureView, orderTouchline, startLiveFixture }
 import { TEAM_SHEET_LOCK_MS, worldDate } from './world-clock.js';
 import { recordedMatchReport } from './match-statistics.js';
 import { playerDuties } from './match-tactics.js';
+import { playingRosters } from './friendly-ratings.js';
 import { tacticalPreview } from './tactical-preview.js';
 import { computerPlan } from './computer-manager.js';
 import { markingPositions, markingTarget } from './marking-targets.js';
@@ -158,6 +159,7 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
       data.clubs=[{...data.clubs[0],...home},{...data.clubs[1],...away}];
       if(state.result && store.office.starters?.reports?.has(side===0?state.officeClub:state.awayClub,'friendly',id))
         data.clubReport=true;
+      if(state.friendlyRatings)data.friendlyRatingVersion=state.friendlyRatings.version;
       data.friendlySquad=state.officeHome?(state.officeHome.active?'first team':'preview'):'legacy demo';
     }
     if (state.schedule && !state.result && store.registration) data.transfers=store.registration.status();
@@ -199,7 +201,7 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
     if (!action) return response(state, side);
     const rosters=fixtureRosters(state);
     if (action==='preview') {
-      const result=tacticalPreview({...submitted,side},rosters);
+      const result=tacticalPreview({...submitted,side},playingRosters(state));
       return json(result,result.error ? 400 : 200);
     }
     if (playtestAction) {

@@ -23,7 +23,7 @@ In **First team**, switch **View** from **Squad overview** to a competition to c
 
 Use **Review XI in role planner** to check whether you can field the same players again. **Load starting XI** replaces the draft lineup, formation and playing style while retaining draft roles. If any starter is unavailable or the shape cannot support those roles, your plan stays unchanged. **Save club plan** requires separate approval. This never submits a team sheet.
 
-New first-team AI friendlies use a fixed Eastport starter squad generated with the same attributes as a free squad. This is a playtest setting. It does not scale with your players. Existing fixtures, two-manager games and the separate Practice match keep their original opponents.
+New first-team friendlies apply the same [playtest rating scale](../docs/studio/club-scoring.md#first-team-friendlies) to both clubs at fixture creation. Your player profiles and saved role plan keep their original attributes. Eastport uses a fixed free squad and starts in a pressing 4-4-2 when managed by the computer. The opponent does not scale with your players. Earlier fixtures, previews before activation, competitions and the separate Practice match keep their existing rules.
 
 The report keeps the club names and team selection used for that match. The timeline shows goals and assists, plus your substitutions, cards and injuries. It shows your score first, including away games. Player panels use your club's five latest reports in each competition and show the appearances within those games. Minutes include added time. These figures award no role credit, development or BB.
 
