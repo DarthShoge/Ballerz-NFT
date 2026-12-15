@@ -322,8 +322,20 @@ export function movePlayers(teams, {ball, pressTarget = ball, possessionSide, ca
         if (inPossession) {
           const run = (player.attributes.offBall - 12) * (position === 'DF' ? 0.22 : 0.65);
           depth = 0.35 * origin + 0.65 * (ballDepth + attackingOffsets[position] + run);
-          // Wide midfielders push up as an outlet when the attack gets into the final third.
-          if (position === 'MF' && Math.abs(lateral) > 20) depth += clamp((ballDepth - 63) * 0.56, 0, 14);
+          // Wide midfielders can support the first pass out of defence. Wingers
+          // come short in build-up and keep room for a run into the final third.
+          // Slot and duty follow the manager's current phase and substitutions.
+          if (team.friendlyMovement === 2 && player.duty !== 'hold') {
+            const support = clamp((ballDepth - 12) / 34, 0, 1);
+            if (slot === 'LM' || slot === 'RM') {
+              depth += 17 * support;
+              speed = runningSpeed(player) * 0.8;
+            } else if (slot === 'LW' || slot === 'RW') {
+              depth -= 4 * clamp((80 - ballDepth) / 20, 0, 1) + 5 * support;
+            }
+          } else if (position === 'MF' && Math.abs(lateral) > 20) {
+            depth += clamp((ballDepth - 63) * 0.56, 0, 14);
+          }
           const spread = team.width === 'wide' ? 1.24 : team.width === 'narrow' ? 0.72 : 1;
           width = centre + lateral * spread + (ball.y - centre) * 0.18;
           depth += team.mentality === 'attacking' ? 4 : team.mentality === 'cautious' ? -4 : 0;

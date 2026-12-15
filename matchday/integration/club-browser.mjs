@@ -590,6 +590,37 @@ test('two managers take a saved role plan into the correct squad, team sheet and
   for(const p of [page,other]){
     await p.getByText('Fenwick Stars',{exact:true}).first().waitFor();
     await p.getByText(/Both teams use the same match scale/).waitFor();
+    await p.getByText(/Wide midfielders support earlier/).waitFor();
+    const toggle=p.getByRole('button',{name:'Preview movement'});
+    const pending=p.waitForResponse(r=>r.url().endsWith('/'+a.current().matches[0].id+'/preview'));
+    await toggle.click();
+    const response=await pending;
+    assert.equal(response.status(),200);
+    const preview=await response.json();
+    assert.equal(preview.players.length,11);
+    assert.equal(preview.ball.x,52.5);
+    await p.locator('#shape-preview .preview-ball').waitFor();
+    const markers=await p.locator('#shape-preview [data-pitch-player]').evaluateAll(nodes=>
+      nodes.map(el=>({id:el.dataset.pitchPlayer,bottom:parseFloat(el.style.bottom)})));
+    assert.equal(markers.length,11);
+    const key=p.getByRole('group',{name:'Players in movement preview'});
+    const players=key.getByRole('button');
+    assert.equal(await players.count(),11);
+    assert.equal(await p.locator('#shape-preview .surname:visible').count(),0);
+    const entry=players.nth(5);
+    const chosen=await entry.getAttribute('data-preview-choice');
+    assert.ok(markers.some(m=>m.id===chosen));
+    await entry.click();
+    assert.equal(await p.locator('#role-player').inputValue(),chosen);
+    assert.equal(await entry.getAttribute('aria-pressed'),'true');
+    assert.ok(await entry.evaluate(el=>el===document.activeElement));
+    assert.equal(await p.locator('#shape-preview [aria-pressed=true]').getAttribute('data-pitch-player'),chosen);
+    for(const point of preview.players){
+      const marker=markers.find(m=>m.id===point.id);
+      assert.ok(Math.abs(marker.bottom-(7+point.x/105*86))<0.001);
+    }
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await toggle.click();
     assert.equal(await p.getByText(/Eastport starts/).count(),0);
     await p.getByText('Moor Road',{exact:true}).first().waitFor();
     assert.equal(await p.locator('[data-player^="northbank-"]').count(),0);
@@ -1324,6 +1355,7 @@ test('abandonment separates official scores from played goals and never credits 
     const reports=clubReports(db);
     reports.record('short','league',Date.now(),teams,plans,stopped(['injury']),ids);
     reports.record('both','league',Date.now()+1,teams,plans,stopped(['discipline','injury']),ids);
+    reports.record('practice','friendly',Date.now()+2,teams,plans,stopped(['injury']),ids);
   }finally{db.close();}
   for(const [i,{page,id}] of [home,away].entries()){
     for(const fixture of ['short','both']){
@@ -1336,8 +1368,13 @@ test('abandonment separates official scores from played goals and never credits 
       assert.equal(await page.locator('#report .result-goals').first().locator('li').count(),2);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     }
+    await page.goto(origin+'/matches.html#club='+id+'&kind=friendly&fixture=practice');
+    const friendly=page.locator('#report .result-hero');
+    await friendly.getByText(/No league points are at stake/).waitFor();
+    assert.equal(await friendly.locator('h2 strong').textContent(),i?'3 – 0':'0 – 3');
+    assert.doesNotMatch(await friendly.textContent(),/determines points/);
     await page.goto(origin+'/matches.html');
     await page.locator('#recent').getByText('Abandoned · No official score').waitFor();
-    assert.equal(await page.locator('#recent [data-outcome=Abandoned]').count(),2);
+    assert.equal(await page.locator('#recent [data-outcome=Abandoned]').count(),3);
   }
 });

@@ -149,7 +149,7 @@ export async function renderReport(container,club,wallet,params){
     hero.append(el('small',name[kind]+' · '+(r.away?'Away':'Home')+' · '+localTime(r.at)),
       title,el('p',r.formation+' · '+tactic));
     if(r.ruling)hero.append(el('p','Match abandoned · '+score(r.playedScore)+' at stoppage. '+
-      (r.score?'The official result above determines points.':'Both teams record a loss.')+
+      (kind!=='league'?'No league points are at stake.':r.score?'The official result above determines points.':'Both teams record a loss.')+
       ' Player statistics reflect time played.'));
     const body=el('div','','result-body'),team=el('div','','result-players');
     team.append(el('h3','Player ratings'));

@@ -569,3 +569,24 @@
 .club-nav{display:flex;align-items:center;flex-wrap:wrap;gap:1rem}.club-nav a{color:inherit;text-underline-offset:.2em}.club-nav a:focus-visible{outline-color:var(--green)}
 @media(max-width:910px){.mast-inner:has(.club-nav){height:auto;min-height:64px;flex-wrap:wrap;padding-block:.65rem;row-gap:.55rem}.club-nav{gap:.45rem 1rem}.mast-inner:has(.club-nav) .online{display:none}}
 @media(max-width:520px){.mast-inner:has(.club-nav){height:auto;min-height:55px;flex-wrap:wrap;padding-block:.5rem}.mast-inner:has(.club-nav) .online{display:none}.club-nav{gap:.75rem;font-size:.9rem}}
+
+/* Keep the coordinates exact when several runs end in the same channel.
+   Each starter also has a separate, keyboard-operable name in the key. */
+#shape-preview {height:clamp(390px, 52vw, 546px)}
+#shape-preview .footballer {width:26px;height:26px;justify-content:center;padding:0;border-radius:50%}
+#shape-preview .footballer:is(:focus-visible,:hover,.selected-player) {z-index:3}
+#shape-preview .shirt {
+  width:24px;height:24px;clip-path:none;padding:0;border-radius:50%;line-height:1;
+  font-size:12px;font-weight:800;border:1px solid #12291e;box-shadow:0 1px 3px #11291ea6
+}
+#shape-preview .selected-player .shirt {background:var(--green);outline:2px solid #fff}
+#shape-preview .surname {display:none}
+#shape-preview .preview-ball {width:10px;height:10px;transform:translate(7px,12px);z-index:4}
+.preview-key {display:grid;grid-template-columns:repeat(auto-fit,minmax(143px,1fr));gap:5px;margin-top:8px}
+.preview-key button {
+  display:flex;align-items:center;gap:6px;padding:5px 6px;text-align:left;min-width:0;
+  background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;font-size:12px;min-height:36px
+}
+.preview-key button[aria-pressed=true] {background:#e6f5bd;border-color:#294a32}
+.preview-key button b {min-width:21px;border-radius:4px;background:#224738;color:#fff;text-align:center;padding:2px}
+.preview-key button span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

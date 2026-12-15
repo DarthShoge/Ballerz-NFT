@@ -4,6 +4,7 @@ const sum=(rows,key)=>rows.reduce((total,p)=>total+p[key],0);
 
 export function reconcile(report){
   const {actions,events,timeline,performances,stats,durationSeconds}=report;
+  const played=report.playedScore??report.score;
   const shots=actions.filter(a=>a.type==='shot');
   const shotKey=e=>[e.side,e.playerId,e.second,e.possession,e.outcome??e.type,e.location];
   assert.deepEqual(shots.map(shotKey),events.map(shotKey));
@@ -18,11 +19,11 @@ export function reconcile(report){
     assert.equal(stats.substitutions[i],subs.length);
     assert.equal(stats.redCards[i],count('red-card'));
     assert.equal(stats.yellowCards[i],count('yellow-card'));
-    assert.equal(report.score[i],attempts.filter(e=>e.type==='goal').length);
+    assert.equal(played[i],attempts.filter(e=>e.type==='goal').length);
     assert.equal(stats.shots[i],attempts.length);
     assert.equal(stats.xg[i],Number(sum(attempts,'xg').toFixed(3)));
     assert.equal(stats.saves[1-i],attempts.filter(e=>e.type==='save').length);
-    assert.equal(sum(team,'goals'),report.score[i]);
+    assert.equal(sum(team,'goals'),played[i]);
     assert.equal(sum(team,'assists'),attempts.filter(e=>e.assistId).length);
     for(const key of ['shots','onTarget','passes','completedPasses','saves','fouls','challengesWon'])
       assert.equal(sum(team,key),stats[key][i],side+' '+key);

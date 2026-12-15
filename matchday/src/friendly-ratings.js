@@ -31,16 +31,20 @@ export function friendlyAttributes(p) {
 
 export const rateSquad = roster => Object.fromEntries(roster.map(p => [p.id, friendlyAttributes(p)]));
 
+// Freeze movement with the two rating maps in the same protected database field.
+// Its absence identifies an earlier friendly, even if it has not kicked off yet.
+export const friendlySetup = (home, away) => ({version:1, movement:2, sides:[home,away]});
+
 // Keep the playing values out of the public rosters. The match centre shows
 // the club profile. Preview and kickoff use the same frozen values.
 export function playingRosters(state) {
   const teams = fixtureRosters(state);
   if (!state.friendlyRatings) return teams;
-  const {version, sides} = state.friendlyRatings;
-  if (version !== 1 || state.schedule || !state.officeHome?.active ||
+  const {version, sides, movement} = state.friendlyRatings;
+  if (version !== 1 || (movement !== undefined && movement !== 2) || state.schedule || !state.officeHome?.active ||
       !(state.computerAway ? state.computerRoster : state.officeAway?.active))
     throw new Error('Unexpected friendly ratings.');
-  return teams.map((team, side) => ({...team, squad: team.squad.map(player => {
+  return teams.map((team, side) => ({...team, ...(movement===2 && {friendlyMovement:movement}), squad: team.squad.map(player => {
     if (!Object.hasOwn(sides[side], player.id)) throw new Error('Missing friendly player.');
     const attributes = sides[side][player.id];
     return {...player, attributes, passing:attributes.passing*5, finishing:attributes.finishing*5,

@@ -149,6 +149,7 @@ export function matchTeams(plans, rosters = clubs) {
     const team = { side: index, formation: plan.formation, defensiveFormation: plan.defensiveFormation ?? 'same',
       bench: club.squad.filter(player => !plan.xi.includes(player.id)),
       ...(Object.keys(setPieces).length && {setPieces}),
+      ...(club.friendlyMovement === 2 && {friendlyMovement:2}),
       ...instructionValues(plan, preset)
     };
     team.players = orderedXI(club, plan).map((player, slotIndex) => {

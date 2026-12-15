@@ -3,18 +3,20 @@ import assert from 'node:assert/strict';
 import {formations,defaultPlan,matchTeams} from '../src/football.js';
 import {matchPlayer} from '../src/squad-cover.js';
 import {clubStock} from '../src/starter-stock.js';
-import {playingRosters,rateSquad} from '../src/friendly-ratings.js';
+import {friendlySetup,playingRosters,rateSquad} from '../src/friendly-ratings.js';
 import {simulateMatch} from '../src/match-engine.js';
 import {startLiveFixture,advanceLiveFixture} from '../src/live-fixture.js';
 import {matchReport} from '../src/club-reports.js';
 import {reconcile} from '../test-support/match-reconciliation.mjs';
 
 const seeds=Number(process.argv[2]??10);
+const mode=process.argv[3]??'friendly';
+assert.ok(['friendly','support'].includes(mode) && process.argv.length<=4,'Use friendly or support.');
 assert.ok(Number.isInteger(seeds) && seeds>=1 && seeds<=100,'Use 1 to 100 seeds per formation and tactic.');
 const rosters=['replay-a','replay-b'].map(id=>clubStock(id));
 const [officeHome,officeAway]=rosters.map((roster,i)=>({id:'team-'+i,name:'Team '+i,active:true,squad:roster.map(matchPlayer)}));
 const base={officeHome,officeAway,officeClub:officeHome.id,awayClub:officeAway.id,
-  friendlyRatings:{version:1,sides:rosters.map(rateSquad)}};
+  friendlyRatings:mode==='support'?friendlySetup(...rosters.map(rateSquad)):{version:1,sides:rosters.map(rateSquad)}};
 const teams=playingRosters(base);
 const totals={matches:0,awards:[0,0],ratingTies:0,exactTies:0,substitute:0,goals:0,shots:0,nil:0,cards:0,injuries:0};
 const json=x=>JSON.parse(JSON.stringify(x));
