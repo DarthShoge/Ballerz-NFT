@@ -423,5 +423,11 @@ export function founders(db,clock,treasury){
     if(!coverage(ledger,id,r.rank,false) || (s && !s.active))return null;
     return {group:hash(['draw',r.controller]),left:s?.left??5000000};
   }
-  return {control:id=>hash(['draw',get(id).controller]),admin,signed,slots,recruitment,fixture,rotation,advance,summary,view,membership,payment,appearance,withdrawal};
+  function tradeSeat(bank,current,seat){
+    const {s,terms,enabled}=authority(bank,current);
+    check(enabled && s?.active && seat.active && seat.club===current.id && seat.book===String(bank.book) &&
+      seat.group===terms.group && seat.rank===terms.rank && seat.version===terms.version,
+      'Reconcile active founder membership before settlement.');
+  }
+  return {tradeSeat,control:id=>hash(['draw',get(id).controller]),admin,signed,slots,recruitment,fixture,rotation,advance,summary,view,membership,payment,appearance,withdrawal};
 }

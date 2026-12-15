@@ -6,10 +6,10 @@ import {wageAllocation} from '../src/founder-admission.js';
 
 const hash=value=>new PublicKey(createHash('sha256').update(JSON.stringify(value)).digest()).toBase58();
 
-export function fundedReceipts(db,club){
+export function fundedReceipts(db,club,network={},seat={}){
   const post=(signature,entry)=>db.prepare("INSERT INTO treasury_postings VALUES('test',?,?)")
-    .run(signature,JSON.stringify({network:'test',fee:0,rent:0,signature,...entry}));
-  post('founder-seat-'+club,{id:club,action:'activate',group:'browser-trial',version:0,rank:2});
+    .run(signature,JSON.stringify({network:'test',fee:0,rent:0,signature,...network,...entry}));
+  post('founder-seat-'+club,{id:club,action:'activate',group:'browser-trial',version:0,rank:2,...seat});
   const recipient=hash(['recipient',club]);
   return (item,wage)=>{
     const {mint}=item;

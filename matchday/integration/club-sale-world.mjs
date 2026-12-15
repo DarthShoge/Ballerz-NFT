@@ -4,8 +4,8 @@ import {hash} from '../src/paid-term.js';
 import {starterMarker,decodeStarterMarker} from '../src/club-vault.js';
 import {treasuryWorld,freshId} from './treasury-world.mjs';
 
-export function saleWorld(epoch=1700000000,prepare=true){
-  const w=treasuryWorld(12000000,epoch);
+export function saleWorld(epoch=1700000000,prepare=true,teams={}){
+  const w=treasuryWorld(12000000,epoch,teams);
   const {bank,svm,send,create,first,a,b,buyer,seller,ix,caller,mintToken,cfg}=w;
   const vendor=caller.publicKey;
   const mint=mintToken([[caller,1]]);
@@ -14,12 +14,12 @@ export function saleWorld(epoch=1700000000,prepare=true){
   const recovery=bank.account(bank.book);
   if(prepare)send([setup(bank.worker,recovery,bank.book,bank.bb),buyer.setup(mint)]);
   create(first,{purpose:'founderStarter',recipient:vendor,amount:250000,unit:250000});
-  function activate(team,key,rank){
-    const member={club:team.read().id,group:freshId(),owner:key.publicKey,rank,version:0,revision:team.read().rev};
+  function activate(team,key,{rank,group=freshId()}){
+    const member={club:team.read().id,group,owner:key.publicKey,rank,version:0,revision:team.read().rev};
     send(bank.membership('activate',member),[key]);
     return {...member,version:1};
   }
-  const founder=activate(seller,a,1),otherFounder=activate(buyer,b,2);
+  const founder=activate(seller,a,teams.seller??{rank:1}),otherFounder=activate(buyer,b,teams.buyer??{rank:2});
   const reference=new PublicKey(hash(JSON.stringify(['founder-product',founder.club,'founderStarter',String(mint)])));
   send(['reserve','accrue','pay'].map(action=>ix(action,first,{reference,amount:250000,recipient:vendor,founder,
     ...(action==='pay'&&{delivery:mint})})),[a,caller]);

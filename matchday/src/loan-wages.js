@@ -1,4 +1,4 @@
-import { wageObservations } from './wage-observations.js';
+import { wageObservations, ensureWageRates } from './wage-observations.js';
 import { GAME_YEAR_MS } from './world-clock.js';
 
 const denominator = BigInt(GAME_YEAR_MS) * 10000n;
@@ -47,9 +47,7 @@ export function accrueLoanWages(terms, through, rates, sales) {
 }
 
 export function loanWages(db,clock=Date.now) {
-  db.exec(`CREATE TABLE IF NOT EXISTS player_wage_rates (
-    mint TEXT NOT NULL, year INTEGER NOT NULL, startAt INTEGER NOT NULL,
-    annualBB INTEGER NOT NULL CHECK(annualBB >= 0), PRIMARY KEY(mint,year)) STRICT;`);
+  ensureWageRates(db);
   const ratesDuring = db.prepare(`SELECT year,startAt,annualBB FROM player_wage_rates
     WHERE mint=? AND startAt>? AND startAt<? ORDER BY year`);
   const salesSince = db.prepare(`SELECT s.effectiveAt,s.buyer FROM sporting_sales s JOIN sporting_sales anchor

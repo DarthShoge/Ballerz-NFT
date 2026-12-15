@@ -3,8 +3,8 @@ import {createTransferInstruction,getAssociatedTokenAddressSync as ata} from '@s
 import {clubVault,decodeClub} from '../src/club-vault.js';
 import {termWorld} from './term-world.mjs';
 
-export function clubWorld(epoch=1700000000,initial){
-  const world=termWorld(epoch,initial),{svm,a,b,bb,league,programs,send}=world;
+export function clubWorld(epoch=1700000000,initial,teams={}){
+  const world=termWorld(epoch,initial,teams),{svm,a,b,bb,league,programs,send}=world;
   const program=Keypair.generate().publicKey;
   programs.push([program,process.env.CLUB_PROGRAM]);
   svm.addProgramFromFile(program,process.env.CLUB_PROGRAM);
@@ -18,7 +18,7 @@ export function clubWorld(epoch=1700000000,initial){
     if(create)send([register,api.setup(bb)],[owner]);
     return {...api,ix,read,register};
   }
-  const seller=club(a,'hillside'),buyer=club(b,'lakeside');
+  const seller=club(a,'hillside',teams.seller?.id),buyer=club(b,'lakeside',teams.buyer?.id);
   const mint=new PublicKey(world.title(false).market.mint);
   send([seller.setup(mint),buyer.setup(mint),createTransferInstruction(ata(mint,a.publicKey),seller.vault(mint),a.publicKey,1),
     createTransferInstruction(ata(bb,b.publicKey),buyer.treasury,b.publicKey,4000)],[a,b]);
