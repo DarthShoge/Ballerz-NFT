@@ -265,7 +265,7 @@ test('Solflare playtest from manager home through name review, appointment, frie
       admin({action:'invite',starts,round:'one',seat});
       await target.reload();await click(target,'Accept funded place');
     }
-    store.office.starters.admin({action:'open',id:'intake',year:1,seed:'a'.repeat(64),commit:digest('reveal','synthetic'),
+    const round=store.office.starters.admin({action:'open',id:'intake',year:1,seed:'a'.repeat(64),commit:digest('reveal','synthetic'),
       entries:[{club:c.id,tier:'lower'},{club:peer.club,tier:'upper'}]});
     await page.reload();await rival.page.reload();
     await page.getByText('Compare players',{exact:true}).waitFor();
@@ -321,8 +321,16 @@ test('Solflare playtest from manager home through name review, appointment, frie
     await page.getByText('This is your saved choice.').waitFor();
     assert.equal(writes,1);
     await page.unroute('**/api/office');
-    const later=openStore(file,()=>Date.now()+2*86400000);
-    try{later.office.starters.admin({action:'publish',id:'intake',secret:'synthetic'});}finally{later.close();}
+    // Use the actual committed deadline, independent of wall-clock adjustments.
+    assert.equal(round.closes-round.opens,2*86400000);
+    let at=round.closes-1;
+    const later=openStore(file,()=>at);
+    try{
+      const publish=()=>later.office.starters.admin({action:'publish',id:'intake',secret:'synthetic'});
+      assert.throws(publish,/Draw closed, early or wrong reveal/);
+      at=round.closes;
+      publish();
+    }finally{later.close();}
     await page.reload();await rival.page.reload();
     const results=await Promise.all([page,rival.page].map(p=>p.getByText(/Draw published/).textContent()));
     assert.ok(results.some(s=>s.includes('won')) && results.some(s=>s.includes('original retained')));
