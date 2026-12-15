@@ -152,6 +152,35 @@ test('only injury-proven positional cover with 13 registered permits the two ext
   assert.equal(lineup(list,injury,'a').xi[0].kind,'stand-in');
   assert.notEqual(lineup(list,injury,'b').xi[0].id,lineup(list,injury,'a').xi[0].id);
 });
+test('late absences in a signed 4-3-3 use the same funded cover limit and cannot be charged twice',t=>{
+  const {open,publish,tick,admin,schedule,view,act,submit}=setup(t);
+  open();tick(2*day);publish();
+  const club='club0';
+  const forwards=view(club).players.filter(p=>p.position==='FW').map(p=>p.id);
+  for(let n=1;n<=7;n++){
+    const id='tactic-'+n;
+    schedule(id);
+    admin({action:'fit',club,players:forwards});
+    const {fit}=view(club).sheet;
+    const xi=['GK','DF','MF','FW'].flatMap((pos,i)=>fit.filter(p=>p.position===pos)
+      .slice(0,[1,4,3,3][i]).map(p=>p.id));
+    const p={formation:'4-3-3',tactic:'press',fixture:id,xi:xi.join(',')};
+    act(club,'squadTactics',p);act(club,'squadTactics',p);
+    submit('club1');
+    admin({action:'injury',club,players:forwards.slice(0,2)});
+    assert.throws(()=>act(club,'squadTactics',p));
+    tick(day);
+    const state=admin({action:'play',id});
+    assert.equal(state.kickoffCover[0].need,1);
+    assert.equal(state.kickoffCover[0].charge,n<=4?'normal':n<=6?'injury':null);
+    assert.equal(state.plans[0].formation,p.formation);
+    assert.equal(state.plans[0].xi.filter(x=>x.startsWith('ai-')).length,1);
+    assert.deepEqual(appearanceSides(state),n<=6?[0,1]:[1]);
+    assert.throws(()=>admin({action:'play',id}));
+    assert.equal(view(club).history.length,n);
+  }
+});
+
 test('seven league kickoffs bill cover once at lock and leave the opposing club independently eligible',t=>{
   const {open,publish,tick,admin,schedule,view,submit,desk}=setup(t);
   open();tick(2*day);publish();

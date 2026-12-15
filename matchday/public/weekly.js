@@ -1,6 +1,7 @@
 import {connectLoanWallet} from './loan-wallet.js';
 import {preference,trainingTeam} from './manager-context.js';
 import {weekMessage} from './week-message.js';
+import {linkedTraining,squadPath,trainingPath} from './squad-links.js';
 
 const $=id=>document.getElementById(id);
 const node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
@@ -24,6 +25,14 @@ function playerLabel(p){
 }
 function update(){
   const p=selected('player');
+  const team=current().id;
+  $('profile-link').hidden=!p.playerId;
+  if(p.playerId){
+    const club=team.slice('office:'.length);
+    if(location.hash)preference(data.wallet).set(club);
+    $('profile-link').href=squadPath(club,p.playerId);
+    history.replaceState(null,'',trainingPath(club,p.mint));
+  }else if(location.hash)history.replaceState(null,'',location.pathname);
   choices('skill',p.skills.map(s=>[s,skill(s)]));
   choices('backup',[['','Release slot if unavailable'],...current().players.filter(q=>q!==p && q.remaining && !q.absence)
     .map(q=>[q.mint,playerLabel(q)])]);
@@ -41,13 +50,14 @@ function update(){
   $('summary').textContent=text.filter(Boolean).join(' — ');
   $('save').disabled=busy || !current().available || !p.remaining;
 }
-function render(){
+function render(mint){
   const t=current();
   $('until').textContent='Week ends '+when(data.end);
   $('left').textContent=t.available+' / 6';
   $('meter').replaceChildren(...Array.from({length:6},(_,i)=>Object.assign(node('span',''),{className:i<t.available?'free':''})));
   $('trained').textContent=t.trained+' / '+t.players.length;
   choices('player',t.players.map(p=>[p.mint,playerLabel(p)]));
+  if(mint)$('player').value=mint;
   update();
   $('plans').replaceChildren();
   if(!t.plans.length)$('plans').append(node('p','No plans saved. Team training continues.'));
@@ -79,6 +89,17 @@ async function api(body){
 }
 async function refresh(message=''){
   data=await api();
+  if(data.wallet!==document.body.dataset.wallet){location.reload();return;}
+  const options=new URLSearchParams(location.hash.slice(1));
+  const linked=linkedTraining(data.teams,options);
+  if((options.has('club') || options.has('player')) && !linked){
+    data.teams=[];
+    $('workspace').hidden=true;
+    $('empty').hidden=false;
+    $('status').textContent='';
+    $('reason').textContent='This player is unavailable to this wallet for training. Check your registered squad.';
+    return;
+  }
   $('status').textContent=message;
   $('empty').hidden=!!data.teams.length;
   $('workspace').hidden=!data.teams.length;
@@ -90,6 +111,11 @@ async function refresh(message=''){
   const preferred=trainingTeam(data.teams,club);
   const existing=$('teams').value;
   choices('teams',data.teams.map(t=>[t.id,t.label]));
+  if(linked){
+    $('teams').value=linked.team.id;
+    render(linked.player.mint);
+    return;
+  }
   if(!existing && preferred)$('teams').value=preferred;
   if((existing && existing!==$('teams').value) || (!existing && club && !preferred))
     $('status').textContent='Your selected squad is unavailable. Check the squad below before making a plan.';
@@ -113,7 +139,12 @@ async function sign(action){
     if(data.teams.length)update();
   }
 }
-$('teams').onchange=render;
+$('teams').onchange=()=>{
+  const id=current().id;
+  if(id.startsWith('office:'))preference(data.wallet).set(id.slice('office:'.length));
+  render();
+};
+addEventListener('hashchange',reload);
 $('plan').onchange=update;
 $('plan').onsubmit=e=>{
   e.preventDefault();

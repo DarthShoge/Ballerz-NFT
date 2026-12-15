@@ -17,6 +17,29 @@ export function trainingTeam(teams,preferred){
 export function destination(c,section='club'){
   return '/club.html#'+section+'-'+encodeURIComponent(c.id);
 }
+export function inboxTasks(data){
+  const entries=[];
+  const registration='/club.html#registration';
+  const owner=data.clubs.find(c=>c.role==='owner');
+  if(data.hold){
+    const h=data.hold;
+    if(!h.club || h.club===owner?.id)entries.push({
+      label:'@'+h.handle,body:h.ticket?'Name under review. Wait for a decision or release the reservation.':
+        'Ready for your signature before the reservation expires.',
+      href:h.club?destination(owner,'rename'):registration});
+  }else for(const appeal of data.appeals??[]){
+    if(appeal.club?owner?.id!==appeal.club || owner.frozen:!!owner)continue;
+    entries.push({label:'Name decision · @'+appeal.handle,body:'Review the decision and submit evidence for an appeal.',
+      href:appeal.club?destination(owner,'rename'):registration});
+  }
+  for(const item of data.clubs){
+    if(item.pending?.target)entries.push({label:item.name,body:'Review the ownership proposal.',href:destination(item)});
+    else if(item.invited)entries.push({label:item.name,body:'Review your invitation to be '+item.invited+'.',href:destination(item)});
+    else if(item.pending && ['owner','guardian'].includes(item.role))
+      entries.push({label:item.name,body:'Check the ownership change and deadline.',href:destination(item)});
+  }
+  return entries;
+}
 export function homeState(data,preferred){
   const clubs=managed(data.clubs,preferred);
   const club=clubs[0];

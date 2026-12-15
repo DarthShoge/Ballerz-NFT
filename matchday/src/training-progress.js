@@ -45,5 +45,5 @@ export function trainingProgress(db){
     development.settle(row??{id:event,status:'reserved',mint},result,weight,now);
     record.run(event,mint,week,club,gain,(carry+gain)%1000,skillGain);
   }
-  return {apply,ability:mint=>development.current(mint)?.ability};
+  return {apply,ability:(mint,at)=>development.current(mint,at)?.ability};
 }

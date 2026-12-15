@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>First team · Ballerz</title>
+  <link rel="stylesheet" href="/matchday.css"><link rel="stylesheet" href="/squad.css">
+</head>
+<body>
+  <header class="mast"><div class="wrap mast-inner">
+    <a class="brand" href="/" aria-label="Ballerz home"><i class="brandmark" aria-hidden="true"></i>Ballerz<span>.</span></a>
+    <div class="mast-rule"></div>
+    <nav class="club-nav" aria-label="Club management">
+      <a href="/">Manager home</a><a href="/squad.html" aria-current="page">Squad</a><a href="/club.html">Club office</a>
+      <a href="/weekly.html">Training</a><a href="/scouting.html">Scouting</a><a href="/my-loans.html">Loans</a>
+    </nav>
+  </div></header>
+  <main class="wrap squad">
+    <div class="eyebrow" id="club">Club squad</div>
+    <div class="squad-head"><h1>First team</h1><button id="refresh" type="button">Refresh</button></div>
+    <p id="status" role="status">Loading your squad…</p>
+    <div id="workspace" hidden>
+      <section id="fixture" aria-label="Squad actions"></section>
+      <div class="squad-layout">
+        <section class="squad-panel" aria-label="Players">
+          <div class="squad-filters">
+            <label>Find a player<input type="search" id="search" placeholder="Player name"></label>
+            <label>Position<select id="position">
+              <option value="">All positions</option><option value="GK">Keepers</option><option value="DF">Defenders</option>
+              <option value="MF">Midfielders</option><option value="FW">Forwards</option>
+            </select></label>
+          </div>
+          <div id="count" role="status"></div>
+          <table><thead><tr><th>Pos</th><th>Player</th><th>Age</th><th>Ability</th><th>Matchday</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </section>
+        <section id="profile" class="squad-panel" tabindex="-1" aria-label="Player profile"></section>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="/squad.js"></script>
+</body>
+</html>

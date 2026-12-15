@@ -96,6 +96,14 @@ export function defaultPlan(club, formation, tactic = 'balanced') {
   return { formation, tactic, xi: club.id === clubs[1].id && xi.length===11 ? mirrorLineup(formation, xi) : xi };
 }
 
+export function fixtureRosters(state) {
+  if(state.officeClub && state.officeHome){
+    const {active,...home}=state.officeHome;
+    return [home,clubs[1]];
+  }
+  return fixtureClubs(state.registrations);
+}
+
 export function fixtureClubs(registrations) {
   if (!registrations || !Object.keys(registrations).length) return clubs;
   const available=player=>!registrations[player.id]?.returnPending && !registrations[player.id]?.suspended;

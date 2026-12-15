@@ -1,0 +1,154 @@
+import {preference,destination} from './manager-context.js';
+import {scoreFor} from './club-calendar.js';
+import {squadPath,trainingPath,linkedSquad} from './squad-links.js';
+
+const $=id=>document.getElementById(id);
+const wallet=document.body.dataset.wallet;
+const selection=preference(wallet);
+const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
+const link=(text,href,accent=false)=>Object.assign(el('a',text),{href,className:'action'+(accent?' accent':'')});
+const pretty=text=>text.replace(/[A-Z]/g,c=>' '+c).replace(/^./,c=>c.toUpperCase());
+const when=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const number=n=>n.toLocaleString('en-GB');
+let club,player,now;
+
+function matchStatus(p){
+  const t=club.squad,s=t.sheet;
+  if(p.unavailable)return pretty(p.unavailable);
+  if(!t.active)return 'Preview';
+  if(!s || s.neutral || s.result)return 'Available';
+  if(s.receipt)return s.receipt.xi.includes(p.id)?'Submitted XI':'Reserve';
+  return s.xi.some(x=>x.id===p.id)?'Suggested XI':'Available';
+}
+function list(){
+  const body=$('rows'),query=$('search').value.trim().toLowerCase(),pos=$('position').value;
+  body.replaceChildren();
+  for(const p of club.squad.players){
+    if((pos && p.position!==pos) || !p.name.toLowerCase().includes(query))continue;
+    const row=document.createElement('tr');
+    const button=el('button',p.name);
+    button.type='button';
+    button.setAttribute('aria-controls','profile');
+    if(p.id===player?.id){
+      row.className='current';
+      button.setAttribute('aria-current','true');
+    }
+    button.onclick=()=>{
+      player=p;
+      history.replaceState(null,'',squadPath(club.id,p.id));
+      showProfile();list();
+      $('profile').focus({preventScroll:true});
+      if(matchMedia('(max-width:850px)').matches)$('profile').scrollIntoView();
+    };
+    const cell=document.createElement('td');cell.append(button);
+    row.append(el('td',p.position),cell,el('td',p.age),el('td',p.ability),el('td',matchStatus(p)));
+    body.append(row);
+  }
+  $('count').textContent=body.rows.length+' of '+club.squad.players.length+' players · '+club.squad.academy.length+' academy reserves';
+}
+function showProfile(){
+  const box=$('profile'),p=player;
+  box.replaceChildren();
+  box.classList.toggle('selected',new URLSearchParams(location.hash.slice(1)).has('player'));
+  const back=el('button','← All players');
+  back.className='back';back.onclick=()=>{
+    history.replaceState(null,'',squadPath(club.id));
+    box.classList.remove('selected');
+    $('search').value='';$('position').value='';list();
+    $('search').focus();
+  };
+  box.append(back);
+  if(!p){
+    box.append(el('h2','Player unavailable'),el('p','Select a player from the current squad.'));
+    return;
+  }
+  const labels={GK:'Goalkeeper',DF:'Defender',MF:'Midfielder',FW:'Forward'};
+  box.append(el('small',labels[p.position]+' · Age '+p.age+' · '+matchStatus(p)),el('h2',p.name));
+  const info=document.createElement('dl');
+  const stat=(name,value)=>info.append(el('dt',name),el('dd',value));
+  stat('Current ability',p.ability+' / 1,000');
+  stat('Scouted potential',p.range.join('–'));
+  stat('Annual wage',number(p.wage)+' test BB');
+  if(p.fee)stat('Signing fee',number(p.fee)+' test BB');
+  box.append(info,el('small',p.kind==='club-bound'?'Club-bound · No transfer or loan':'Tradeable title · Subject to registration checks'));
+  const bar=document.createElement('div');bar.className='squad-tools';
+  if(club.squad.active && p.trainingId)bar.append(link('Train this player',trainingPath(club.id,p.trainingId),true));
+  if(!club.squad.active)bar.append(link('Squad options',destination(club,'squad')));
+  if(club.squad.sheet && !club.squad.sheet.neutral)bar.append(link('Team sheet',destination(club,'squad')));
+  box.append(bar);
+  if(!p.unavailable || p.trainingId){
+    const stats=document.createElement('dl');
+    for(const [skill,score] of Object.entries(p.attributes)){
+      const dd=document.createElement('dd'),meter=document.createElement('meter');
+      meter.min=0;meter.max=20;meter.value=score;meter.setAttribute('aria-hidden','true');
+      dd.append(meter,String(score));
+      stats.append(el('dt',pretty(skill)),dd);
+    }
+    box.append(el('h3','Match attributes'),el('small','Out of 20 · Current training included'),stats);
+    for(const [skill,gain] of Object.entries(p.skillGains??{})){
+      box.append(el('p',pretty(skill)+' · '+(gain/1000).toFixed(3)+' points from focused training'));
+    }
+  }
+  const identity=document.createElement('details');
+  identity.append(el('summary','Player identity'),el('p','Player ID · '+p.id));
+  if(p.mint)identity.append(el('p','Title mint · '+p.mint));
+  box.append(identity);
+}
+function actions(){
+  const team=club.squad,s=team.sheet,box=$('fixture');
+  const title=s?'vs '+s.opponent:team.active?'Squad ready':'Starter squad preview';
+  const note=!s?(team.active?'No team sheet due.':'Activate your squad in Club office.'):
+    s.result?'Full time · '+(scoreFor(s)):
+    now>=s.deadline?'Team sheet locked':(s.receipt?'Sheet received · Revise by ':'Lineup due ')+when(s.deadline);
+  const heading=document.createElement('div');
+  heading.append(el('strong',title),document.createTextNode(note));
+  const create=el('button','Play club friendly');
+  create.onclick=async()=>{
+    create.disabled=true;
+    try{
+      const res=await fetch('/api/fixtures',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({clubId:club.id,opponent:'computer'})});
+      if(!res.ok)throw Error();
+      location.assign('/?fixture='+encodeURIComponent((await res.json()).id)+'&club=1');
+    }catch{
+      $('status').textContent='Could not open the friendly. Check Club office for an existing fixture before retrying.';
+      create.disabled=false;
+    }
+  };
+  box.replaceChildren(heading);
+  if(team.active)box.append(create);
+  box.append(link(s?'Review team sheet':'Squad options',destination(club,'squad'),true));
+}
+async function refresh(){
+  if($('refresh').disabled)return;
+  $('refresh').disabled=true;
+  $('workspace').hidden=true;
+  $('club').textContent='Club squad';
+  $('status').textContent='Loading your squad…';
+  try{
+    const res=await fetch('/api/office',{cache:'no-store'});
+    if(res.status===401){location.reload();return;}
+    if(!res.ok)throw Error('Could not load your squad. Please refresh.');
+    const data=await res.json();
+    if(data.wallet!==wallet){location.reload();return;}
+    const found=linkedSquad(data,new URLSearchParams(location.hash.slice(1)),selection.read());
+    if(!found){
+      $('status').replaceChildren('No available squad for this club and wallet. ',link('Open club office','/club.html'));
+      return;
+    }
+    ({club,player}=found);now=data.now;
+    selection.set(club.id);
+    $('club').textContent=club.name+' · '+club.role;
+    actions();showProfile();list();
+    $('status').textContent='';
+    $('workspace').hidden=false;
+  }catch{$('status').textContent='Could not load your squad. Please refresh.';}
+  finally{$('refresh').disabled=false;}
+}
+$('search').oninput=list;
+$('position').onchange=list;
+$('refresh').onclick=refresh;
+addEventListener('pageshow',e=>{if(e.persisted)refresh();});
+addEventListener('hashchange',refresh);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+refresh();

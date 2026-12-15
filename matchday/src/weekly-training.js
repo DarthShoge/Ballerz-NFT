@@ -180,8 +180,8 @@ export function weeklyTraining(db,clock=Date.now){
         if(!team.managers.includes(wallet))continue;
         const {id,label,club}=team;
         const players=[...team.players.values()].map(p=>({
-          mint:p.mint,name:p.name,position:p.position,proof:p.proof,skills:p.skills,
-          remaining:load.remaining(p.mint,week),absence:p.absence,ability:progress.ability(p.mint)??p.starter?.ability??null
+          mint:p.mint,...(p.starter && {playerId:p.player}),name:p.name,position:p.position,proof:p.proof,skills:p.skills,
+          remaining:load.remaining(p.mint,week),absence:p.absence,ability:progress.ability(p.mint,now)??p.starter?.ability??null
         }));
         const plans=db.prepare('SELECT id,terms FROM training_plans WHERE team=? AND active=1 ORDER BY rowid').all(id)
           .map(r=>{

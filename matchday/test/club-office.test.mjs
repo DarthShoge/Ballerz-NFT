@@ -10,7 +10,12 @@ import {clubMessage} from '../public/club-message.js';
 import {openStore} from '../src/local-store.js';
 import {clubMetadata} from '../src/club-vault.js';
 import {cleanName,handleFor,screening} from '../src/club-names.js';
-import {homeState,trainingTeam} from '../public/manager-context.js';
+import {homeState,trainingTeam,inboxTasks} from '../public/manager-context.js';
+import {linkedSquad,linkedTraining,squadPath,trainingPath} from '../public/squad-links.js';
+import {ledgerFor,ledgerRows} from '../public/club-finances.js';
+import {clubCalendar} from '../public/club-calendar.js';
+import {selectXI,shapeLines} from '../public/team-sheet.js';
+import {GAME_WEEK_MS} from '../src/world-clock.js';
 import {fixtureApi} from '../src/fixtures.js';
 import {clubs,defaultPlan,orderedXI} from '../src/football.js';
 
@@ -45,8 +50,72 @@ function setup(t){
       method:data?'POST':'GET',body:JSON.stringify(data)}),store,{wallet:addr(key)});
   }
   return {view,find,signed,submit,act,register,fixture,advance:ms=>{now+=ms;},
-    restart(){store.close();store=make();},get office(){return store.office;}};
+    restart(){store.close();store=make();},get office(){return store.office;},get training(){return store.training;}};
 }
+test('starter IDs survive promotion, roster selection and training links without matching by name',t=>{
+  const ctx=setup(t),{act,find,register,view,restart}=ctx;
+  const {id}=register(a,'River Club');
+  const squad=()=>find(a,id).squad;
+  act(a,'squadFree',{version:squad().version,offer:squad().free},id);
+  const player=squad().academy[1];
+  const target=path=>new URLSearchParams(path.split('#')[1]);
+  const params=target(squadPath(id,player.id));
+  assert.equal(linkedSquad(view(a),params).player,undefined);
+  assert.equal(linkedSquad(view(b),params),null);
+  act(a,'squadPromote',{version:squad().version,player:player.id},id);
+  restart();
+  const p=linkedSquad(view(a),params).player;
+  assert.equal(p.id,player.id);
+  assert.equal(p.trainingId,player.id);
+  const link=target(trainingPath(id,p.trainingId));
+  const teams=ctx.training.view(addr(a)).teams;
+  assert.equal(linkedTraining(teams,link).player.playerId,player.id);
+  assert.equal(linkedTraining(ctx.training.view(addr(b)).teams,link),null);
+  link.set('player',player.name);
+  assert.equal(linkedTraining(teams,link),null);
+  link.set('player',player.id);link.set('club','missing');
+  assert.equal(linkedTraining(teams,link),null);
+});
+
+test('club friendlies pin eligible developed players across preview, kickoff and a restart',async t=>{
+  const ctx=setup(t),{act,register,fixture,find,restart,advance}=ctx;
+  const {id}=register(a,'Field Park');
+  const squad=()=>find(a,id).squad;
+  const start=async()=>'/'+(await (await fixture(a,'',{opponent:'computer',clubId:id,
+    officeHome:{squad:clubs[0].squad}})).json()).id;
+  const read=async path=>(await fixture(a,path)).json();
+  const preview=await start();
+  assert.equal((await read(preview)).friendlySquad,'preview');
+  assert.equal(squad().active,false);
+  act(a,'squadFree',{version:squad().version,offer:squad().free},id);
+  const gk=squad().players.find(p=>p.position==='GK');
+  const omitted=squad().players.find(p=>p.position==='DF');
+  ctx.office.starters.admin({action:'suspended',club:id,players:[omitted.id]});
+  for(let i=0;i<3;i++){
+    ctx.training.tick();
+    if(i<2)advance(GAME_WEEK_MS);
+  }
+  const developed=squad().players.find(p=>p.id===gk.id);
+  assert.equal(developed.ability,gk.ability+1);
+  assert.equal(ctx.training.view(addr(a)).teams[0].players.find(p=>p.mint===gk.id).ability,developed.ability);
+  const path=await start(),data=await read(path);
+  assert.equal(data.clubs[0].id,id);
+  assert.equal(data.friendlySquad,'first team');
+  assert.equal(data.clubs[0].squad.length,17);
+  assert.ok(!data.clubs[0].squad.some(p=>p.id===omitted.id));
+  assert.deepEqual(data.clubs[0].squad[0].attributes,developed.attributes);
+  assert.ok(data.clubs[0].squad.every(p=>p.id.startsWith('bound-'+id+'-')));
+  const plan=data.defaults[0];
+  assert.equal((await fixture(a,path+'/ready',defaultPlan(clubs[0]))).status,400);
+  const before=await fixture(a,path+'/preview',{plan,phase:'inPossession',zone:'attack'});
+  assert.deepEqual((await before.json()).players.map(p=>p.id),plan.xi);
+  const live=await (await fixture(a,path+'/ready',plan)).json();
+  assert.deepEqual(new Set(live.live.teams[0].players.map(p=>p.id)),new Set(plan.xi));
+  restart();
+  assert.deepEqual((await read(path)).clubs,data.clubs);
+  assert.equal((await fixture(b,path)).status,403);
+  assert.equal(squad().sheet.receipt,undefined);
+});
 test('manager home resumes the signed reservation and registration after restarts and expires once',t=>{
   const {act,view,advance,restart,register,signed,submit}=setup(t);
   const home=key=>homeState(view(key));
@@ -295,6 +364,151 @@ test('private founder position follows signed recovery across restart without a 
   assert.equal(find(b,id).founder.applied,first.applied);
   assert.ok(!find(a,id)?.founder);
   assert.throws(()=>act(b,'founderApply',{route:'manual'},id));
+});
+
+test('inbox actions resume the current reservation, owner appeal and invited club without relying on notice text',()=>{
+  const owner={id:'one',role:'owner'},invited={id:'two',name:'River Club',invited:'coach'};
+  const data={clubs:[owner,invited],appeals:[{club:'old',handle:'other'},{club:'one',handle:'current'}]};
+  assert.deepEqual(inboxTasks(data).map(x=>x.href),['/club.html#rename-one','/club.html#club-two']);
+  assert.equal(inboxTasks({...data,hold:{club:'one',handle:'ready'}})[0].label,'@ready');
+  assert.equal(inboxTasks({clubs:[],hold:{club:'',handle:'ready',ticket:'test'}})[0].href,'/club.html#registration');
+  assert.deepEqual(inboxTasks({clubs:[],appeals:data.appeals}),[]);
+  assert.equal(inboxTasks({clubs:[{...invited,pending:{target:true}}]}).length,1);
+});
+
+test('dashboard separates provider spending, historical awards and current owner liquidity, including stale checks',t=>{
+  const {act,register,find,view}=setup(t);
+  const {id}=register(a,'Bay Shore');
+  act(a,'appoint',{role:'manager',wallet:addr(m)},id);act(m,'join',{role:'manager'},id);
+  const owner=find(a,id),manager=find(m,id);
+  assert.equal(manager.cash,undefined);
+  assert.equal(ledgerFor(find(x,id),view(x).now),null);
+  assert.ok(!ledgerFor(owner,view(a).now).snapshot.some(([k])=>k==='Available to withdraw'));
+  owner.wallet={unrestricted:8000,restricted:500,reserved:2000,accrued:1000,receipts:[
+    {amount:8000,restricted:false,purpose:'appearance',source:'initial',signature:'paid',reference:'game-1'},
+    {amount:500,restricted:true,purpose:'founderKit',source:'initial',signature:'kit',reference:'kit-1'}]};
+  const cash={balance:4000,reserved:1000,committed:2000,arrears:0,status:'eligible',expires:15,
+    available:1000,receipts:[{amount:4000,after:4000,signature:'cash-out'}]};
+  const ledger=(extra={},now=1000)=>ledgerFor({...owner,cash:{...cash,...extra}},now);
+  assert.equal(ledger().snapshot.at(-1)[1],1000);
+  const [rewards,providers,withdrawals]=ledger().groups;
+  assert.deepEqual(ledgerRows(rewards,'GAME-1').map(row=>row.signature),['paid']);
+  assert.equal(ledgerRows(rewards,'kit').length,0);
+  assert.equal(ledgerRows(providers,'kit')[0].title,'Founder Kit');
+  assert.equal(ledgerRows(withdrawals,'cash-out')[0].amount,'4,000 test BB');
+  const limited=ledgerFor({...manager,cash},1);
+  assert.equal(limited.groups.length,2);assert.equal(limited.snapshot.length,0);
+  assert.equal(ledgerFor({...owner,frozen:true},1),null);
+  for(const state of [ledger({},15000),ledger({pending:true}),ledger({arrears:1}),ledger({reason:'Reconcile'}),ledger({status:'blocked'})])
+    assert.ok(!state.snapshot.some(([k])=>k==='Available to withdraw'));
+});
+
+test('club calendar uses only the selected club, deduplicates the live date and orients results to its side',()=>{
+  const game={id:'fixture',sides:['a','b'],deadline:50,kickoff:60,previous:45};
+  const club={id:'b',name:'East',role:'manager',squad:{history:[],sheet:{fixture:'fixture',
+    opponent:'West',kickoff:60,deadline:50,receipt:{xi:[]}}},matches:[{id:'friendly'}]};
+  const data={now:49,clubs:[{id:'a',name:'West'},club],league:{
+    qualifiers:[{id:'qual',sides:['a','b'],neutral:true,deadline:15,kickoff:20,final:{score:[0,2]}}],
+    games:[{...game,id:'future',deadline:70},{...game,id:'private',sides:['a','c']},game]}};
+  const read=()=>clubCalendar(data,club);
+  assert.deepEqual(read().upcoming.map(g=>g.fixture),['fixture','future']);
+  assert.equal(read().upcoming[0].action,'Revise team sheet');
+  assert.equal(read().upcoming[0].venue,'Away');
+  assert.equal(read().upcoming[0].rearranged,true);
+  assert.equal(read().upcoming[1].action,null);
+  assert.equal(read().results[0].score,'2 – 0');
+  assert.equal(read().results[0].venue,'Neutral');
+  assert.equal(read().friendlies[0].id,'friendly');
+  data.now=50;
+  assert.equal(read().upcoming[0].action,'View locked sheet');
+  club.squad.history.push({fixture:'fixture',side:1,result:{score:[3,0],kind:'forfeit'}});
+  assert.equal(read().results.length,2);
+  assert.equal(read().results[0].score,'0 – 3');
+  assert.equal(read().upcoming.length,1);
+  assert.equal(clubCalendar(data,{...club,frozen:true}),null);
+  assert.equal(clubCalendar(data,{...club,role:'coach'}),null);
+  assert.equal(clubCalendar(data,null),null);
+});
+
+test('competitive tactics bind every available formation, owner, version and exact signed lineup through kickoff',t=>{
+  const ctx=setup(t),{act,register,find,signed,submit,restart,advance}=ctx;
+  const {id}=register(a,'Lea Valley');
+  const squad=()=>find(a,id).squad;
+  act(a,'squadFree',{version:squad().version,offer:squad().free},id);
+  act(a,'appoint',{role:'manager',wallet:addr(m)},id);act(m,'join',{role:'manager'},id);
+  const {sheet,version}=squad();
+  assert.equal(sheet.formations.length,14);
+  assert.equal(sheet.styles.length,11);
+  const params=layout=>({version,fixture:sheet.fixture,formation:layout.id,tactic:'press',
+    xi:selectXI(sheet,layout).map(p=>p.id).join(',')});
+  const chosen=sheet.formations.find(f=>f.id==='4-3-3');
+  const args=params(chosen);
+  const xi=args.xi.split(',');
+  [xi[2],xi[3]]=[xi[3],xi[2]];
+  args.xi=xi.join(',');
+  for(const changes of [{formation:'__proto__'},{formation:'5-3-2'},{tactic:'constructor'},{tactic:'unknown'},
+    {fixture:'other'},{xi:args.xi.replace(xi[1],xi[2])},{xi:args.xi.replace(xi[0],'unknown')},{cover:'free'}])
+    assert.throws(()=>act(a,'squadTactics',{...args,...changes},id));
+  assert.throws(()=>act(x,'squadTactics',args,id));
+  const {formation,...neutral}=args;
+  assert.throws(()=>act(a,'qualifierSheet',neutral,id));
+  const request=signed(m,'squadTactics',args,id);
+  const altered=structuredClone(request);altered.order.params.tactic='counter';
+  assert.throws(()=>submit(m,altered));
+  submit(m,request);restart();
+  assert.throws(()=>submit(m,request));
+  assert.throws(()=>act(a,'squadTactics',args,id));
+  const saved=squad().sheet.receipt;
+  assert.deepEqual(saved.xi,xi);
+  for(const layout of sheet.formations){
+    const players=selectXI(sheet,layout,xi);
+    assert.equal(shapeLines(layout.id).reduce((x,y)=>x+y),11);
+    assert.equal(new Set(players.map(p=>p.id)).size,11);
+    assert.deepEqual(players.map(p=>p.position),layout.positions);
+  }
+  assert.equal(saved.formation,'4-3-3');
+  assert.equal(saved.tactic,'press');
+  const admin=cmd=>ctx.office.starters.admin(cmd);
+  admin({action:'injury',club:id,players:[xi[2]]});
+  const after=squad().sheet;
+  const revised=selectXI(after,chosen,xi).map(p=>p.id);
+  assert.equal(revised.filter((x,i)=>x!==xi[i]).length,1);
+  const due=squad().version;
+  advance(2*day);
+  assert.throws(()=>act(a,'squadTactics',{...args,version:due},id));
+  const state=admin({action:'play',id:sheet.fixture});
+  const [plan]=state.plans;
+  assert.equal(plan.formation,'4-3-3');assert.equal(plan.tactic,'press');
+  assert.notEqual(plan.xi[2],xi[2]);
+  assert.equal(plan.xi.filter((x,i)=>x!==xi[i]).length,1);
+  const [history]=squad().history;
+  assert.deepEqual(history.plan,plan);assert.deepEqual(history.receipt,saved);
+  assert.equal(history.opponent,'Riverside XI');
+  assert.ok(!find(x,id).squad);
+  assert.throws(()=>admin({action:'play',id:sheet.fixture}));
+  assert.equal(squad().history.length,1);
+});
+
+test('a different shape cannot request stand-ins but late shortages follow the accepted shape',t=>{
+  const ctx=setup(t),{register,act,find,advance}=ctx;
+  const {id}=register(a,'Bay Meadow');
+  const squad=()=>find(a,id).squad;
+  act(a,'squadFree',{version:squad().version,offer:squad().free},id);
+  const {sheet,version}=squad();
+  const layout=sheet.formations.find(f=>f.id==='4-3-3');
+  const players=selectXI(sheet,layout);
+  const args={version,fixture:sheet.fixture,formation:layout.id,tactic:'counter',xi:players.map(p=>p.id).join(',')};
+  act(a,'squadTactics',args,id);
+  ctx.office.starters.admin({action:'injury',club:id,players:players.slice(-2).map(p=>p.id)});
+  const late=squad();
+  assert.ok(!late.sheet.formations.some(f=>f.id===layout.id));
+  assert.equal(late.sheet.cover.need,0);
+  assert.throws(()=>act(a,'squadTactics',{...args,version:late.version},id),/formation/);
+  advance(2*day);
+  const state=ctx.office.starters.admin({action:'play',id:sheet.fixture});
+  assert.equal(state.kickoffCover[0].need,1);
+  assert.equal(state.plans[0].xi.filter(x=>x.startsWith('ai-')).length,1);
+  assert.equal(new Set(state.plans[0].xi).size,11);
 });
 
 test('only current club authority signs roster and exact competition sheet, independent of a friendly',async t=>{

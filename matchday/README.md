@@ -26,7 +26,23 @@ Any wallet can enter the shared playtest. Signing in alone cannot approve a club
 
 If several roles are available, the owner role comes first by default. Switching clubs remembers only a tab-local preference for that wallet and selects the corresponding eligible office squad in Training. The server verifies each action separately. Appointments and pending ownership changes do not confer owner privileges. If the service cannot load your club, retry before starting registration.
 
-The dashboard links to the first squad, team sheet and club wallet in Club office. The fixture preview, player markets and role planner still have separate pilot data. Home does not mint assets or migrate historical demo players. The tests in `test/club-office.test.mjs`, `test/wallet-access.test.mjs`, `integration/club-browser.mjs` and `integration/wallet-browser.mjs` cover these paths.
+The dashboard links to the first squad, team sheet and club wallet in Club office. Practice matches, player markets and the role planner still have separate pilot data. Home does not mint assets or migrate historical demo players. The tests in `test/club-office.test.mjs`, `test/wallet-access.test.mjs`, `integration/club-browser.mjs` and `integration/wallet-browser.mjs` cover these paths.
+
+### First team and matchday
+
+From Manager home, choose **Squad**. An owner or appointed manager can open a profile and follow **Train this player** into the same squad. Selection uses the permanent player ID and, for a paid player, the delivered mint. A stale or unauthorized link shows an unavailable state. Club-bound players retain their IDs through academy promotion and cannot be traded. A paid player moved into the sporting register leaves the starter selection pool. The registered market has a separate roster until a verified mapping joins it to a club.
+
+New club friendlies use a snapshot of the available squad or a preview of the free players before activation. A short position gets fixture-only cover. The snapshot keeps the fixture consistent through substitutions, reloads and later squad changes. Club access is checked on every request. Existing demo fixtures keep their original squads. Friendlies award no BB or development.
+
+The profile, competitive sheet and new friendly use settled ability. Each full point of focused skill gain adds one to the corresponding match attribute, capped at 20. Fractions remain visible on the profile. Competitive matches use training evidence through lineup lock. Neutral qualifiers keep their common temporary players. These are pilot tuning choices for [S22-01](../docs/studio/backlog.md#s22-01).
+
+### Competitive sheets and the club calendar
+
+Owners and appointed managers can open **Choose starting XI** from their calendar. Select a formation and playing style, then a shirt. Choose a reserve or swap an existing starter within their registered position group. Expand the XI to check all eleven names before signing. You can revise before the deadline. Each revision signs the current fixture, squad version, formation, style and ordered player IDs. The latest accepted receipt wins. A qualifier uses temporary players in 4-4-2 with a choice of style.
+
+In the S22 pilot the default 4-4-2 keeps existing cover rules. A different shape must be fully staffed when signed. Late absences are resolved at kickoff in the signed formation, keeping eligible picks first. Only actual stand-ins count towards the existing limits. A suggested revision after an injury never replaces your signed sheet without approval. Old receipts default to 4-4-2 and the original playing style. The calendar shows the selected club’s score first. The public league schedule still lists the home team first.
+
+**Club finances** separates rewards received, pool reservations, unpaid awards and restricted payments. Search finalized payments by reference, purpose or source. Owners also see current commitments and the latest 20 withdrawal receipts. Only a current eligible vault checkpoint can show a withdrawable amount. The office rechecks eligibility before approval. Home is read-only. The test ledger and local competition receipts carry no real value.
 
 ### Club office
 
