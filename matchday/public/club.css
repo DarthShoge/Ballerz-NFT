@@ -63,3 +63,21 @@
 .season .own { background:#e3f4ba; font-weight:700; }
 .season article { display:block; margin:.5rem 0; }
 .season details { min-width:0; }
+
+#registration,.squad-office{scroll-margin-top:6rem}
+.setup-steps{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0;gap:6px;margin:0 0 20px}
+.setup-steps li{display:flex;align-items:center;gap:7px;border-top:4px solid #d9e1d6;padding-top:9px;font-weight:650;font-size:.9rem;color:#536656}
+.setup-steps span{display:grid;place-items:center;flex:none;width:23px;height:23px;background:#edf1e9;border-radius:50%;font-size:.82rem}
+.setup-steps .complete,.setup-steps [aria-current]{color:var(--forest);border-color:#427253}
+.setup-steps .complete span{background:#deefb3}
+.setup-steps [aria-current] span{background:var(--forest);color:white}
+.club-progress,.alternative{padding:18px;background:#f0f5e8;border:1px solid #cbd8c3;border-radius:10px;margin:0 0 16px}
+.club-progress strong,.alternative h3{font:700 1.6rem/1.15 var(--head);margin:6px 0 0}
+.alternative{margin-top:18px}
+.alternative p{margin:6px 0 10px}
+.alternative button.secondary{background:var(--panel);border:1px solid #bccbb3}
+.alternative button{height:auto;min-height:44px;max-width:100%;white-space:normal}
+@media(max-width:500px){
+ .setup-steps li{flex-direction:column;align-items:flex-start;font-size:.83rem;gap:4px}
+ .club-progress,.alternative{padding:14px}
+}

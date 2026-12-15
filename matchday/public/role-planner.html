@@ -4,12 +4,14 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Role planner · Ballerz</title>
   <link rel="stylesheet" href="/matchday.css"><link rel="stylesheet" href="/role-planner.css"><link rel="stylesheet" href="/workspace.css">
+  <link rel="stylesheet" href="/club-navigation.css">
 </head>
 <body>
   <header class="mast"><div class="wrap mast-inner"><a class="brand" href="/">Ballerz<span>.</span></a>
-    <nav class="club-nav" aria-label="Club management"><a href="/">Manager home</a></nav></div></header>
+    <nav class="club-nav" aria-label="Club management"><a href="/">Manager home</a><a href="/club.html">Club office</a></nav></div></header>
   <main class="planner">
     <h1>Role planner</h1><p class="intro" id="intro">Plan playing time and training for your squad.</p>
+    <nav id="team-nav" hidden></nav>
     <nav class="plan-links" id="plan-links" aria-label="Club shortcuts" hidden></nav>
     <p id="load" role="status">Loading squads…</p>
     <div id="planner" hidden>

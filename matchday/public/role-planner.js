@@ -1,7 +1,8 @@
 import {capacityPlan,roleOptions,roleTargets,windowText} from './role-capacity.js';
 import {workspace,signClubAction,Unconfirmed} from './club-workspace.js';
 import {formationPlayers,validPlan} from './club-plan.js';
-import {squadPath,plannerPath,matchesPath,marketPath} from './squad-links.js';
+import {clubNavigation} from './club-navigation.js';
+import {squadPath,plannerPath,marketPath} from './squad-links.js';
 import {destination} from './manager-context.js';
 import {localTime} from './club-time.js';
 import {reviewPromise} from './promise-review.js';
@@ -34,6 +35,7 @@ try {
   const drafts=new Map(clubs.map(c=>[c.id,{shape:saved?.formation??(formations['4-4-2']?'4-4-2':Object.keys(formations)[0]),
     xi:saved?.xi,rows:(saved?.promises??[]).map(row=>({...row,positions:[c.squad.find(p=>p.id===row.id).position],events:[]}))}]));
   if(club){
+    clubNavigation(el('team-nav'),club,plannerPath);
     el('intro').textContent=club.name+' · '+club.role+' · '+team.players.length+' registered players';
     el('role-heading').textContent='Player role · Draft';
     el('pitch').setAttribute('aria-label','Club starting eleven');
@@ -132,7 +134,7 @@ try {
     };
     const links=el('plan-links');
     links.hidden=false;
-    links.replaceChildren(...[['Player profile',squadPath(club.id,p.id)],['Matches',matchesPath(club.id)],['Transfer status',marketPath(club.id,p.id)],
+    links.replaceChildren(...[['Player profile',squadPath(club.id,p.id)],['Transfer status',marketPath(club.id,p.id)],
       ['Team sheet',destination(club,'squad')]].map(([textContent,href])=>Object.assign(document.createElement('a'),{href,textContent})));
     history.replaceState(null,'',plannerPath(club.id,p.id));
   }

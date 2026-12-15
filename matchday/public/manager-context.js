@@ -24,7 +24,8 @@ export function inboxTasks(data){
   if(data.hold){
     const h=data.hold;
     if(!h.club || h.club===owner?.id)entries.push({
-      label:'@'+h.handle,body:h.ticket?'Name under review. Wait for a decision or release the reservation.':
+      label:'@'+h.handle,body:h.ticket?(h.club?'Rename under review. Your current name stays in place.':
+        'Wait for a decision or review an alternative. No club has been registered.'):
         'Ready for your signature before the reservation expires.',
       href:h.club?destination(owner,'rename'):registration});
   }else for(const appeal of data.appeals??[]){

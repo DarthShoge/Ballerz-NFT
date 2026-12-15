@@ -31,6 +31,7 @@ const fields={
   squadApprove:['version','round','order','fee','wages'],
   founderApply:['route'],founderAppeal:['version'],founderReady:['version'],founderExit:['version'],
   founderAccept:['token','version'],founderSkip:['token','version'],
+  replaceReservation:['ticket','previousName','previousHandle','expires','name','handle'],
   reserve:['name','handle'],confirm:['name','handle','expires'],release:['handle','expires'],
   report:['evidence'],appeal:['ticket','evidence'],appoint:['wallet','role'],join:['role'],
   recover:['wallet'],handover:['wallet'],challenge:[],accept:[],recommend:['focus']
@@ -191,10 +192,29 @@ export function clubOffice(db,clock=Date.now,treasury){
       check(hold(w)?.club===id && hold(w).handle===p.handle && hold(w).expires===p.expires);
       cancelHold(w);return;
     }
-    if(['reserve','confirm','appeal'].includes(action)){
+    if(['reserve','replaceReservation','confirm','appeal'].includes(action)){
       check(c?owner && !c.pending:!owned(w));
+      if(action==='reserve' || action==='replaceReservation'){
+        check(one("SELECT count(*) n FROM office_actions WHERE wallet=? AND action IN ('reserve','replaceReservation')",w).n<=5,
+          'Hourly limit reached.');
+      }
+      if(action==='replaceReservation'){
+        // The manager can withdraw one specific pending application only if
+        // its replacement is clear. An unavailable name rolls back both writes.
+        const h=hold(w);
+        check(!c && h?.ticket && h.club==='' && h.ticket===p.ticket && h.name===p.previousName &&
+          h.handle===p.previousHandle && h.expires===p.expires &&
+          one("SELECT 1 FROM office_cases WHERE ticket=? AND wallet=? AND club='' AND status='open' AND kind IN ('review','appeal')",h.ticket,w),
+          'The name review changed. Refresh your registration.');
+        const name=cleanName(p.name),handle=handleFor(name);
+        check(name===p.name && handle===p.handle && handle!==h.handle && !screening(name,handle),
+          'Choose a different name that does not need review.');
+        cancelHold(w);
+        reserve(w,'',name,handle,now);
+        notify(w,'Review withdrawn for @'+h.handle+'. Reserved @'+handle+'. Sign separately to register your club.');
+        return;
+      }
       if(action==='reserve'){
-        limit(w,action,5);
         const name=cleanName(p.name);
         return reserve(w,id,name,handleFor(p.handle||name),now);
       }
@@ -349,7 +369,7 @@ export function clubOffice(db,clock=Date.now,treasury){
         const candidate=suggestion(),h=handleFor(candidate);
         if(available(h,'',now) && !screening(candidate,h)){name=candidate;break;}
       }
-      return {now,clubs,league:league.view(),founderStats:admission.summary(),suggestion:name,epoch:version(w),hold:hold(w),
+      return {now,clubs,league:league.view(),founderStats:admission.summary(),suggestion:name,suggestedHandle:name && handleFor(name),epoch:version(w),hold:hold(w),
         notices:all('SELECT at,body FROM office_notices WHERE wallet=? ORDER BY rowid DESC LIMIT 20',w),
         appeals:all(`SELECT ticket,club,handle FROM office_cases t WHERE wallet=? AND status='rejected' AND kind='review'
           AND NOT EXISTS(SELECT 1 FROM office_cases WHERE parent=t.ticket)`,w)};

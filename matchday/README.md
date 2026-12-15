@@ -2,6 +2,15 @@
 
 Manager home uses the signed-in wallet to resume registration, select a club and review its squad, inbox, fixtures and wallet. The separate **Practice match** opens a demo where two managers take charge of Northbank Athletic and Eastport Rovers. Each club has 17 fictional players. Inspect their attributes, pick an XI, and decide where each player goes with and without the ball. Watch both halves on the live 2D pitch and make touchline decisions as the server plays the match.
 
+## Play with your club
+
+[Manager setup and navigation](https://github.com/DarthShoge/Ballerz-NFT/issues/223) follow the [club identity decision](../docs/adr/0014-club-identity-and-custody.md).
+
+1. Sign in with the dedicated Ballerz wallet and open **Manager home**. Resume an existing reservation with **Finish registration**. If your club already exists, select it from **Current club** when you have multiple appointments.
+2. For a name awaiting moderation, use **View reservation**. You can wait for review or use **Review name change** to consider another name. **Keep my review** leaves the original intact. **Sign and replace reservation** withdraws the original only if the replacement succeeds. Check your inbox after a decision. An approved name has a ten-minute registration window.
+3. **Register club** confirms the name and permanent club ID. **Use free squad** is a separate signed choice for 18 club-bound players and 12 academy reserves. These actions use the local playtest database and cost no SOL or BB. If a response is lost, use **Reload club status**.
+4. Open **First team** to inspect your players. **Role planner** saves the XI and role drafts. **Transfer market** compares players and saves a shortlist. **Matches** lets you submit a team sheet or play a friendly with your own squad. Each destination checks the current appointment. A free squad can play while founder admission is pending.
+
 ## Play locally
 
 From **Practice match**, choose **Play AI** to kick off immediately with the team sheet shown in the match centre. Expand **Schedule a fixture** to choose a kickoff time for a multiplayer playtest. Eastport selects a starting XI by position and opens in a counterattacking 4-4-2. Its manager reviews the score and fatigue at 55, 69 and 80 minutes, adjusts the team instructions and can queue a like-for-like substitution at a stoppage. **Invite a manager** starts a two-manager friendly.

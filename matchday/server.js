@@ -157,9 +157,10 @@ const server = http.createServer(async (req, res) => {
     let data=asset.data;
     if(session && asset.type==='text/html' && path!=='/sign-in.html'){
       const {wallet,expires}=session;
+      const local=['/index.html','/club.html','/squad.html','/role-planner.html','/market.html','/matches.html'].includes(path);
       const bar='<link rel="stylesheet" href="/session.css"><script type="module" src="/session.js"></script></head>'+
         '<body data-wallet="'+wallet+'" data-expires="'+expires+'"><aside id="wallet-session">'+
-        '<span>'+(path==='/market.html'?'Local test':'Devnet')+'</span><span title="'+wallet+'">'+wallet.slice(0,5)+'…'+wallet.slice(-5)+'</span>'+
+        '<span>'+(local?'Local test':'Devnet')+'</span><span title="'+wallet+'">'+wallet.slice(0,5)+'…'+wallet.slice(-5)+'</span>'+
         '<button type="button" id="sign-out" disabled>Sign out</button></aside>';
       data=data.toString().replace(/<\/head>\s*<body>/i,bar);
     }

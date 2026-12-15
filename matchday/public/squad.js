@@ -3,7 +3,8 @@ import {localTime as when} from './club-time.js';
 import {preference,destination} from './manager-context.js';
 import {scoreFor} from './club-calendar.js';
 import {startFriendly} from './club-workspace.js';
-import {marketPath,squadPath,trainingPath,linkedSquad,plannerPath,matchesPath} from './squad-links.js';
+import {clubNavigation} from './club-navigation.js';
+import {marketPath,squadPath,trainingPath,linkedSquad,plannerPath} from './squad-links.js';
 
 const $=id=>document.getElementById(id);
 const wallet=document.body.dataset.wallet;
@@ -123,7 +124,7 @@ function actions(){
     }
   };
   box.replaceChildren(heading);
-  if(team.active)box.append(link('Matches',matchesPath(club.id)),link('Transfer market',marketPath(club.id)),create);
+  if(team.active)box.append(create);
   box.append(link(s?'Review team sheet':'Squad options',destination(club,'squad'),true));
 }
 async function refresh(){
@@ -146,6 +147,8 @@ async function refresh(){
     ({club,player}=found);now=data.now;
     selection.set(club.id);
     $('club').textContent=club.name+' · '+club.role;
+    document.querySelector('.club-nav a[aria-current]').href=squadPath(club.id);
+    clubNavigation($('team-nav'),club,squadPath);
     actions();showProfile();list();
     $('status').textContent='';
     $('workspace').hidden=false;
