@@ -1,5 +1,6 @@
 import {PublicKey,SystemProgram,TransactionInstruction} from '@solana/web3.js';
 import {TOKEN_PROGRAM_ID,getAssociatedTokenAddressSync as ata,createAssociatedTokenAccountIdempotentInstruction} from '@solana/spl-token';
+import {starterMarker} from './club-vault.js';
 import {hash} from './paid-term.js';
 import {appearanceSides,APPEARANCE_BB} from './appearance-rewards.js';
 
@@ -102,7 +103,7 @@ export function treasury({program,operator,trustees,mint,network}){
           check(code===4);
           const title=key(terms.delivery),vendor=key(terms.recipient);
           keys.push(meta(vendor,false,true),meta(title),meta(ata(title,vendor),true),
-            meta(ata(title,clubVault(club),true),true));
+            meta(ata(title,clubVault(club),true),true),meta(starterMarker(programId,title),true));
         }
       }
     }

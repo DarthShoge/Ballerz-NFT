@@ -40,6 +40,7 @@ export function verifyPosting(bank,job,signature,result){
   const rent=money(money(meta.preBalances[0])-money(meta.postBalances[0])-fee);
   const pool=bank.address(id),escrow=bank.account(pool);
   const allowed=action==='activate'?[7,10,11].map(i=>instruction.keys[i].pubkey):action==='open'?[pool,escrow,bank.binding]:['reserve','move'].includes(action)?[bank.receipt(terms.reference)]:[];
+  if(action==='pay' && terms.delivery && terms.founder)allowed.push(instruction.keys[18].pubkey);
   let locked=0;
   for(let i=1;i<keys.length;i++){
     const increase=money(money(meta.postBalances[i])-money(meta.preBalances[i]));

@@ -44,6 +44,10 @@ For a registered funded squad, the owner can review and sign a fixed test-BB lis
 
 These local approvals record negotiations only. The estimate follows the [founder grant rules](../docs/studio/founder-rules.md). An independent settlement still requires current chain evidence, wage and grant checks, approval of actual payment terms and separate registration. The club market cannot move BB or a title, clear a claim or add a player to a team. The Devnet trial winger remains a separate signing rehearsal.
 
+The [local custody exercise for #215](https://github.com/DarthShoge/Ballerz-NFT/issues/215) requires a fresh club program and matching clients. A funded starter delivery creates a permanent grant record for that mint. Ordinary listing and purchase require proof that the record is absent. Do not upgrade a populated deployment without reconciling and migrating earlier titles.
+
+With independent active founder clubs, the league and both owners sign one transaction. It reserves the buyer’s remaining wages, moves the title and pays the lesser of the price and outstanding grant to the treasury book’s recovery account. Excess goes to the selling club. The [shortfall rule](../docs/studio/founder-rules.md#grant-loss) leaves the lifetime allowance spent. Recovered BB stays ring-fenced pending separate trustee release rules. The local validator checks exact fees, rent destinations, balances, grant state and wage receipt. Public deployment, external review and real funds remain outside this exercise.
+
 The market tests in `test/club-office.test.mjs` and `integration/club-browser.mjs` use disposable wallets and synthetic finalized postings. The Agave founder journey in `integration/founder-validator.mjs` also verifies that one delivered title cannot be listed from a partly settled squad.
 
 ### Competitive sheets and the club calendar
