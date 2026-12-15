@@ -1,3 +1,9 @@
+export function plannerPath(club,player){
+  return '/role-planner.html#'+new URLSearchParams({club,...(player && {player})});
+}
+export function matchesPath(club){
+  return '/matches.html#'+new URLSearchParams({club});
+}
 export function squadPath(club,player){
   return '/squad.html#'+new URLSearchParams({club,...(player && {player})});
 }

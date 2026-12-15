@@ -41,7 +41,8 @@ function view(id, state, side, time, after, playtest, includeTactics) {
     : state.plans[side]);
   const rosters=fixtureRosters(state);
   return {
-    ...catalog, clubs:rosters, defaults:rosters===clubs ? defaults : rosters.map(club=>defaultPlan(club)),
+    ...catalog, clubs:rosters, defaults:rosters===clubs ? defaults : rosters.map((club,i)=>
+      i===side && state.officeHome ? (i===0?state.officeSelection:state.awaySelection)??defaultPlan(club) : defaultPlan(club)),
     ...(includeTactics ? tacticCatalog : {}), id, side, joined: Boolean(state.computerAway || state.managers[1]),
     computerAway: Boolean(state.computerAway),
     ready: state.plans.map(Boolean), result: recordedMatchReport(state.result), teamSheetLocked,
@@ -89,6 +90,9 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
   const path = url.pathname;
   const after = Number(url.searchParams.get('after') ?? -1);
   const method = request.method;
+  if (method === 'GET' && path === '/api/formations') {
+    return json({formationCoordinates,formationSlots,formations,tactics});
+  }
   if (method === 'GET' && path === '/api/clubs') {
     return json({...catalog, ...tacticCatalog, worldStart, serverTime: receivedAt, teamSheetLockMs: TEAM_SHEET_LOCK_MS});
   }
@@ -147,11 +151,11 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
   const token = auth[1];
   const hash = await digest(token);
   store.registration?.advance(receivedAt);
-  let home;
+  let home,away;
   const response = (state, side) => {
     const data=view(id, state, side, receivedAt, after, playtest, !url.searchParams.has('after'));
-    if(home){
-      data.clubs=[{...data.clubs[0],...home},data.clubs[1]];
+    if(home || away){
+      data.clubs=[{...data.clubs[0],...home},{...data.clubs[1],...away}];
       data.friendlySquad=state.officeHome?(state.officeHome.active?'first team':'preview'):'legacy demo';
     }
     if (state.schedule && !state.result && store.registration) data.transfers=store.registration.status();
@@ -171,8 +175,9 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
     const state = readFixture(row.state);
     // Office fixtures never accept bearer invitations. Re-read membership on every retry.
     if(state.officeClub){
-      home=store.office?.team(state.officeClub,wallet);
-      if(!home || token!=='club' || action==='join')return error('Club access required.',403);
+      home=store.office?.team(state.officeClub,wallet,!!action);
+      away=state.awayClub && store.office?.team(state.awayClub,wallet,!!action);
+      if(!!home===!!away || token!=='club' || action==='join')return error('Club access required.',403);
     }else if(token==='club')return error('Club fixture required.',403);
     if (action === 'join') {
       // An invite alone is single-use. The original client can recover a lost claim response.
@@ -187,7 +192,7 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
       continue;
     }
 
-    const side = home ? 0 : state.managers.indexOf(hash);
+    const side = home ? 0 : away ? 1 : state.managers.indexOf(hash);
     if (side < 0) return error('This manager key does not match the fixture.', 403);
     if (!action) return response(state, side);
     const rosters=fixtureRosters(state);

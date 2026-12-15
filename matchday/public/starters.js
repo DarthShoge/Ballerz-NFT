@@ -31,7 +31,7 @@ export function squadPanel(c,now,{el,p,button,details,date,sign}){
       g.styles.find(s=>s.id===(g.receipt.tactic??'balanced')).label),p('Sheet received '+date(g.receipt.receivedAt)+' · Receipt '+g.receipt.number.slice(0,12)));
     if(g.result)fixture.append(el('strong',scoreFor(g)),p(g.result.score?'Your score first':'Match finished'));
     else if(now>=g.deadline)fixture.append(p('Team sheet locked. Refresh for the result.'));
-    else fixture.append(teamSheet(c.id,g,{el,p,button,details,send}));
+    else fixture.append(teamSheet(c.id,g,{el,p,button,details,send},t.rolePlan));
     box.append(fixture);
   }
   if(!t.projected)box.append(p('Rollover warning · Promote registered reserves to cover projected vacancies.'));

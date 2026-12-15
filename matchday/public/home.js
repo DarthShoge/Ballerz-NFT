@@ -2,7 +2,7 @@ import {localTime as date} from './club-time.js';
 import {renderCalendar,scoreFor} from './club-calendar.js';
 import {recruitmentStep} from './recruitment.js';
 import {renderFinances} from './club-finances.js';
-import {squadPath} from './squad-links.js';
+import {squadPath,plannerPath,matchesPath} from './squad-links.js';
 import {homeState,preference,destination,inboxTasks} from './manager-context.js';
 
 const $=id=>document.getElementById(id);
@@ -18,6 +18,7 @@ function row(parent,title,body,href){
 function render(data){
   const {clubs,club:c,state,title,tag,url}=homeState(data,selection.read());
   const {hold}=data;
+  $('practice-roles').hidden=!!c;
   if(c)selection.set(c.id);
   const team=c?.squad,sheet=team?.sheet;
   const deadline=hold && date(hold.expires);
@@ -63,6 +64,12 @@ function render(data){
   }else{
     if(team && !c.frozen){
       row(summary,'First team',team.active?team.players.length+' registered · '+team.academy.length+' academy reserves':'No active squad yet',team.active?squadPath(c.id):destination(c,'squad'));
+      if(team.active){
+        const plan=team.rolePlan;
+        row(summary,'Role planner',plan?plan.formation+' · '+plan.promises.length+(plan.promises.length===1?' planned role':' planned roles'):
+          team.planStale?'Availability changed. Review your XI.':'Pick an XI and plan minutes or training.',plannerPath(c.id));
+        row(summary,'Matches','Prepare your next fixture, play a friendly or resume a match.',matchesPath(c.id));
+      }
       if(sheet)row(summary,'vs '+sheet.opponent,sheet.result?scoreFor(sheet):
         'Lineup deadline · '+date(sheet.deadline),destination(c,'squad'));
       else row(summary,'Fixtures','No team sheet due.',destination(c));
@@ -78,6 +85,9 @@ function render(data){
     if(!team || c.frozen)row(summary,'Club office','View your role and permissions.',destination(c));
     if(!clubs.some(item=>item.role==='owner'))row(summary,hold?'Your name reservation':'Register your own club',
       hold?hold.name+' · '+date(hold.expires):'Keep your existing appointment.','/club.html#registration');
+  }
+  if(c && !c.frozen)for(const invite of c.friendlies??[]){
+    if(invite.incoming)row(messages,'Friendly invitation · '+invite.name,'Respond by '+date(invite.expires),matchesPath(c.id));
   }
   for(const task of inboxTasks(data))row(messages,task.label,task.body,task.href);
   for(const notice of data.notices.slice(0,3))row(messages,date(notice.at),notice.body);

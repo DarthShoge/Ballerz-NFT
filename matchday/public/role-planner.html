@@ -3,18 +3,24 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Role planner · Ballerz</title>
-  <link rel="stylesheet" href="/matchday.css"><link rel="stylesheet" href="/role-planner.css">
+  <link rel="stylesheet" href="/matchday.css"><link rel="stylesheet" href="/role-planner.css"><link rel="stylesheet" href="/workspace.css">
 </head>
 <body>
   <header class="mast"><div class="wrap mast-inner"><a class="brand" href="/">Ballerz<span>.</span></a>
     <nav class="club-nav" aria-label="Club management"><a href="/">Manager home</a></nav></div></header>
   <main class="planner">
-    <h1>Role planner</h1><p class="intro">Plan the minutes and training you can promise each player in your reference squad.</p>
+    <h1>Role planner</h1><p class="intro" id="intro">Plan playing time and training for your squad.</p>
+    <nav class="plan-links" id="plan-links" aria-label="Club shortcuts" hidden></nav>
     <p id="load" role="status">Loading squads…</p>
     <div id="planner" hidden>
       <div class="team-bar">
         <div><label for="club">Club</label><select id="club"></select></div>
         <div><label for="formation">Formation</label><select id="formation"></select></div>
+        <div id="tactic-field" hidden><label for="tactic">Playing style</label><select id="tactic"></select></div>
+      </div>
+      <div class="save-plan" hidden id="save-bar">
+        <p id="saved" role="status"></p><button type="button" class="primary" id="save">Save club plan</button>
+        <button type="button" class="secondary" id="reload" hidden>Reload club status</button>
       </div>
       <div class="planner-grid">
         <section class="sheet formation-sheet" aria-labelledby="pitch-heading">
@@ -29,6 +35,7 @@
         <section class="sheet role-sheet" aria-labelledby="role-heading"><h2 id="role-heading" tabindex="-1">Player role</h2>
           <form id="proposal">
             <label for="player">Player</label><select id="player"></select>
+            <label id="swap-field" hidden>Starting place<select id="swap"></select></label>
             <fieldset><legend>Roles this player accepts</legend><div id="roles"></div></fieldset>
             <details><summary>Why these roles?</summary><p id="basis"></p>
               <label for="age">Age for this scenario (optional)</label><input id="age" type="number" min="1" max="100" step="1">
@@ -45,9 +52,10 @@
           </form>
         </section>
         <section class="sheet draft" id="draft"><header><h2>Planned promises</h2><span id="count" aria-label="Promise count"></span></header>
-          <p class="draft-note">Draft for this tab only. Reloading clears it.</p>
+          <p class="draft-note" id="draft-note">Draft for this tab only. Reloading clears it.</p>
           <p id="empty">Choose a player and add an accepted role to start your draft.</p>
           <ul id="promises"></ul><p id="summary"></p>
+          <button class="secondary" type="button" id="back-save" hidden>Back to save</button>
           <section id="promise-review" hidden aria-labelledby="review-heading">
             <h3 id="review-heading" tabindex="-1"></h3>
             <p class="draft-note">Try fixture or training outcomes in this tab. These are playtest entries.</p>
@@ -66,5 +74,5 @@
         </section>
       </div>
     </div>
-  </main><script type="module" src="/role-planner.js"></script>
+  </main><script src="/vendor/solana.js"></script><script type="module" src="/role-planner.js"></script>
 </body></html>

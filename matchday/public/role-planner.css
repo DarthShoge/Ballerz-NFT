@@ -4,7 +4,13 @@
 .planner h2 { font-size: 1.85rem; }
 .planner p { line-height: 1.5; }
 .planner .intro { margin: .45rem 0 1.5rem; color: var(--muted); }
-.team-bar { display: flex; gap: 1rem; align-items: end; padding: 1rem 1.25rem; background: var(--forest); color: white; border-radius: .65rem; }
+.plan-links,.save-plan{display:flex;flex-wrap:wrap;align-items:center;gap:.65rem;margin:.8rem 0}
+.plan-links[hidden],.save-plan[hidden],#swap-field[hidden],.save-plan button[hidden]{display:none}
+.plan-links a{color:var(--forest);font-weight:650;padding:.45rem .8rem;border:1px solid var(--line);border-radius:.4rem;background:var(--panel)}
+.save-plan p{flex:1 1 16rem;font-size:.9rem;color:#324c40}
+#swap-field{margin-top:.8rem;display:block}
+.team-bar>div{min-width:0;flex:1 1 11rem}
+.team-bar { display: flex; flex-wrap:wrap; gap: 1rem; align-items: end; padding: 1rem 1.25rem; background: var(--forest); color: white; border-radius: .65rem; }
 .team-bar > div:first-child { width: min(18rem, 60%); }
 .planner label, .planner legend { font-weight: 650; }
 .team-bar label { font-size: .85rem; }
@@ -16,6 +22,10 @@
 .formation-sheet .hint { margin: .45rem 0 .8rem; }
 .formation-sheet .pitch { height: clamp(23rem, 42vw, 32rem); }
 .formation-sheet .footballer { width: 17%; min-height: 2.5rem; justify-content: center; }
+.formation-sheet .pitch-slot{display:block;font-size:9px;line-height:1.1;letter-spacing:.04em}
+.formation-sheet .surname{padding:2px;line-height:1.15}
+#back-save{margin-top:10px}
+#back-save[hidden]{display:none}
 .formation-sheet .footballer[aria-pressed=true] .shirt { background: var(--green); }
 .formation-sheet h3 { margin: 1rem 0 .5rem; }
 #reserves { display: flex; flex-wrap: wrap; gap: .4rem; }

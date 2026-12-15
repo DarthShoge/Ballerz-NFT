@@ -40,6 +40,7 @@ const matchInstructions = [
   {id: "pressing", phase: "Out of possession", label: "Pressing"},
   {id: "defensiveLine", phase: "Out of possession", label: "Defensive line"}
 ];
+import {squadPath,plannerPath,matchesPath} from './squad-links.js';
 const query = new URLSearchParams(location.search);
 const inviteToken = new URLSearchParams(location.hash.slice(1)).get("invite");
 let id = query.get("fixture");
@@ -193,6 +194,14 @@ function applyModel(next,initial=false) {
   const rostersChanged=model && next.clubs.some((club,i)=>
     club.squad.map(p=>p.id).join()!==model.clubs[i].squad.map(p=>p.id).join());
   model=next;
+  if(initial && model.friendlySquad){
+    const club=model.clubs[model.side].id;
+    const nav=document.querySelector('nav.club-nav');
+    if(nav)for(const [path,href] of [['/squad.html',squadPath(club)],['/role-planner.html',plannerPath(club)],['/club.html','/club.html#club-'+encodeURIComponent(club)]]){
+      const anchor=nav.querySelector('a[href="'+path+'"]');
+      if(anchor)anchor.href=href;
+    }
+  }
   liveCursor=next.live?.frames.at(-1)?.seq ?? -1;
   if (Number.isFinite(next.serverTime)) serverClockObservedAt = performance.now();
   if (initial || !draft || locked() || rostersChanged) draft=restoreDraft(model.plans?.[side()] || model.defaults[side()]);
@@ -314,6 +323,7 @@ function heading() {
   } else if (model.playtestControls && model.schedule && !model.live && !model.result && model.ready.every(Boolean)) {
     action = button("kickoff-now", "Kick off now");
   }
+  if(model.friendlySquad)action='<a class="secondary" href="'+esc(matchesPath(model.clubs[model.side].id))+'">Club matches</a> '+action;
   const recent=getStored(localStorage,scope+"last");
   return '<div class="page-heading"><div><div class="eyebrow">'+(model.friendlySquad?'Club friendly · '+esc(model.friendlySquad):active()?'Ballerz football':'Practice · Demo players')+'</div><h1>Match centre</h1></div><div>'+action+'</div></div>'+
     (!active() && recent?'<p class="hint" style="margin:-5px 0 12px;text-align:right"><a href="?fixture='+encodeURIComponent(recent)+'">Reopen last fixture</a></p>':'');

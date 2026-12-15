@@ -21,17 +21,19 @@ export function shapeLines(id){
   return [1,...id.split('-').map(Number)];
 }
 
-export function teamSheet(club,g,{el,p,button,details,send}){
+export function teamSheet(club,g,{el,p,button,details,send},rolePlan){
   const option=(value,label)=>{
     const node=el('option',label);node.value=value;return node;
   };
   const shape=el('select',...g.formations.map(f=>option(f.id,f.id)));
   const style=el('select',...g.styles.map(s=>option(s.id,s.label)));
-  const saved=g.receipt?.formation??'4-4-2';
+  // A submitted sheet always wins. Neutral qualifiers use temporary players.
+  const source=g.receipt??(!g.neutral && rolePlan);
+  const saved=source?.formation??'4-4-2';
   let layout=g.formations.find(f=>f.id===saved)??g.formations[0];
   shape.value=layout.id;
-  style.value=g.receipt?.tactic??'balanced';
-  let players=selectXI(g,layout,g.receipt?.xi),selected=10;
+  style.value=source?.tactic??'balanced';
+  let players=selectXI(g,layout,source?.xi),selected=10;
   const preview=details('Check the eleven players before signing');
   const note=p(''),pitch=el('div'),bench=el('div'),warning=p('');
   const review=details('Review starting XI');
@@ -98,6 +100,7 @@ export function teamSheet(club,g,{el,p,button,details,send}){
   controls.className='team-controls';
   if(!g.neutral)controls.append(el('label','Formation',shape));
   controls.append(el('label',g.neutral?'Qualifier tactics':'Playing style',style));
+  if(source && !g.receipt)review.append(p('From your saved role plan. Review and sign this fixture separately.'));
   review.append(controls,note,warning);
   if(g.receipt && (saved!==layout.id || players.some((p,i)=>g.receipt.xi[i]!==p.id))){
     review.append(el('strong','Availability has changed. This is a suggested revision. Your signed sheet stays on file until you sign again.'));
