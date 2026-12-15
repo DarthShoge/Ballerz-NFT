@@ -11,6 +11,10 @@ Manager home uses the signed-in wallet to resume registration, select a club and
 3. **Register club** confirms the name and permanent club ID. **Use free squad** is a separate signed choice for 18 club-bound players and 12 academy reserves. These actions use the local playtest database and cost no SOL or BB. If a response is lost, use **Reload club status**.
 4. Open **First team** to inspect your players. **Role planner** saves the XI and role drafts. **Transfer market** compares players and saves a shortlist. **Matches** lets you submit a team sheet or play a friendly with your own squad. Each destination checks the current appointment. A free squad can play while founder admission is pending.
 
+## Scoring playtest
+
+Run `node scripts/benchmark-clubs.mjs starter ai baseline 5 --summary` for a short offline check. The [club scoring guide](../docs/studio/club-scoring.md) lists the controls, agreed local targets and reproducible run sizes.
+
 ## Match reports and form
 
 [Club performance reports](https://github.com/DarthShoge/Ballerz-NFT/issues/225) follow the manager's active appointment. In **Matches**, select a result or use the calendar for older games. You can open **Club player ratings** directly from a completed first-team friendly. Expand a player to see their match statistics. For a player still registered with your club, follow **View profile**, **Plan role** or **Transfer status**.
