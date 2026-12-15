@@ -26,15 +26,25 @@ Any wallet can enter the shared playtest. Signing in alone cannot approve a club
 
 If several roles are available, the owner role comes first by default. Switching clubs remembers only a tab-local preference for that wallet and selects the corresponding eligible office squad in Training. The server verifies each action separately. Appointments and pending ownership changes do not confer owner privileges. If the service cannot load your club, retry before starting registration.
 
-The dashboard links to the first squad, team sheet and club wallet in Club office. The active club also has its own role planner and matches. Practice matches and pilot markets still use separate players. Home does not mint assets or migrate historical demo players. The tests in `test/club-office.test.mjs`, `test/wallet-access.test.mjs`, `integration/club-browser.mjs` and `integration/wallet-browser.mjs` cover these paths.
+The dashboard links to the first squad, team sheet and club wallet in Club office. The active club has a role planner, transfer market and matches. Practice fixtures and the Devnet trial winger use separate players. Home does not mint assets or migrate historical demo players. The tests in `test/club-office.test.mjs`, `test/wallet-access.test.mjs`, `integration/club-browser.mjs` and `integration/wallet-browser.mjs` cover these paths.
 
 ### First team and matchday
 
-From Manager home, choose **Squad**. An owner or appointed manager can open a profile and follow **Train this player** into the same squad. Selection uses the permanent player ID and, for a paid player, the delivered mint. A stale or unauthorized link shows an unavailable state. Club-bound players retain their IDs through academy promotion and cannot be traded. A paid player moved into the sporting register leaves the starter selection pool. The registered market has a separate roster until a verified mapping joins it to a club.
+From Manager home, choose **First team**. An owner or appointed manager can open a profile and follow **Train this player** into the same squad. Selection uses the permanent player ID and, for a paid player, the delivered mint. A stale or unauthorized link shows an unavailable state. Club-bound players retain their IDs through academy promotion and cannot be traded. A paid player moved into the sporting register leaves the starter selection pool. The trial winger and any titles already under sporting registration stay outside the club starter desk.
 
 New club friendlies use a snapshot of the available squad or a preview of the free players before activation. A short position gets fixture-only cover. The snapshot keeps the fixture consistent through substitutions, reloads and later squad changes. Club access is checked on every request. Existing demo fixtures keep their original squads. Friendlies award no BB or development.
 
 The profile, competitive sheet and new friendly use settled ability. Each full point of focused skill gain adds one to the corresponding match attribute, capped at 20. Fractions remain visible on the profile. Competitive matches use training evidence through lineup lock. Neutral qualifiers keep their common temporary players. These are pilot tuning choices for [S22-01](../docs/studio/backlog.md#s22-01).
+
+### Club transfer market
+
+For [#212](https://github.com/DarthShoge/Ballerz-NFT/issues/212), choose **Transfer market** on Manager home or **Transfer status** on a player. The market shows the selected club’s players, saved XI, role windows and annual wages. Start with **Compare recruitment options** on a club-bound player. You can change the comparison, save a private club shortlist and open that target directly in recruitment. Only the separate draw approval commits a choice.
+
+For a registered funded squad, the owner can review and sign a fixed test-BB listing for up to 24 hours. The office checks the original order, delivered titles, wage escrows and current eligibility. Another independently controlled founder owner can sign purchase interest. Outstanding wages block incoming interest. The seller can choose one response. Either party can end the negotiation. Check the club inbox or refresh after a lost reply. An ownership handover or recovery request cancels outstanding listings and interest.
+
+These local approvals record negotiations only. The estimate follows the [founder grant rules](../docs/studio/founder-rules.md). An independent settlement still requires current chain evidence, wage and grant checks, approval of actual payment terms and separate registration. The club market cannot move BB or a title, clear a claim or add a player to a team. The Devnet trial winger remains a separate signing rehearsal.
+
+The market tests in `test/club-office.test.mjs` and `integration/club-browser.mjs` use disposable wallets and synthetic finalized postings. The Agave founder journey in `integration/founder-validator.mjs` also verifies that one delivered title cannot be listed from a partly settled squad.
 
 ### Competitive sheets and the club calendar
 

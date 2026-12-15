@@ -58,10 +58,14 @@ export function squadPanel(c,now,{el,p,button,details,date,sign}){
     breakdown.className='recruit-cost';
     return breakdown;
   }
+  const params=location.hash.startsWith('#'+window.id+'&')?new URLSearchParams(location.hash.slice(window.id.length+2)):null;
+  const target=params?.getAll('option');
+  const requested=target?.length===1 && !r?.published && t.pool.find(x=>x.id===target[0]);
   const step=recruitmentStep(t,now,owner);
   window.append(el('h3',step.title),p(step.note));
   if(r && !r.bought && !r.approved)window.append(p('Verified grant available · '+bb(r.available)));
   window.append(cost(t.quote),list('Review all 18 starters',t.offer));
+  if(params && !requested)window.append(p('This target is no longer in the current recruitment window. Open the transfer market for current options.'));
   if(r?.published){
     if(r.approved){
       const rows=progressFor(t);
@@ -102,7 +106,8 @@ export function squadPanel(c,now,{el,p,button,details,date,sign}){
       compare.replaceChildren(el('h3','Compare players'),el('label','Current starter',starter),terms);
     }
     if(t.pool.length){
-      show(t.pool.find(x=>x.id===r?.choice)??t.pool.find(x=>x.kind==='prospect' && x.position==='FW')??t.pool[0]);
+      if(requested)show(requested);
+      else if(!params)show(t.pool.find(x=>x.id===r?.choice)??t.pool.find(x=>x.kind==='prospect' && x.position==='FW')??t.pool[0]);
       window.append(compare,list('Full swap pool · '+t.pool.length,t.pool,x=>button('Compare '+x.name,()=>{
         show(x);compare.querySelector('select').focus({preventScroll:true});compare.scrollIntoView({block:'start'});},true)));
     }

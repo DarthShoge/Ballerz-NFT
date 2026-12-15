@@ -6,6 +6,10 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Keypair} from '@solana/web3.js';
 import {ed25519} from '@noble/curves/ed25519';
+import {DatabaseSync} from 'node:sqlite';
+import {marketTerms} from '../public/market-terms.js';
+import {digest} from '../src/starter-stock.js';
+import {fundedReceipts} from '../integration/starter-receipts.mjs';
 import {clubMessage} from '../public/club-message.js';
 import {openStore} from '../src/local-store.js';
 import {clubMetadata} from '../src/club-vault.js';
@@ -49,7 +53,7 @@ function setup(t){
     return fixtureApi(new Request(origin+'/api/fixtures'+path,{headers:{authorization:'Bearer club'},
       method:data?'POST':'GET',body:JSON.stringify(data)}),store,{wallet:addr(key)});
   }
-  return {view,find,signed,submit,act,register,fixture,advance:ms=>{now+=ms;},
+  return {file,view,find,signed,submit,act,register,fixture,advance:ms=>{now+=ms;},
     restart(){store.close();store=make();},get office(){return store.office;},get training(){return store.training;}};
 }
 test('starter IDs survive promotion, roster selection and training links without matching by name',t=>{
@@ -634,6 +638,7 @@ test('a club friendly needs two independent clubs, binds the invitation, and nev
   assert.equal((await fixture(a,path+'/join',{})).status,403);
   const first=await (await fixture(a,path)).json(),second=await (await fixture(b,path)).json();
   assert.deepEqual([first.side,second.side],[0,1]);
+  assert.equal(first.joined && second.joined,true);
   assert.equal(first.defaults[1].tactic,'balanced');
   assert.equal(second.defaults[1].tactic,'press');
   assert.equal(first.clubs[1].name,away.name);
@@ -651,4 +656,208 @@ test('a club friendly needs two independent clubs, binds the invitation, and nev
   act(a,'join',{role:'manager'},away.id);
   assert.equal((await fixture(a,path)).status,403);
   assert.throws(()=>act(a,'friendlyInvite',params(guest()),home.id));
+});
+
+test('market read, signed shortlist and listing commands require an active authorized club',t=>{
+  const ctx=setup(t),{act,signed,submit}=ctx;
+  const {id,squad}=ctx.register(a,'Silk Road');
+  const read=key=>ctx.office.transfers(addr(key),id);
+  assert.throws(()=>read(a));
+  act(a,'squadFree',{version:squad.version,offer:squad.free},id);
+  for(const [role,key] of [['manager',m],['coach',k],['guardian',g]]){
+    act(a,'appoint',{role,wallet:addr(key)},id);
+    act(key,'join',{role},id);
+  }
+  for(const key of [b,k,g])assert.throws(()=>read(key));
+  const {version,eligible,options}=read(m);
+  assert.deepEqual(eligible,[]);
+  assert.equal(options.length,32);
+  const p=squad.pool[0];
+  const follow={version,player:p.id,name:p.name};
+  const list={...marketTerms({...squad.players[0],mint:addr(x)},ctx.find(a,id),10,read(a).now+30000),version};
+  for(const key of [a,m,g,k,b])assert.throws(()=>act(key,'marketList',list,id));
+  for(const key of [g,k,b])assert.throws(()=>act(key,'marketFollow',follow,id));
+  assert.throws(()=>act(m,'marketFollow',{...follow,name:'Wrong'},id));
+  assert.throws(()=>act(a,'marketFollow',{...follow,price:'1'},id));
+  const delayed=signed(a,'marketFollow',follow,id),message=signed(m,'marketFollow',follow,id);
+  submit(m,message);ctx.restart();
+  assert.throws(()=>submit(m,message),/Already/);
+  assert.throws(()=>submit(a,delayed),/market changed/);
+  assert.deepEqual(read(a).tracked,[p.id]);
+  act(a,'marketForget',{version:read(a).version,player:p.id},id);
+  assert.deepEqual(read(m).tracked,[]);
+  const stale=signed(m,'marketFollow',{...follow,version:read(m).version},id);
+  act(a,'handover',{wallet:addr(b)},id);
+  assert.throws(()=>read(a));assert.throws(()=>read(m));assert.throws(()=>submit(m,stale));
+  act(b,'accept',{},id);
+  assert.throws(()=>read(a));assert.throws(()=>read(m));
+  assert.deepEqual(read(b).tracked,[]);
+});
+
+// Exercise real club registration, founder control, starter allocation and
+// signed approvals. Only the finalized treasury journal is a local fixture.
+function tradingClubs(t){
+  const ctx=setup(t),{act,office,find,view}=ctx;
+  const db=new DatabaseSync(ctx.file);
+  const buyer=activeClub(ctx,b,'Vale Stars'),seller=ctx.register(a,'Ridge Lane');
+  const admit=cmd=>office.admission.admin(cmd);
+  const admin=cmd=>office.starters.admin(cmd);
+  try{
+    for(const [c,key,tag] of [[buyer,b,'a'],[seller,a,'b']]){
+      act(key,'founderApply',{route:'manual'},c.id);
+      const item=admit({action:'queue'}).find(row=>row.club===c.id);
+      admit({...item,action:'verify',person:tag.repeat(64),controller:tag.repeat(64)});
+      for(const [purpose,unit,amount] of [['founderStarter',250000,5000000],['founderKit',5000,250000],['prize',1000,2700000]]){
+        const id=c.id+purpose;
+        db.prepare("INSERT INTO treasury_postings VALUES('test',?,?)").run(id,JSON.stringify({
+          id,club:c.id,source:'initial',purpose,unit,amount,action:'open',network:'test',fee:0,rent:0,funder:'pilot'}));
+      }
+    }
+    const starts=view(a).now+5*day;
+    for(const [c,key,seat] of [[buyer,b,'home'],[seller,a,'away']]){
+      const {token}=admit({action:'invite',starts,seat,round:'market'});
+      act(key,'founderAccept',{token,version:office.admission.view(c.id).version},c.id);
+    }
+    const id='deals',secret='market-test';
+    admin({action:'open',id,year:1,seed:'a'.repeat(64),commit:digest('reveal',secret),
+      entries:[{club:buyer.id,tier:'lower'},{club:seller.id,tier:'upper'}]});
+    ctx.advance(2*day);
+    admin({action:'publish',id,secret});
+    const team=()=>find(a,seller.id).squad;
+    admin({action:'catalogue',titles:Object.fromEntries(team().offer.map(p=>[p.id,addr(Keypair.generate())]))});
+    const {draw,quote,version,offer}=team();
+    act(a,'squadApprove',{version,round:id,order:draw.orderHash,fee:String(quote.fee),wages:String(quote.wage)},seller.id);
+    const post=fundedReceipts(db,seller.id);
+    for(const p of offer){post(p,false);post(p,true);}
+    admin({action:'confirm',club:seller.id});
+  }finally{db.close();}
+  const market=(key=a)=>ctx.office.transfers(addr(key),key===a?seller.id:buyer.id);
+  const player=find(a,seller.id).squad.players[0];
+  const command=(key,action,params)=>act(key,action,{version:market(key).version,...params},key===a?seller.id:buyer.id);
+  const terms=marketTerms(player,seller,150000,market().now+day);
+  const list=()=>{command(a,'marketList',terms);return market(b).listings[0].listing;};
+  const update=(sql,...args)=>{
+    const db=new DatabaseSync(ctx.file);
+    try{db.prepare(sql).run(...args);}finally{db.close();}
+  };
+  return {ctx,seller,buyer,market,player,terms,list,command,update};
+}
+
+test('both owners bind exact terms, cannot settle a transfer by negotiation and cannot replay cancelled approvals',t=>{
+  const {ctx,seller,buyer,market,player,terms,list,command}=tradingClubs(t);
+  const {act,signed,submit}=ctx;
+  assert.equal(market().eligible.length,18);
+  const initial=market().version;
+  for(const change of [{price:'0'},{price:'010'},{price:'-3'},{price:'1.1'},{price:'1e6'},{price:'9007199254740991'},
+    {until:String(market().now)},{until:String(Number(terms.until)+1)},{wage:'0'},{grant:'0'},{handle:buyer.handle},
+    {seller:buyer.id},{name:'Someone else'},{mint:addr(x)},{player:'starter-9000'}]){
+    assert.throws(()=>command(a,'marketList',{...terms,...change}));
+  }
+  assert.equal(market().version,initial);
+  const pending=signed(a,'marketList',{...terms,version:initial},seller.id);
+  const listing=list();
+  assert.throws(()=>submit(a,pending),/market changed/);
+  assert.throws(list);
+  const interest={listing,...terms};
+  const sale=market().listings[0];
+  assert.equal(sale.estimate.recovered,150000);
+  assert.equal(sale.estimate.sellerProceeds,0);
+  assert.equal(sale.estimate.writtenOff,player.fee-150000);
+  assert.equal(sale.total,150000+player.wage);
+  const publicData=JSON.stringify(market(b));
+  for(const value of [addr(a),'controller','skillGains','range','promises','rolePlan','estimate'])assert.ok(!publicData.includes(value));
+  assert.throws(()=>command(a,'marketInterest',interest));
+  assert.throws(()=>command(b,'marketCancel',{listing}));
+  assert.throws(()=>command(b,'marketInterest',{...interest,price:'1'}));
+  const bid=signed(b,'marketInterest',{...interest,version:market(b).version},buyer.id);
+  const changed=structuredClone(bid);changed.order.params.wage='1';
+  assert.throws(()=>submit(b,changed),/signature/);
+  submit(b,bid);ctx.restart();assert.throws(()=>submit(b,bid));
+  assert.throws(()=>command(b,'marketInterest',interest));
+  const {interest:ref,buyerHandle}=market().listings[0].interests[0];
+  const selection={...interest,interest:ref,buyer:buyer.id,buyerHandle};
+  assert.throws(()=>command(b,'marketSelect',selection));
+  assert.throws(()=>command(a,'marketSelect',{...selection,buyerHandle:'fake'}));
+  assert.throws(()=>command(a,'marketSelect',{...selection,interest:'wrong'}));
+  assert.throws(()=>command(a,'marketSelect',{...selection,price:'1'}));
+  command(a,'marketSelect',selection);
+  assert.equal(market(b).listings[0].interests[0].chosen,true);
+  assert.equal(ctx.find(a,seller.id).market.sales[0].player,player.id);
+  assert.equal(ctx.find(b,buyer.id).market.requests[0].selected,true);
+  assert.equal(ctx.find(g,seller.id).market,undefined);
+  assert.throws(()=>command(a,'marketSelect',selection));
+  assert.throws(()=>command(a,'marketWithdraw',{listing,interest:ref}));
+  command(b,'marketWithdraw',{listing,interest:ref});
+  assert.equal(market().listings[0].selected,false);
+  command(b,'marketInterest',interest);
+  assert.throws(()=>command(a,'marketSelect',selection));
+  command(a,'marketCancel',{listing});
+  assert.deepEqual(market(b).listings,[]);
+  assert.notEqual(list(),listing);
+  assert.throws(()=>command(b,'marketInterest',interest));
+  assert.equal(ctx.find(a,seller.id).squad.players[0].mint,player.mint);
+  assert.ok(!ctx.find(b,buyer.id).squad.players.some(p=>p.mint===player.mint));
+  ctx.advance(day);
+  assert.deepEqual(market().listings,[]);
+});
+
+test('live market rechecks connected clubs, wages, delivery, registration, retirement and pending control',t=>{
+  const {ctx,seller,buyer,market,player,terms,list,command,update}=tradingClubs(t);
+  const {act,office}=ctx;
+  update('INSERT OR REPLACE INTO world_clock VALUES(1,?)',market().now-52*day);
+  update('CREATE TABLE IF NOT EXISTS wage_closings(club TEXT,year INTEGER,due TEXT,paid TEXT,arrears TEXT,carry TEXT,slot INTEGER,checkedAt INTEGER,PRIMARY KEY(club,year))');
+  update("INSERT INTO wage_closings VALUES(?,1,'4','0','4','0',1,0)",seller.id);
+  const listing=list(); // Outgoing sales remain available.
+  const interest=()=>command(b,'marketInterest',{...terms,listing});
+  interest();
+  const {interest:ref,buyerHandle}=market().listings[0].interests[0];
+  const choose=()=>command(a,'marketSelect',{...terms,listing,buyer:buyer.id,interest:ref,buyerHandle});
+  update("INSERT INTO wage_closings VALUES(?,1,'4','3','1','0',1,0)",buyer.id);
+  assert.throws(choose);
+  assert.equal(market().listings[0].interests.length,0);
+  assert.throws(interest);
+  update("UPDATE wage_closings SET paid='4',arrears='0' WHERE club=?",buyer.id);
+  interest();
+  update("UPDATE founder_entries SET controller=(SELECT controller FROM founder_entries WHERE club=?) WHERE club=?",seller.id,buyer.id);
+  assert.equal(market(b).listings[0].canRespond,false);
+  assert.deepEqual(market().listings[0].interests,[]);
+  assert.throws(interest);
+  update("UPDATE founder_entries SET controller=original WHERE club=?",buyer.id);
+  act(a,'appoint',{role:'manager',wallet:addr(m)},seller.id);
+  act(m,'join',{role:'manager'},seller.id);
+  const manager=office.transfers(addr(m),seller.id);
+  assert.equal(manager.listings.length,1);
+  assert.throws(()=>act(m,'marketCancel',{listing,version:manager.version},seller.id));
+  assert.throws(()=>act(m,'marketList',{...terms,version:manager.version},seller.id));
+  act(b,'appoint',{role:'coach',wallet:addr(m)},buyer.id);
+  act(m,'join',{role:'coach'},buyer.id);
+  assert.throws(interest);
+  act(b,'appoint',{role:'coach',wallet:addr(g)},buyer.id);
+  act(g,'join',{role:'coach'},buyer.id);
+  interest();
+  const remove="UPDATE starter_teams SET doc=json_set(doc,'$.retiring',json_array(?)) WHERE club=?";
+  update(remove,player.id,seller.id);
+  assert.deepEqual(market().listings,[]);
+  assert.throws(list);
+  update("UPDATE starter_teams SET doc=json_set(doc,'$.retiring',json_array()) WHERE club=?",seller.id);
+  list();
+  update("INSERT INTO sporting_players VALUES(?,?,'network','bb','sponsor')",player.id,player.mint);
+  assert.deepEqual(market(b).listings,[]);
+  assert.throws(list);
+  update('DELETE FROM sporting_players WHERE mint=?',player.mint);
+  list();
+  update('DELETE FROM starter_titles WHERE player=?',player.id);
+  assert.deepEqual(market(b).listings,[]);
+  assert.throws(list);
+  update('INSERT INTO starter_titles VALUES(?,?)',player.id,player.mint);
+  const active=list();
+  command(b,'marketInterest',{...terms,listing:active});
+  act(b,'handover',{wallet:addr(k)},buyer.id);
+  assert.deepEqual(market().listings[0].interests,[]);
+  act(b,'challenge',{},buyer.id);
+  assert.deepEqual(market(b).listings[0].interests,[]);
+  act(a,'handover',{wallet:addr(x)},seller.id);
+  assert.deepEqual(market(b).listings,[]);
+  act(a,'challenge',{},seller.id);
+  assert.deepEqual(market().listings,[]);
 });

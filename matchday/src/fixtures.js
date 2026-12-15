@@ -43,7 +43,7 @@ function view(id, state, side, time, after, playtest, includeTactics) {
   return {
     ...catalog, clubs:rosters, defaults:rosters===clubs ? defaults : rosters.map((club,i)=>
       i===side && state.officeHome ? (i===0?state.officeSelection:state.awaySelection)??defaultPlan(club) : defaultPlan(club)),
-    ...(includeTactics ? tacticCatalog : {}), id, side, joined: Boolean(state.computerAway || state.managers[1]),
+    ...(includeTactics ? tacticCatalog : {}), id, side, joined: Boolean(state.computerAway || state.awayClub || state.managers[1]),
     computerAway: Boolean(state.computerAway),
     ready: state.plans.map(Boolean), result: recordedMatchReport(state.result), teamSheetLocked,
     ...(state.appearanceReceipt ? {appearanceReceipt:state.appearanceReceipt} : {}),

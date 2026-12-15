@@ -2,7 +2,7 @@ import {localTime as date} from './club-time.js';
 import {renderCalendar,scoreFor} from './club-calendar.js';
 import {recruitmentStep} from './recruitment.js';
 import {renderFinances} from './club-finances.js';
-import {squadPath,plannerPath,matchesPath} from './squad-links.js';
+import {marketPath,squadPath,plannerPath,matchesPath} from './squad-links.js';
 import {homeState,preference,destination,inboxTasks} from './manager-context.js';
 
 const $=id=>document.getElementById(id);
@@ -68,6 +68,7 @@ function render(data){
         const plan=team.rolePlan;
         row(summary,'Role planner',plan?plan.formation+' · '+plan.promises.length+(plan.promises.length===1?' planned role':' planned roles'):
           team.planStale?'Availability changed. Review your XI.':'Pick an XI and plan minutes or training.',plannerPath(c.id));
+        row(summary,'Transfer market','Compare targets, shortlist prospects and review your own players.',marketPath(c.id));
         row(summary,'Matches','Prepare your next fixture, play a friendly or resume a match.',matchesPath(c.id));
       }
       if(sheet)row(summary,'vs '+sheet.opponent,sheet.result?scoreFor(sheet):
@@ -86,6 +87,13 @@ function render(data){
     if(!clubs.some(item=>item.role==='owner'))row(summary,hold?'Your name reservation':'Register your own club',
       hold?hold.name+' · '+date(hold.expires):'Keep your existing appointment.','/club.html#registration');
   }
+  for(const o of c?.market?.sales??[]){
+    const player=c.squad.players.find(p=>p.id===o.player);
+    if(player && o.responses)row(messages,(o.selected?'Buyer selected':'Purchase interest')+' · '+player.name,
+      (o.selected?'Separate settlement required':o.responses+' interested')+' · Closes '+date(o.until),marketPath(c.id,o.player));
+  }
+  for(const o of c?.market?.requests??[])if(o.selected)row(messages,'Your club was selected · '+o.name,
+    'Settlement pending · Closes '+date(o.until),marketPath(c.id,null,o.listing));
   if(c && !c.frozen)for(const invite of c.friendlies??[]){
     if(invite.incoming)row(messages,'Friendly invitation · '+invite.name,'Respond by '+date(invite.expires),matchesPath(c.id));
   }

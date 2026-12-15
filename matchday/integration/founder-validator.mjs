@@ -1,3 +1,4 @@
+import {marketTerms} from '../public/market-terms.js';
 import {digest,drawWinner} from '../src/starter-stock.js';
 import {overlappingBids} from './founder-draw.mjs';
 import assert from 'node:assert/strict';
@@ -97,6 +98,8 @@ export async function founderJourney(t,validatorFor){
   assert.equal(desk.view(second.id).draw.hold,0);
   assert.equal(desk.view(second.id).quote.fee,3800000);
   desk.admin({action:'catalogue',titles:Object.fromEntries(desk.view(c.id).offer.map(x=>[x.id,x.id===option?String(starter):freshId()]))});
+  const before=desk.view(c.id);
+  if(!before.active)approve('squadFree',{version:before.version,offer:before.free});
   const plan=desk.view(c.id);
   approve('squadApprove',{version:plan.version,round:id,order:plan.draw.orderHash,fee:'4550000',wages:String(plan.quote.wage)});
   const jobs=()=>orders.map((product,i)=>i===2?admission.payment(bank,club.read(),pools[i].id,product):
@@ -116,6 +119,12 @@ export async function founderJourney(t,validatorFor){
     assert.deepEqual(progress.find(row=>row.player===option),{player:option,title:stage==='pay',wage:stage==='pay'});
     assert.ok(progress.filter(row=>row.player!==option).every(row=>!row.title && !row.wage));
     assert.throws(()=>desk.admin({action:'confirm',club:c.id}));
+    // Even a finalized token in the club vault cannot be listed until the
+    // entire approved squad and its wage escrows have been reconciled.
+    const market=store.office.transfers(String(owner.publicKey),c.id);
+    assert.deepEqual(market.eligible,[]);
+    const terms=marketTerms(plan.offer.find(p=>p.id===option),c,150000,market.now+60000);
+    assert.throws(()=>approve('marketList',{...terms,version:market.version}),/title delivery/);
   }
   assert.throws(jobs);await reject(build(batch[0]),[owner,caller]);
   assert.equal((await rpc.getTokenAccountBalance(club.vault(starter))).value.amount,'1');

@@ -1,0 +1,40 @@
+.window{background:linear-gradient(110deg,#142e24,#244c38);color:white;border-radius:13px;display:grid;grid-template-columns:1.2fr 1fr;gap:22px;align-items:center;padding:23px 26px}
+.window h2{margin-bottom:6px;font-size:24px}
+.window p{color:#edf3e9}
+#eligibility{border-left:1px solid #779580;padding-left:22px}
+#eligibility strong{color:var(--green)}
+#views{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0 12px}
+#views button,#results button{background:var(--panel);border:1px solid #bac9bd;color:var(--forest);text-align:left;border-radius:8px;line-height:1.35;height:auto;white-space:normal}
+#views button[aria-pressed=true]{color:white;background:var(--forest);border-color:var(--forest)}
+#views button:hover,#results button:hover{box-shadow:inset 0 0 0 2px #567963}
+.exchange{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:16px;align-items:start}
+#filters label{flex:1 1 9rem}
+#results{display:grid;gap:6px;margin-top:12px;max-height:480px;overflow-y:auto;padding:5px}
+#results button{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;width:100%;min-width:0;padding:12px}
+#results button[aria-pressed=true]{background:#f0f8db;border-color:#627c32;box-shadow:inset 4px 0 #627c32}
+#results button span,#results button small{display:block;overflow-wrap:anywhere}
+#results small{font-weight:500;color:#455648;font-size:13px;margin-top:4px}
+#results button>span:last-child{text-align:right}
+#detail{border-top:5px solid var(--forest);scroll-margin-top:1rem}
+#detail>small{display:block;color:#455648;letter-spacing:.08em;text-transform:uppercase;font-weight:700;margin:0 0 8px}
+#detail dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:16px 0;padding:16px 0;border-block:1px solid var(--line)}
+#detail dd{text-align:right;font-weight:700;margin:0}
+#detail h3{font-size:19px;margin:19px 0 6px}
+#detail button{max-width:100%;white-space:normal;height:auto;min-height:44px}
+#detail .estimate{padding:12px;background:#f0f5e7;margin:10px 0}
+#detail .estimate:empty{display:none}
+#detail .desk-actions{margin-bottom:0}
+#detail code{display:block;font-size:.85rem}
+#detail .note{margin-top:12px;font-size:14px}
+#detail .desk-actions select{width:100%}
+#detail:focus-visible{outline:3px solid #9c5200;outline-offset:2px}
+.desk .disclosure{margin:20px 0 8px}
+@media(max-width:790px){
+ .window,.exchange{grid-template-columns:1fr;gap:12px}
+ #eligibility{border:none;border-top:1px solid #779580;padding:10px 0 0}
+ #results{max-height:250px}
+ .exchange .home-card,.window{padding:16px}
+ #views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #views button{padding:10px}
+ #results button{font-size:14px}
+}

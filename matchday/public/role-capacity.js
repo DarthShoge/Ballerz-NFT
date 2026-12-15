@@ -1,4 +1,7 @@
 export const roleTargets=Object.freeze({regular:360,rotation:180,development:4});
+export function windowText(row) {
+  return (row.role==='development'?'Weeks ':'Fixtures ')+row.start+'–'+(row.start+5);
+}
 const lines=['GK','DF','MF','FW'];
 const visibleSkills={GK:['handling','reflexes','oneOnOnes'],DF:['tackling','aerial','decisions'],
   MF:['passing','vision','decisions'],FW:['finishing','offBall','composure']};

@@ -1,5 +1,5 @@
 import {localTime as date} from './club-time.js';
-import {squadPath,plannerPath,matchesPath} from './squad-links.js';
+import {marketPath,squadPath,plannerPath,matchesPath} from './squad-links.js';
 import {preference} from './manager-context.js';
 import {leaguePanel} from './league.js';
 import {squadPanel} from './starters.js';
@@ -176,6 +176,7 @@ function panel(c){
     if(c.squad.active && !c.frozen){
       const links=el('p');
       links.append(Object.assign(el('a','Role planner'),{href:plannerPath(c.id)}),' · ',
+        Object.assign(el('a','Transfer market'),{href:marketPath(c.id)}),' · ',
         Object.assign(el('a','Matches'),{href:matchesPath(c.id)}));
       profiles.after(links);
     }
@@ -248,7 +249,7 @@ async function refresh(message=''){
   alerts.append(button('Refresh office',()=>run(()=>refresh()),true));
   directory();status.textContent=message;
   if(!message && location.hash){
-    const target=byId(location.hash.slice(1));
+    const target=byId(location.hash.slice(1).split('&')[0]);
     if(target && workspace.parentElement.contains(target)){
       if(target.tagName==='DETAILS')target.open=true;
       target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'});
@@ -258,6 +259,7 @@ async function refresh(message=''){
 search.oninput=()=>{if(data)directory();};
 run(()=>refresh());
 addEventListener('pageshow',e=>{if(e.persisted)run(()=>refresh());});
+addEventListener('hashchange',()=>{if(location.hash.startsWith('#recruit-'))run(()=>refresh());});
 
 function cashPanel(c){
   const f=c.cash,bb=n=>n.toLocaleString('en-GB')+' test BB';

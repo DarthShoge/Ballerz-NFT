@@ -1,3 +1,6 @@
+export function marketPath(club,player,listing){
+  return '/market.html#'+new URLSearchParams({club,...(player && {player}),...(listing && {listing})});
+}
 export function plannerPath(club,player){
   return '/role-planner.html#'+new URLSearchParams({club,...(player && {player})});
 }

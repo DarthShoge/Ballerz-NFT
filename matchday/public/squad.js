@@ -1,8 +1,9 @@
+import {windowText} from './role-capacity.js';
 import {localTime as when} from './club-time.js';
 import {preference,destination} from './manager-context.js';
 import {scoreFor} from './club-calendar.js';
 import {startFriendly} from './club-workspace.js';
-import {squadPath,trainingPath,linkedSquad,plannerPath,matchesPath} from './squad-links.js';
+import {marketPath,squadPath,trainingPath,linkedSquad,plannerPath,matchesPath} from './squad-links.js';
 
 const $=id=>document.getElementById(id);
 const wallet=document.body.dataset.wallet;
@@ -71,10 +72,17 @@ function showProfile(){
   stat('Scouted potential',p.range.join('–'));
   stat('Annual wage',number(p.wage)+' test BB');
   if(p.fee)stat('Signing fee',number(p.fee)+' test BB');
+  const plan=club.squad.rolePlan;
+  if(plan){
+    stat('Saved '+plan.formation,plan.xi.includes(p.id)?'Starting XI':'Reserve');
+    for(const role of plan.promises.filter(r=>r.id===p.id))stat('Draft role',pretty(role.role)+' · '+windowText(role));
+  }
+  const sale=club.market?.sales.find(o=>o.player===p.id);
+  if(sale)stat('Transfer listing',sale.selected?'Buyer selected':sale.responses?sale.responses+' interested':'Open');
   box.append(info,el('small',p.kind==='club-bound'?'Club-bound · No transfer or loan':'Tradeable title · Subject to registration checks'));
   const bar=document.createElement('div');bar.className='squad-tools';
   if(club.squad.active && p.trainingId)bar.append(link('Train this player',trainingPath(club.id,p.trainingId),true));
-  if(club.squad.active)bar.append(link('Plan role',plannerPath(club.id,p.id)));
+  if(club.squad.active)bar.append(link('Plan role',plannerPath(club.id,p.id)),link('Transfer status',marketPath(club.id,p.id)));
   if(!club.squad.active)bar.append(link('Squad options',destination(club,'squad')));
   if(club.squad.sheet && !club.squad.sheet.neutral)bar.append(link('Team sheet',destination(club,'squad')));
   box.append(bar);
@@ -115,7 +123,7 @@ function actions(){
     }
   };
   box.replaceChildren(heading);
-  if(team.active)box.append(link('Matches',matchesPath(club.id)),create);
+  if(team.active)box.append(link('Matches',matchesPath(club.id)),link('Transfer market',marketPath(club.id)),create);
   box.append(link(s?'Review team sheet':'Squad options',destination(club,'squad'),true));
 }
 async function refresh(){
