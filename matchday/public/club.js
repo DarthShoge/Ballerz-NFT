@@ -159,7 +159,9 @@ function panel(c){
   if(c.matches){
     const wallet=walletPanel(c);
     wallet.id='wallet-'+c.id;box.append(wallet);
-    if(c.cash)box.append(cashPanel(c));
+    if(c.cash){
+      const cash=cashPanel(c);cash.id='cash-'+c.id;box.append(cash);
+    }
     box.append(p('Coach recommendation · '+(c.focus??'None yet')),p((c.squad.active?'New friendlies use your eligible first team.':'Preview your free squad in a friendly before activation.')+
       ' Friendlies award no BB or progress. The line-up pool is fixed when you create the fixture.'));
     if(!c.frozen)box.append(button('Play club friendly',()=>run(async()=>{

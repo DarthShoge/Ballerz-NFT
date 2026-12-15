@@ -1,4 +1,5 @@
 import {preference,destination} from './manager-context.js';
+import {scoreFor} from './club-calendar.js';
 import {squadPath,trainingPath,linkedSquad} from './squad-links.js';
 
 const $=id=>document.getElementById(id);
@@ -97,7 +98,7 @@ function actions(){
   const team=club.squad,s=team.sheet,box=$('fixture');
   const title=s?'vs '+s.opponent:team.active?'Squad ready':'Starter squad preview';
   const note=!s?(team.active?'No team sheet due.':'Activate your squad in Club office.'):
-    s.result?'Full time · '+(s.result.score?.join(' – ')??s.result.kind):
+    s.result?'Full time · '+(scoreFor(s)):
     now>=s.deadline?'Team sheet locked':(s.receipt?'Sheet received · Revise by ':'Lineup due ')+when(s.deadline);
   const heading=document.createElement('div');
   heading.append(el('strong',title),document.createTextNode(note));

@@ -1,4 +1,5 @@
 import {tactics} from './football.js';
+import {formationSlots,formations} from './match-formations.js';
 import {randomBytes} from 'node:crypto';
 import {PublicKey} from '@solana/web3.js';
 import {stock,clubStock,digest,draw,drawWinner,replace,quote} from './starter-stock.js';
@@ -151,16 +152,28 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const starters=new Set(ids(xi));
     return {active:!!t.active,squad:[...xi,...available.filter(p=>!starters.has(p.id))].map(matchPlayer)};
   }
-  function sheetData(t,g){
+  function sheetData(t,g,formation='4-4-2'){
+    const required=formations[formation];
     const neutral=g.league?.neutral;
     const {roster,absence}=neutral
       ?{roster:clubStock('qualifier').map((p,i)=>({...p,id:'temp-'+t.id+'-'+i})),absence:{}}
       :readRoster(t,Math.min(g.deadline,clock()));
-    const {xi,available:fit}=lineup(roster,absence,[g.id,t.id]);
-    const cover=allowance(roster,absence,used(t,g.year));
+    const {xi,available:fit}=lineup(roster,absence,[g.id,t.id],required);
+    const cover=allowance(roster,absence,used(t,g.year),required);
     const other=g.sides.find(id=>id!==t.id);
-    return {fixture:g.id,neutral,kickoff:g.league?.kickoff,tactics:neutral?Object.keys(tactics):undefined,opponent:other?club(other).name:'Riverside XI (team AI)',deadline:g.deadline,
+    return {fixture:g.id,side:g.sides.indexOf(t.id),neutral,kickoff:g.league?.kickoff,tactics:neutral?Object.keys(tactics):undefined,opponent:other?club(other).name:'Riverside XI (team AI)',deadline:g.deadline,
       xi,fit,cover,receipt:t.sheet?.receipt,result:g.result,computer:!other};
+  }
+  function editor(t,g){
+    const sheet=sheetData(t,g);
+    const {fit,neutral}=sheet;
+    sheet.styles=Object.entries(tactics).map(([id,{label,description}])=>({id,label,description}));
+    // Only the default shape may request cover at submission. Recheck late absences at kickoff.
+    sheet.formations=Object.entries(formations)
+      .filter(([id,required])=>id==='4-4-2' || (!neutral && legalXI(fit,required)))
+      .map(([id,required])=>({id,slots:formationSlots[id],
+        positions:Object.entries(required).flatMap(([pos,n])=>Array(n).fill(pos))}));
+    return sheet;
   }
   function view(id){
     const t=ensure(id),r=round(t.round),g=game(t.game);
@@ -169,7 +182,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const players=roster.map((p,i)=>({...p,attributes:matchPlayer(p,i).attributes}));
     const data={version:String(t.version),active:!!t.active,players,academy:t.academy,
       legal:legalXI(t.roster),projected:legalXI(t.roster.filter(p=>!t.retiring?.includes(p.id))),
-      free:digest('free',id,ids(t.roster)),sheet:g?sheetData(t,g):null,history:t.history,
+      free:digest('free',id,ids(t.roster)),sheet:g?editor(t,g):null,history:t.history,
       offer:proposed,quote:quote(proposed),pool:r?rows(r.options):catalogue.pool};
     if(r){
       if(!r.published)data.pool=data.pool.map(option=>({...option,terms:Object.fromEntries(
@@ -199,17 +212,25 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
       t.academy=t.academy.filter(x=>x!==player);
       t.roster.push(player);save(t);return;
     }
-    if(action==='squadSheet' || action==='qualifierSheet'){
+    if(action==='squadSheet' || action==='qualifierSheet' || action==='squadTactics'){
       const g=game(t.game);
       check(g && p.fixture===g.id && now<g.deadline && !g.result,'Lineup deadline passed.');
-      check(g.league?.neutral?action==='qualifierSheet' && Object.hasOwn(tactics,p.tactic):action==='squadSheet');
-      const {xi,fit}=sheetData(t,g);
+      check(g.league?.neutral?action==='qualifierSheet':action!=='qualifierSheet');
+      if(action!=='squadSheet')check(Object.hasOwn(tactics,p.tactic));
+      const formation=action==='squadTactics'?p.formation:'4-4-2';
+      check(Object.hasOwn(formations,formation));
+      const {xi,fit,cover}=sheetData(t,g,formation);
+      check(formation==='4-4-2' || !cover.need,'Choose a formation your available players can fill.');
       const chosen=p.xi.split(',');
       check(chosen.length===11 && new Set(chosen).size===11);
       const pool=[...fit,...xi.filter(x=>x.kind==='stand-in')];
       check(chosen.every((id,i)=>pool.find(x=>x.id===id)?.position===xi[i].position));
       const receipt={fixture:g.id,receivedAt:now,deadline:g.deadline,xi:chosen,number:digest(t.id,g.id,now,t.version,chosen,p.tactic??'balanced')};
-      if(g.league?.neutral)receipt.tactic=p.tactic;
+      if(action!=='squadSheet')receipt.tactic=p.tactic;
+      if(action==='squadTactics'){
+        receipt.formation=formation;
+        receipt.number=digest('competitive-sheet',receipt.number,formation);
+      }
       t.sheet={receipt};
       db.prepare('INSERT INTO starter_receipts VALUES(?,?,?)').run(receipt.number,t.id,JSON.stringify(receipt));
       save(t);return;
@@ -298,7 +319,8 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
       const t=read(side);
       check(t.game===id);
       if(!t.sheet || season?.exits.some(e=>e.club===side && e.at<g.deadline))return null;
-      const {xi,fit,cover:required}=sheetData(t,g);
+      const formation=t.sheet.receipt.formation??'4-4-2';
+      const {xi,fit,cover:required}=sheetData(t,g,formation);
       const selected=t.sheet.receipt.xi;
       const plan=xi.map((p,j)=>fit.find(x=>x.id===selected[j])??p);
       // Preserve still-eligible selections before filling vacancies.
@@ -316,7 +338,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
       if((g.funded || (season && !g.league.neutral && !season.void)) && cover[i].charge)counter[cover[i].charge]++;
       t.usage[g.year]=counter;save(t);
       return {id:side,name:club(side).name,players:[...plan,...fit.filter(p=>!taken.has(p.id)).slice(0,7)],
-        plan:{formation:'4-4-2',tactic:t.sheet.receipt.tactic??'balanced',xi:ids(plan)}};
+        plan:{formation,tactic:t.sheet.receipt.tactic??'balanced',xi:ids(plan)}};
     });
     const result=season?.void?{kind:'no-contest',score:null}:sheets.every(Boolean)?playSheets(sheets,g.seed):
       sheets.some(Boolean)?{kind:'forfeit',score:sheets[0]?[3,0]:[0,3]}:{kind:'double-forfeit',score:null};
@@ -330,7 +352,10 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     for(const [i,side] of g.sides.entries()){
       if(!side)continue;
       const t=read(side);
-      t.history.push({fixture:id,result,side:i,completion:!season?.void && eligible.includes(i),cover:cover[i]});
+      const opponent=g.sides[1-i];
+      t.history.push({fixture:id,result,side:i,kickoff:state.schedule.kickoffAt,neutral:!!g.league?.neutral,computer:!opponent,
+        opponent:opponent?club(opponent).name:'Riverside XI',plan:state.plans[i],receipt:t.sheet?.receipt,
+        completion:!season?.void && eligible.includes(i),cover:cover[i]});
       save(t);
     }
     putGame(g);return state;

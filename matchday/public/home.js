@@ -1,5 +1,7 @@
+import {renderCalendar,scoreFor} from './club-calendar.js';
+import {renderFinances} from './club-finances.js';
 import {squadPath} from './squad-links.js';
-import {homeState,preference,destination} from './manager-context.js';
+import {homeState,preference,destination,inboxTasks} from './manager-context.js';
 
 const $=id=>document.getElementById(id);
 const selection=preference(document.body.dataset.wallet);
@@ -60,21 +62,21 @@ function render(data){
   }else{
     if(team && !c.frozen){
       row(summary,'First team',team.active?team.players.length+' registered · '+team.academy.length+' academy reserves':'No active squad yet',team.active?squadPath(c.id):destination(c,'squad'));
-      if(sheet)row(summary,'vs '+sheet.opponent,sheet.result?sheet.result.score?.join(' – ')??sheet.result.kind:
+      if(sheet)row(summary,'vs '+sheet.opponent,sheet.result?scoreFor(sheet):
         'Lineup deadline · '+date(sheet.deadline),destination(c,'squad'));
       else row(summary,'Fixtures','No team sheet due.',destination(c));
     }
-    if(c.wallet)row(summary,'Club wallet',money(c.wallet.unrestricted)+' received · '+money(c.wallet.reserved)+' reserved',destination(c,'wallet'));
-    if(c.cash?.arrears)row(summary,'Unpaid wages',money(c.cash.arrears)+' outstanding. Incoming transfers are blocked.',destination(c,'wallet'));
+    if(c.wallet && !c.frozen)row(summary,'Club finances',money(c.wallet.unrestricted)+' received · '+money(c.wallet.reserved)+' reserved','#finance');
+    if(!c.frozen && c.cash?.arrears)row(summary,'Unpaid wages',money(c.cash.arrears)+' outstanding. Incoming transfers are blocked.',destination(c,'wallet'));
     if(!team || c.frozen)row(summary,'Club office','View your role and permissions.',destination(c));
     if(!clubs.some(item=>item.role==='owner'))row(summary,hold?'Your name reservation':'Register your own club',
       hold?hold.name+' · '+date(hold.expires):'Keep your existing appointment.','/club.html#registration');
   }
-  for(const item of data.clubs){
-    if(item.invited || item.pending?.target)row(messages,item.name,item.invited?'Invitation to be '+item.invited:'Ownership proposal',destination(item));
-  }
+  for(const task of inboxTasks(data))row(messages,task.label,task.body,task.href);
   for(const notice of data.notices.slice(0,3))row(messages,date(notice.at),notice.body);
   if(!messages.childElementCount)row(messages,'No new notices','Registration updates and invitations will appear here.');
+  renderCalendar($('calendar'),data,c);
+  renderFinances($('finance'),data,c);
   $('dashboard').hidden=false;
 }
 let timer;
@@ -93,7 +95,9 @@ async function refresh(){
     if(data.wallet!==document.body.dataset.wallet){location.reload();return;}
     render(data);
     $('status').textContent='';
-    if(data.hold)timer=setTimeout(refresh,Math.max(1000,data.hold.expires-data.now+300));
+    const events=[data.hold?.expires,...data.clubs.flatMap(c=>[c.squad?.sheet?.deadline,c.squad?.sheet?.kickoff,c.cash?.expires*1000])];
+    const next=Math.min(...events.filter(time=>time>data.now));
+    if(Number.isFinite(next))timer=setTimeout(refresh,Math.min(2147483647,Math.max(1000,next-data.now+300)));
   }catch{
     $('status').textContent='Could not check your club. Refresh to try again before registering.';
   }finally{$('refresh').disabled=false;}

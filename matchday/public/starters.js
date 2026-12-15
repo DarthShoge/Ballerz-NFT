@@ -1,3 +1,6 @@
+import {scoreFor} from './club-calendar.js';
+import {teamSheet} from './team-sheet.js';
+
 export function squadPanel(c,now,{el,p,button,details,date,sign}){
   const t=c.squad,r=t.draw,g=t.sheet,owner=c.role==='owner';
   const box=el('div');box.className='squad-office';
@@ -23,33 +26,11 @@ export function squadPanel(c,now,{el,p,button,details,date,sign}){
     const fixture=el('div',el('small',g.neutral?'Neutral qualifier / Temporary squad / No rewards':g.computer?'Opening cup · Free play':'League · Two managers'),
       el('h3','vs '+g.opponent),p('Lineup closes '+date(g.deadline)+' local time'));
     fixture.className='starter-fixture';
-    if(g.receipt)fixture.append(p('Sheet received '+date(g.receipt.receivedAt)+' · Receipt '+g.receipt.number.slice(0,12)));
-    if(g.result)fixture.append(el('strong',g.result.score?.join(' – ')??g.result.kind),p(g.result.kind??'Full time'));
+    if(g.receipt)fixture.append(el('strong',(g.receipt.formation??'4-4-2')+' · '+
+      g.styles.find(s=>s.id===(g.receipt.tactic??'balanced')).label),p('Sheet received '+date(g.receipt.receivedAt)+' · Receipt '+g.receipt.number.slice(0,12)));
+    if(g.result)fixture.append(el('strong',scoreFor(g)),p(g.result.score?'Your score first':'Match finished'));
     else if(now>=g.deadline)fixture.append(p('Team sheet locked. Refresh for the result.'));
-    else{
-      if(g.cover.need && !g.neutral)fixture.append(p(g.cover.need+' fixture-only AI stand-ins. '+(g.computer?'No cup rewards.':
-        g.cover.eligible?'Within the reward allowance.':'Points only. No BB or completion credit.')));
-      const fields=g.xi.map((x,i)=>{
-        const select=el('select');
-        for(const y of x.kind==='stand-in'?[x]:g.fit.filter(y=>y.position===x.position)){
-          const opt=el('option',y.name+' · '+y.ability);opt.value=y.id;select.append(opt);
-        }
-        select.value=[...select.options].some(o=>o.value===g.receipt?.xi[i])?g.receipt.xi[i]:x.id;
-        return el('label',x.position+' '+(i+1),select);
-      });
-      const tactic=el('select');
-      for(const name of g.tactics??[])tactic.append(el('option',name));
-      tactic.value=g.receipt?.tactic??'balanced';
-      const extra=g.neutral?[el('label','Qualifier tactics',tactic)]:[];
-      const review=details('Review starting XI · 4-4-2',...extra,...fields,
-        button(g.receipt?'Revise competitive sheet':'Submit competitive sheet',()=>{
-          const xi=fields.map(f=>f.querySelector('select').value);
-          if(new Set(xi).size<11){document.getElementById('status').textContent='Select eleven different players.';return;}
-          send(g.neutral?'qualifierSheet':'squadSheet',{fixture:g.fixture,xi:xi.join(','),...(g.neutral?{tactic:tactic.value}:{})});
-        }));
-      review.open=!g.receipt;
-      fixture.append(review);
-    }
+    else fixture.append(teamSheet(c.id,g,{el,p,button,details,send}));
     box.append(fixture);
   }
   if(!t.projected)box.append(p('Rollover warning · Promote registered reserves to cover projected vacancies.'));
@@ -102,8 +83,21 @@ export function squadPanel(c,now,{el,p,button,details,date,sign}){
     }
     if(owner && r && now<r.closes)window.append(button('Keep original squad',()=>send('squadKeep',{round:r.id}),true));
   }
-  if(t.history.length)box.append(details('Fixture history',...t.history.map(h=>
-    p(h.fixture+' / '+(h.result.score?.join(' - ')??h.result.kind)+' / '+(h.completion?'Completion credited':'No completion credit')))));
+  if(t.history.length){
+    const matches=[...t.history].reverse().map(h=>{
+      const style=g?.styles.find(s=>s.id===h.plan?.tactic)?.label;
+      const outcome=scoreFor(h);
+      const row=el('article',el('strong',outcome+' · '+(h.opponent??h.fixture)));
+      if(h.kickoff)row.append(el('span',date(h.kickoff)+' · '+(h.neutral?'Neutral':h.side?'Away':'Home')));
+      if(h.plan){
+        const changed=h.plan.xi.filter((id,i)=>id!==h.receipt?.xi[i]).length;
+        row.append(el('span',h.plan.formation+' · '+(style??h.plan.tactic)+' · '+(changed?changed+' replacements':'Signed XI unchanged')));
+      }
+      row.append(el('span',h.completion?'Completion credited':'No completion credit'));
+      return row;
+    });
+    box.append(details('Fixture history',...matches));
+  }
   box.append(window);
   return box;
 }

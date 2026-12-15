@@ -4,13 +4,13 @@ import {matchTeams,clubs} from './football.js';
 import {simulateMatch} from './match-engine.js';
 
 const count=(players,pos)=>players.filter(p=>p.position===pos).length;
-export const legalXI=players=>Object.entries(shape).every(([pos,n])=>count(players,pos)>=n);
-export function lineup(registered,absence,fixture){
+export const legalXI=(players,required=shape)=>Object.entries(required).every(([pos,n])=>count(players,pos)>=n);
+export function lineup(registered,absence,fixture,required=shape){
   check(new Set(registered.map(p=>p.id)).size===registered.length &&
     registered.every(p=>p.kind!=='stand-in' && Object.hasOwn(shape,p.position)));
   const available=registered.filter(p=>!absence[p.id]);
   const xi=[];
-  for(const [pos,n] of Object.entries(shape)){
+  for(const [pos,n] of Object.entries(required)){
     const fit=available.filter(p=>p.position===pos).sort((a,b)=>b.ability-a.ability);
     for(let j=0;j<n;j++)xi.push(fit[j]??{
       id:'ai-'+digest(fixture,pos,j),name:'AI stand-in · '+pos,position:pos,ability:0,kind:'stand-in'});
@@ -18,14 +18,14 @@ export function lineup(registered,absence,fixture){
   return {xi,available};
 }
 // Absence comes from the match operator. Restoring only verified injuries must solve every shortage.
-export function allowance(registered,absence,used){
-  const {xi}=lineup(registered,absence,'review');
+export function allowance(registered,absence,used,required=shape){
+  const {xi}=lineup(registered,absence,'review',required);
   const need=xi.filter(p=>p.kind==='stand-in').length;
   check([used.normal,used.injury].every(n=>Number.isSafeInteger(n)&&n>=0));
   if(!need)return {need,eligible:true,charge:null};
   if(need<=2 && used.normal<4)return {need,eligible:true,charge:'normal'};
   if(need<=2 && used.injury<2 && registered.length>=13 &&
-    legalXI(registered.filter(p=>!absence[p.id] || absence[p.id]==='injury')))
+    legalXI(registered.filter(p=>!absence[p.id] || absence[p.id]==='injury'),required))
     return {need,eligible:true,charge:'injury'};
   return {need,eligible:false,charge:null};
 }

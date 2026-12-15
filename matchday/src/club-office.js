@@ -16,7 +16,7 @@ const hour=3600000,day=24*hour,holdTime=600000;
 const staff=['manager','coach','guardian'];
 const roles=['owner',...staff];
 const fields={
-  scout:['mint'],
+  scout:['mint'],squadTactics:['version','fixture','xi','formation','tactic'],
   qualifierSheet:['version','fixture','xi','tactic'],squadFree:['version','offer'],squadSheet:['version','fixture','xi'],squadPromote:['version','player'],
   squadKeep:['version','round'],squadBid:['version','round','option','out','terms'],
   squadApprove:['version','round','order','fee','wages'],
@@ -140,7 +140,7 @@ export function clubOffice(db,clock=Date.now,treasury){
       save(c);
       return;
     }
-    if(action==='qualifierSheet' || action==='squadSheet'){
+    if(action==='qualifierSheet' || action==='squadSheet' || action==='squadTactics'){
       check((owner || c?.manager===w) && !c.pending && league.participating(id));
       return starters.sign(c,action,p,owner);
     }

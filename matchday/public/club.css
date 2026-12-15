@@ -34,7 +34,21 @@
 .starter-fixture{margin:.7rem 0 1rem;background:#edf3e8;border-left:4px solid #59784d;border-radius:.4rem;padding:1rem}
 .starter-fixture select{font-weight:400}
 .starter-fixture label{display:grid;grid-template-columns:4.5rem minmax(0,1fr);align-items:center}
-.starter-fixture button{margin-top:.7rem}
+.starter-fixture button{margin-top:.7rem;border:0}
+.team-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.6rem}
+.team-controls label,.team-bench label{display:block;margin:.25rem 0}
+.team-pitch{display:grid;gap:.65rem;padding:1rem .3rem;border-radius:.6rem;background:
+  linear-gradient(transparent 49.7%,#ffffff55 49.7% 50.3%,transparent 50.3%),
+  radial-gradient(circle at center,transparent 2.7rem,#ffffff55 2.7rem 2.8rem,transparent 2.8rem),
+  repeating-linear-gradient(0deg,#214838 0 3rem,#254f3e 3rem 6rem)}
+.team-pitch>div{display:flex;justify-content:space-evenly}
+.team-pitch button{border:0;display:grid;justify-items:center;gap:.12rem;padding:0 .1rem;margin:0;background:transparent;min-width:0;width:24%;max-width:6rem}
+.team-pitch button b{display:grid;place-items:center;background:#ffe192;color:var(--forest);width:2.65rem;height:1.9rem;font-size:.72rem;clip-path:polygon(0 20%,33% 0,50% 13%,67% 0,100% 20%,85% 51%,79% 46%,79% 100%,21% 100%,21% 46%,15% 51%)}
+.team-pitch button span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:100%;font-size:.75rem;padding:.05rem .2rem;background:#132d25;border-radius:.16rem}
+.team-pitch [aria-pressed=true] :is(b,span){background:#d7ff69;color:#132d25}
+.team-pitch button:focus-visible{outline:2px solid white}
+.team-bench{background:white;border-radius:.45rem;padding:.8rem;margin:.6rem 0}
+.team-bench a{font-size:.88rem}
 
 .season { margin:1rem 0; border-left:4px solid #abce40; padding:1rem; overflow-wrap:anywhere; }
 .season table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; font-size:.88rem; }

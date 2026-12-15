@@ -44,6 +44,7 @@ test('signed qualifier, secrecy, stale approvals, control changes, readiness and
   const p=sheet(id,true);
   assert.throws(()=>sign('qualifierSheet',p,Keypair.generate())());
   assert.throws(()=>sign('qualifierSheet',{...p,tactic:'constructor'})());
+  assert.throws(()=>sign('squadTactics',{...p,formation:'4-4-2'})());
   assert.throws(()=>sign('qualifierSheet',{...p,xi:p.xi.replace('temp-','bound-')})());
   const submit=sign('qualifierSheet',p);
   submit();assert.throws(submit);

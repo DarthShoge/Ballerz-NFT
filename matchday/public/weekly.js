@@ -29,6 +29,7 @@ function update(){
   $('profile-link').hidden=!p.playerId;
   if(p.playerId){
     const club=team.slice('office:'.length);
+    if(location.hash)preference(data.wallet).set(club);
     $('profile-link').href=squadPath(club,p.playerId);
     history.replaceState(null,'',trainingPath(club,p.mint));
   }else if(location.hash)history.replaceState(null,'',location.pathname);
@@ -138,7 +139,11 @@ async function sign(action){
     if(data.teams.length)update();
   }
 }
-$('teams').onchange=()=>render();
+$('teams').onchange=()=>{
+  const id=current().id;
+  if(id.startsWith('office:'))preference(data.wallet).set(id.slice('office:'.length));
+  render();
+};
 addEventListener('hashchange',reload);
 $('plan').onchange=update;
 $('plan').onsubmit=e=>{
