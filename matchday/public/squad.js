@@ -1,3 +1,4 @@
+import {localTime as when} from './club-time.js';
 import {preference,destination} from './manager-context.js';
 import {scoreFor} from './club-calendar.js';
 import {squadPath,trainingPath,linkedSquad} from './squad-links.js';
@@ -8,7 +9,6 @@ const selection=preference(wallet);
 const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
 const link=(text,href,accent=false)=>Object.assign(el('a',text),{href,className:'action'+(accent?' accent':'')});
 const pretty=text=>text.replace(/[A-Z]/g,c=>' '+c).replace(/^./,c=>c.toUpperCase());
-const when=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const number=n=>n.toLocaleString('en-GB');
 let club,player,now;
 

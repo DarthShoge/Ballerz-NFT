@@ -216,6 +216,28 @@ test('a late opening assessment cannot reset an established development history'
   assert.equal(readings[2].source,'verified weekly import');
 });
 
+test('a clock rollback within the same week cannot replace a newer observation with mint evidence',t=>{
+  const start=Date.UTC(2027,0,1);
+  const {db,config}=pilot(t,start);
+  let now=start;
+  const book=wageObservations(db,()=>config,()=>now);
+  book.assess({mint:'a',ability:180,reference:'earlier-mint'});
+  now+=500;
+  book.capture({week:1,readings:[{mint:'a',ability:250},{mint:'b',ability:500}]});
+  const year2={mint:'a',year:2};
+  now--;
+  assert.equal(book.clubEstimates('northbank',now)[0].nextAnnualBB,4440);
+  assert.throws(()=>book.estimate('a'),/clock/i);
+  assert.throws(()=>book.lock(year2),/clock/i);
+  assert.throws(()=>book.evidence(year2),/No published/);
+  now++;
+  assert.equal(book.estimate('a').estimate.annualBB,5000);
+  const locked=book.lock(year2);
+  assert.equal(locked.annualBB,5000);
+  now--;
+  assert.deepEqual(book.lock(year2),locked);
+});
+
 test('private operator CLI persists assessment and batch and recovers concurrent publication after restart',async t=>{
   const {config,dir}=pilot(t,Date.now()-1000);
   const settings=join(dir,'operator.json'),input=join(dir,'input.json');

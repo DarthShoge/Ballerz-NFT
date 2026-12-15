@@ -44,6 +44,16 @@ In the S22 pilot the default 4-4-2 keeps existing cover rules. A different shape
 
 **Club finances** separates rewards received, pool reservations, unpaid awards and restricted payments. Search finalized payments by reference, purpose or source. Owners also see current commitments and the latest 20 withdrawal receipts. Only a current eligible vault checkpoint can show a withdrawable amount. The office rechecks eligibility before approval. Home is read-only. The test ledger and local competition receipts carry no real value.
 
+### Recruitment and finance rehearsal
+
+[S22-02](../docs/studio/backlog.md#s22-02) starts with **Explore recruitment** on Manager home after activating a first team. Check the original and replacement fees, annual payroll, whole-squad total and change in cost. Preview mode cannot reserve a player. During an open draw only the owner can sign. The browser includes both names, the fee, wages and total with the server-issued quote. Entering the draw does not spend funds.
+
+If the office loses a reply, use **Reload club status**. The client discards stale buttons and reads the current choice or approval without posting it again. After publication the owner can approve the exact order. Track title delivery and annual wage escrow separately for every player. Activation still needs all 36 receipts and an eligible fixture window. Approval never cancels a submitted team sheet. Overdue wages block incoming recruitment until the last BB is reconciled.
+
+Use **Club finances** to check payments and **Open owner controls** for withdrawals. After an interrupted transfer, check for a pending approval or finalized receipt before deciding whether to sign. The dashboard and signing views use the same browser locale and local time zone.
+
+**Evidence.** `test/recruitment.test.mjs`, `test/starter-squads.test.mjs` and `integration/club-browser.mjs` exercise the keyboard, mobile and lost-reply path. The full intake in the browser uses synthetic journal entries in a disposable database. `integration/term-validator.mjs` runs the signed founder and treasury flows on Agave, including a real test title and its wage escrow, owner withdrawal recovery and wage debt. A live estimate or new wage lock pauses if the host clock is behind recorded evidence. Existing locks and historical statement cutoffs remain reproducible. See `test/wage-observations.test.mjs` and [S10](../docs/studio/backlog.md#s10-01).
+
 ### Club office
 
 Open **Club office** from Manager home. Select a suggestion or type your own name, reserve it, check the normalized handle and register. Approve each change separately in Solflare. The local office never requests a transaction or a private key. The operator can moderate the name but cannot appoint staff or authorize a transfer through the review tool.

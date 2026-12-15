@@ -75,10 +75,11 @@ export function renderFinances(container,data,club){
   query.type='search';query.placeholder='Search purpose, source or reference';query.setAttribute('aria-label','Find payment');
   count.setAttribute('role','status');
   rows.className='payments';
+  rows.tabIndex=0;rows.setAttribute('role','region');rows.setAttribute('aria-label','Payment history');
   function render(){
     const group=groups.find(g=>g[0]===filter.value);
     const matches=ledgerRows(group,query.value);
-    rows.replaceChildren();
+    rows.replaceChildren();rows.scrollTop=0;
     count.textContent=matches.length?matches.length+' of '+group[2].length+' payments':
       query.value.trim()?'No matching payments.':'No finalized payments in this category.';
     for(const r of matches){

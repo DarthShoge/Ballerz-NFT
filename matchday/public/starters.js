@@ -1,4 +1,5 @@
 import {scoreFor} from './club-calendar.js';
+import {comparison,recruitmentStep,progressFor} from './recruitment.js';
 import {teamSheet} from './team-sheet.js';
 
 export function squadPanel(c,now,{el,p,button,details,date,sign}){
@@ -37,6 +38,7 @@ export function squadPanel(c,now,{el,p,button,details,date,sign}){
   box.append(list('Registered squad · '+t.players.length,t.players),
     list('Academy reserves · '+t.academy.length,t.academy,x=>owner && button('Promote '+x.name,()=>send('squadPromote',{player:x.id}),true)));
   const window=details(r?'Starter recruitment · '+r.tier+' tier':'Preview funded recruitment');
+  window.id='recruit-'+c.id;
   window.open=!!r && !r.bought;
   if(r){
     window.append(p(r.published?'Draw published '+date(r.published)+' · '+r.outcome+'. Earliest lineup lock '+date(r.deadline):
@@ -46,42 +48,65 @@ export function squadPanel(c,now,{el,p,button,details,date,sign}){
           ...r.results.map(x=>p(x.option+' · '+x.contenders.join(', ')+' · Winner '+x.winner))]:[])));
     if(r.published && !r.approved)window.append(p('Approve by '+date(r.approvalUntil)));
     if(r.choice)window.append(p('Selected '+t.pool.find(x=>x.id===r.choice).name+' · '+bb(r.hold)+' held against the grant. No charge before approval.'));
-  }else window.append(p('Example pool only. Funded clubs enter the draw after qualifying. Both tiers have the same 48 hours.'));
-  const cost=q=>p(bb(q.fee)+' fees + '+bb(q.wage)+' payroll · '+bb(q.remaining)+' remaining from 5M');
+    if(!r.published)window.append(p('Both tiers have the same 48 hours.'));
+  }
+  function cost(q){
+    const total=q.fee+q.wage;
+    const breakdown=el('div',el('strong','Total for 18 · '+bb(total)),
+      p(bb(q.fee)+' fees + '+bb(q.wage)+' annual payroll'),
+      p(bb(5000000-total)+' remaining from the original 5M grant'));
+    breakdown.className='recruit-cost';
+    return breakdown;
+  }
+  const step=recruitmentStep(t,now,owner);
+  window.append(el('h3',step.title),p(step.note));
+  if(r && !r.bought && !r.approved)window.append(p('Verified grant available · '+bb(r.available)));
   window.append(cost(t.quote),list('Review all 18 starters',t.offer));
   if(r?.published){
-    if(r.bought)window.append(p('All 18 titles and wage payments confirmed.'));
-    else if(r.recheck && owner)window.append(p('Ownership changed. Review the reserved order and settled amounts before continuing.'),
-      button('Reapprove existing order',()=>send('squadApprove',{round:r.id,order:r.orderHash,fee:String(t.quote.fee),wages:String(t.quote.wage)})));
-    else if(r.approved)window.append(p('Order approved. Waiting for finalized titles and wage escrow.'));
-    else if(!r.ready)window.append(p('Waiting for the league to confirm the player mints.'));
-    else if(now>=r.approvalUntil)window.append(p('Purchase approval closed. Your registered players remain available.'));
-    else if(owner && !(g && !g.computer && !g.result))window.append(button('Approve purchase of 18',()=>send('squadApprove',{
-      round:r.id,order:r.orderHash,fee:String(t.quote.fee),wages:String(t.quote.wage)})));
+    if(r.approved){
+      const rows=progressFor(t);
+      const count=key=>rows.filter(x=>x[key]).length;
+      const text=key=>key?'confirmed':'pending';
+      window.append(p('Player titles '+count('title')+' / 18 · Wage escrows '+count('wage')+' / 18'),
+        details('Check each payment',...rows.map(x=>el('article',el('strong',x.name),
+          p('Title '+text(x.title)+' · Wage escrow '+text(x.wage))))));
+    }
+    if(['approve','recheck'].includes(step.action))
+      window.append(button(step.action==='recheck'?'Reapprove existing order':'Approve purchase of 18',()=>send('squadApprove',{
+        round:r.id,order:r.orderHash,fee:String(t.quote.fee),wages:String(t.quote.wage)})));
   }else{
     const compare=el('div');
     function show(option){
       const choices=t.offer.filter(x=>x.position===option.position);
       const starter=el('select');
       for(const x of choices){const o=el('option',x.name);o.value=x.id;starter.append(o);}
+      if(option.id===r?.choice && choices.some(p=>p.id===r.selectedOut))starter.value=r.selectedOut;
       const terms=el('div');
+      terms.setAttribute('aria-live','polite');
       function update(){
         const out=choices.find(x=>x.id===starter.value);
-        const q=option.terms?.[out.id]??{fee:t.quote.fee-out.fee+option.fee,wage:t.quote.wage-out.wage+option.wage};
-        terms.replaceChildren(row(out),el('small',option.kind==='prospect'?'Prospect':'Alternative'),row(option),
-          cost({...q,remaining:5000000-q.fee-q.wage}));
-        if(owner && r && now<r.closes && q.fee+q.wage<=r.available)
-          terms.append(button('Choose for draw',()=>send('squadBid',{round:r.id,out:out.id,option:option.id,terms:q.hash})));
+        const q=comparison(t.quote,out,option);
+        const players=el('div',el('div',el('small','Original'),row(out)),
+          el('div',el('small',option.kind==='prospect'?'Prospect':'Alternative'),row(option)));
+        players.className='recruit-pair';
+        const difference=q.delta===0?'Same total cost':bb(Math.abs(q.delta))+(q.delta>0?' more':' less')+' than the original squad';
+        terms.replaceChildren(players,cost(q),p(difference));
+        if(step.action==='compare'){
+          if(q.total>r.available || !q.hash)terms.append(p('The available grant cannot cover this choice.'));
+          else if(r.choice===option.id && r.selectedOut===out.id)terms.append(el('strong','This is your saved choice.'));
+          else terms.append(button('Choose for draw',()=>send('squadChoice',{round:r.id,out:out.id,option:option.id,
+            terms:q.hash,incoming:option.name,outgoing:out.name,fee:String(q.fee),wages:String(q.wage),total:String(q.total)})));
+        }
       }
       starter.onchange=update;update();
       compare.replaceChildren(el('h3','Compare players'),el('label','Current starter',starter),terms);
     }
     if(t.pool.length){
-      show(t.pool.find(x=>x.kind==='prospect' && x.position==='FW')??t.pool[0]);
+      show(t.pool.find(x=>x.id===r?.choice)??t.pool.find(x=>x.kind==='prospect' && x.position==='FW')??t.pool[0]);
       window.append(compare,list('Full swap pool · '+t.pool.length,t.pool,x=>button('Compare '+x.name,()=>{
-        show(x);compare.scrollIntoView({block:'start'});},true)));
+        show(x);compare.querySelector('select').focus({preventScroll:true});compare.scrollIntoView({block:'start'});},true)));
     }
-    if(owner && r && now<r.closes)window.append(button('Keep original squad',()=>send('squadKeep',{round:r.id}),true));
+    if(owner && r?.choice && now<r.closes)window.append(button('Keep original squad',()=>send('squadKeep',{round:r.id}),true));
   }
   if(t.history.length){
     const matches=[...t.history].reverse().map(h=>{

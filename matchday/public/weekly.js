@@ -1,3 +1,4 @@
+import {localTime as when} from './club-time.js';
 import {connectLoanWallet} from './loan-wallet.js';
 import {preference,trainingTeam} from './manager-context.js';
 import {weekMessage} from './week-message.js';
@@ -5,7 +6,6 @@ import {linkedTraining,squadPath,trainingPath} from './squad-links.js';
 
 const $=id=>document.getElementById(id);
 const node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
-const when=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const skill=k=>k==='firstTouch'?'First touch':k[0].toUpperCase()+k.slice(1);
 const describe=p=>p.name+' · '+skill(p.skill);
 const current=()=>data.teams.find(t=>t.id===$('teams').value);

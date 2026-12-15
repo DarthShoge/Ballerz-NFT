@@ -1,3 +1,4 @@
+import {localTime as date} from './club-time.js';
 import {squadPath} from './squad-links.js';
 import {preference} from './manager-context.js';
 import {leaguePanel} from './league.js';
@@ -15,7 +16,6 @@ function el(tag,...items){
   return node;
 }
 const p=text=>el('p',text);
-const date=ms=>new Date(ms).toLocaleString();
 const details=(title,...nodes)=>el('details',el('summary',title),...nodes);
 function button(label,fn,secondary=false){
   const b=el('button',label);
@@ -34,21 +34,40 @@ function form(title,fn,...inputs){
   f.onsubmit=e=>{e.preventDefault();fn(Object.fromEntries(new FormData(f)));};
   return f;
 }
+class OfficeUnavailable extends Error {}
 async function api(path,body){
-  const res=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
-  if(res.status===401){location.reload();throw Error('Sign in again.');}
-  const out=await res.json();
+  let res,out;
+  try{
+    res=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
+    if(res.status===401){location.reload();throw Error();}
+    out=await res.json();
+  }catch{
+    throw new OfficeUnavailable();
+  }
+  if(res.status>=500)throw new OfficeUnavailable();
   if(!res.ok)throw Error(out.error||'Request failed.');
   if(path==='office' && !body && out.wallet!==document.body.dataset.wallet){
     location.reload();throw Error('Wallet changed. Sign in again.');
   }
   return out;
 }
+function recovery(){
+  // A POST may have committed before the reply was lost. Invalidate every
+  // stale action and recover by reading the server, never replaying a signature.
+  data=null;
+  workspace.replaceChildren();byId('alerts').replaceChildren();byId('list').replaceChildren();
+  status.replaceChildren('Club office is unavailable. A signed change may already be saved. Check the current status before signing again. ',
+    button('Reload club status',()=>run(()=>refresh())));
+  status.querySelector('button').focus();
+}
 async function run(fn){
   if(busy)return;
   busy=true;
   document.querySelectorAll('main button').forEach(b=>b.disabled=true);
-  try{await fn();}catch(e){status.textContent=e.message;}
+  try{await fn();}catch(e){
+    if(e instanceof OfficeUnavailable)recovery();
+    else status.textContent=e.message;
+  }
   finally{
     document.querySelectorAll('main button').forEach(b=>b.disabled=false);
     busy=false;
@@ -225,12 +244,14 @@ async function refresh(message=''){
   if(!message && location.hash){
     const target=byId(location.hash.slice(1));
     if(target && workspace.parentElement.contains(target)){
+      if(target.tagName==='DETAILS')target.open=true;
       target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'});
     }
   }
 }
 search.oninput=()=>{if(data)directory();};
 run(()=>refresh());
+addEventListener('pageshow',e=>{if(e.persisted)run(()=>refresh());});
 
 function cashPanel(c){
   const f=c.cash,bb=n=>n.toLocaleString('en-GB')+' test BB';

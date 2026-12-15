@@ -19,6 +19,7 @@ const fields={
   scout:['mint'],squadTactics:['version','fixture','xi','formation','tactic'],
   qualifierSheet:['version','fixture','xi','tactic'],squadFree:['version','offer'],squadSheet:['version','fixture','xi'],squadPromote:['version','player'],
   squadKeep:['version','round'],squadBid:['version','round','option','out','terms'],
+  squadChoice:['version','round','option','out','terms','incoming','outgoing','fee','wages','total'],
   squadApprove:['version','round','order','fee','wages'],
   founderApply:['route'],founderAppeal:['version'],founderReady:['version'],founderExit:['version'],
   founderAccept:['token','version'],founderSkip:['token','version'],

@@ -32,6 +32,12 @@
 .squad-office label{margin:.45rem 0}
 .squad-office select{max-width:100%;text-overflow:ellipsis}
 .starter-fixture{margin:.7rem 0 1rem;background:#edf3e8;border-left:4px solid #59784d;border-radius:.4rem;padding:1rem}
+.recruit-cost{border-radius:.5rem;padding:.8rem;background:#edf4e6;margin:1rem 0}
+.recruit-cost p{margin:.25rem 0}
+.recruit-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:.8rem}
+.recruit-pair>div{padding:.8rem;border-radius:.5rem;border:1px solid var(--line)}
+.recruit-pair article{padding:.3rem 0 0;border:none}
+.recruit-pair>div:last-child{background:#f6faeb}
 .starter-fixture select{font-weight:400}
 .starter-fixture label{display:grid;grid-template-columns:4.5rem minmax(0,1fr);align-items:center}
 .starter-fixture button{margin-top:.7rem;border:0}

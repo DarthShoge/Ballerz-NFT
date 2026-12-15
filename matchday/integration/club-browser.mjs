@@ -1,4 +1,5 @@
 import {DatabaseSync} from 'node:sqlite';
+import {fundedReceipts} from './starter-receipts.mjs';
 import {digest} from '../src/starter-stock.js';
 import {walletLogin} from './wallet-login.mjs';
 import {clubWorld} from './club-world.mjs';
@@ -54,6 +55,12 @@ test('Solflare playtest from manager home through name review, appointment, frie
     const a=Keypair.generate(),g=Keypair.generate(),b=Keypair.generate();
     const owner=await member(390,a),guardian=await member(1280,g),next=await member(390,b);
     const page=owner.page,url=origin+'/club.html';
+    await page.route('**/api/office',route=>route.abort('internetdisconnected'),{times:1});
+    await page.goto(url);
+    await page.getByRole('button',{name:'Reload club status'}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Reserve name'}).count(),0);
+    await page.getByRole('button',{name:'Reload club status'}).press('Enter');
+    await page.getByRole('button',{name:'Reserve name'}).waitFor();
     assert.equal((await fetch(origin+'/api/office')).status,401);
     assert.equal((await owner.request(origin+'/api/office',{method:'POST',body:'{}'})).status,403);
     await page.goto(origin);
@@ -243,16 +250,96 @@ test('Solflare playtest from manager home through name review, appointment, frie
     store.office.starters.admin({action:'open',id:'intake',year:1,seed:'a'.repeat(64),commit:digest('reveal','synthetic'),
       entries:[{club:c.id,tier:'lower'},{club:peer.club,tier:'upper'}]});
     await page.reload();await rival.page.reload();
+    await page.getByText('Compare players',{exact:true}).waitFor();
+    await page.locator('.recruit-pair').getByText('Prospect',{exact:true}).waitFor();
+    // Prepared payroll closings, like the club fixture's synthetic treasury.
+    store.worldStart(Date.now()-52*86400000);
+    const wages=new DatabaseSync(file);
+    try{
+      wages.exec(`CREATE TABLE IF NOT EXISTS wage_closings(club TEXT,year INTEGER,due TEXT,paid TEXT,
+        arrears TEXT,carry TEXT,slot INTEGER,checkedAt INTEGER,PRIMARY KEY(club,year))`);
+      const balance=wages.prepare("INSERT OR REPLACE INTO wage_closings VALUES(?,1,'500',?,?,'0',1,?)");
+      for(const debt of [500,1]){
+        balance.run(c.id,String(500-debt),String(debt),Date.now());
+        await page.goto(origin);
+        await page.getByText(debt+' test BB outstanding. Incoming transfers are blocked.').waitFor();
+        await page.getByRole('link',{name:'Recruitment · Paused'}).click();
+        await page.getByText(/Settle overdue wages to lift/).waitFor();
+        assert.equal(await page.getByRole('button',{name:'Choose for draw'}).count(),0);
+      }
+      balance.run(c.id,'500','0',Date.now());
+      await page.goto(origin);
+      await page.getByRole('link',{name:'Recruitment · Choose a player'}).press('Enter');
+    }finally{wages.close();}
+    await page.getByText(/more than the original squad/).waitFor();
+    const choose=page.getByRole('button',{name:'Choose for draw',exact:true});
+    // Reject in the disposable test wallet before posting anything.
+    await page.evaluate(()=>{window.solflare.signMessage=async()=>{throw Error('Wallet declined the choice.');};});
+    await choose.press('Enter');
+    await page.getByText('Wallet declined the choice.').waitFor();
+    assert.equal(current().squad.draw.hold,0);
+    await page.reload();
     await click(page,'Choose for draw');await click(rival.page,'Choose for draw');
     assert.equal(current().squad.draw.choice,'option-3');
     await click(page,'Keep original squad');
     assert.equal(current().squad.draw.hold,0);
-    await click(page,'Choose for draw');
+    // Lose a successful POST reply and recover from a fresh authenticated GET.
+    let writes=0;
+    await page.route('**/api/office',async route=>{
+      if(route.request().method()!=='POST')return route.continue();
+      writes++;
+      const order=route.request().postDataJSON().order;
+      assert.equal(order.action,'squadChoice');
+      assert.equal(Number(order.params.total),Number(order.params.fee)+Number(order.params.wages));
+      assert.equal((await route.fetch()).status(),200);
+      await route.abort('failed');
+    });
+    await choose.press('Enter');
+    const retry=page.getByRole('button',{name:'Reload club status'});
+    await retry.waitFor();
+    await page.getByText(/A signed change may already be saved/).waitFor();
+    assert.equal(await choose.count(),0);
+    await retry.press('Enter');
+    await page.getByText('This is your saved choice.').waitFor();
+    assert.equal(writes,1);
+    await page.unroute('**/api/office');
     const later=openStore(file,()=>Date.now()+2*86400000);
     try{later.office.starters.admin({action:'publish',id:'intake',secret:'synthetic'});}finally{later.close();}
     await page.reload();await rival.page.reload();
     const results=await Promise.all([page,rival.page].map(p=>p.getByText(/Draw published/).textContent()));
     assert.ok(results.some(s=>s.includes('won')) && results.some(s=>s.includes('original retained')));
+    const rivalTeam=()=>store.office.starters.view(peer.club);
+    const adminTeam=cmd=>store.office.starters.admin(cmd);
+    const titles=Object.fromEntries(rivalTeam().offer.map(p=>[p.id,String(Keypair.generate().publicKey)]));
+    adminTeam({action:'catalogue',titles});
+    await rival.page.reload();
+    await click(rival.page,'Approve purchase of 18');
+    await rival.page.reload();
+    await rival.page.getByText('Player titles 0 / 18 · Wage escrows 0 / 18').waitFor();
+    assert.equal(await rival.page.getByRole('button',{name:'Approve purchase of 18'}).count(),0);
+    const receipts=new DatabaseSync(file);
+    try{
+      const post=fundedReceipts(receipts,peer.club);
+      const {offer}=rivalTeam();
+      for(const p of offer)post(p,false);
+      for(const p of offer.slice(1))post(p,true);
+      assert.throws(()=>adminTeam({action:'confirm',club:peer.club}));
+      await rival.page.reload();
+      await rival.page.getByText('Player titles 18 / 18 · Wage escrows 17 / 18').waitFor();
+      await rival.page.goto(origin);
+      await rival.page.getByRole('link',{name:'Recruitment · Approval received'}).click();
+      await rival.page.getByText('Check each payment').press('Enter');
+      await rival.page.getByText('Title confirmed · Wage escrow pending',{exact:true}).waitFor();
+      assert.equal(rivalTeam().draw.bought,false);
+      post(offer[0],true);
+      adminTeam({action:'confirm',club:peer.club});
+      assert.throws(()=>adminTeam({action:'confirm',club:peer.club}));
+      await rival.page.goto(origin);
+      await rival.page.getByRole('link',{name:'Recruitment · Squad registered'}).click();
+      await rival.page.getByText('Squad registered',{exact:true}).waitFor();
+      assert.deepEqual(rivalTeam().players.map(p=>p.id),offer.map(p=>p.id));
+      assert.ok(await rival.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }finally{receipts.close();}
     await page.getByText('Staff and recovery').click();
     await page.getByLabel('New guardian public address').fill(guardian.wallet);
     await click(page,'Invite guardian');
@@ -368,6 +455,12 @@ test('S09 office publishes the draw, signed neutral sheet, league deadlines, tab
     await calendar.getByRole('button',{name:'Results (21)'}).waitFor();
     await calendar.getByText('3-5-2 · Wing play',{exact:true}).waitFor();
     assert.equal(await calendar.locator('article').count(),21);
+    const rows=calendar.getByRole('region',{name:'Club fixtures'});
+    await calendar.getByRole('button',{name:/Friendlies/}).focus();
+    await page.keyboard.press('Tab');
+    assert.ok(await rows.evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('End');
+    await page.waitForFunction(()=>document.querySelector('.calendar-rows').scrollTop>0);
     const finances=page.locator('#finance');
     await finances.getByText('8,000 test BB',{exact:true}).waitFor();
     await finances.getByText('Awaiting a verified test vault.').waitFor();
@@ -376,6 +469,8 @@ test('S09 office publishes the draw, signed neutral sheet, league deadlines, tab
     await search.fill('unrelated');
     await finances.getByText('No matching payments.').waitFor();
     await search.fill(closed.receipts[0].reference);
+    await page.keyboard.press('Tab');
+    assert.ok(await finances.getByRole('region',{name:'Payment history'}).evaluate(el=>el===document.activeElement));
     await finances.getByText('Reference · '+closed.receipts[0].reference).waitFor();
     await search.fill('');
     await finances.getByRole('combobox',{name:'Payment type'}).selectOption('withdrawals');

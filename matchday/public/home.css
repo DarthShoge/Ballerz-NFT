@@ -35,6 +35,7 @@
 .payment-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:10px}
 .payment-fields :is(input,select){font:inherit;min-width:0;padding:.7rem;border:1px solid #a4b09e;border-radius:.4rem;background:white;color:inherit}
 .payments{max-height:26rem;overflow:auto}
+:is(.calendar-rows,.payments):focus-visible{outline:3px solid #326747;outline-offset:3px}
 .payments p{font-variant-numeric:tabular-nums}
 .calendar-controls{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0 5px}
 .calendar-controls button{background:#eff2ea;border:0;border-radius:6px;color:#254235;padding:11px 14px;font-weight:650}

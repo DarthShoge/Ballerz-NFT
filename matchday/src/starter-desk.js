@@ -181,6 +181,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const {roster}=readRoster(t,clock());
     const players=roster.map((p,i)=>({...p,attributes:matchPlayer(p,i).attributes}));
     const data={version:String(t.version),active:!!t.active,players,academy:t.academy,
+      incoming:incomingStatus(db,t.id,clock()).status,
       legal:legalXI(t.roster),projected:legalXI(t.roster.filter(p=>!t.retiring?.includes(p.id))),
       free:digest('free',id,ids(t.roster)),sheet:g?editor(t,g):null,history:t.history,
       offer:proposed,quote:quote(proposed),pool:r?rows(r.options):catalogue.pool};
@@ -192,6 +193,10 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
         }))}));
       data.draw={...r,tier:t.tier,choice:t.choice?.option,hold:t.choice?.cost??0,outcome:t.outcome,
         bought:!!t.bought,approved:!!t.approved,recheck:!!t.approved?.recheck,available:available(t),
+        eligibility:data.incoming,
+        settlement:t.approved?deliveries(t,proposed):undefined,
+        selectedOut:t.choice?t.out:undefined,
+        fundedFixture:!!(g?.funded && !g.result),
         ready:proposed.every(p=>!!p.mint),orderHash:digest(r.id,id,proposed)};
     }
     return data;
@@ -243,10 +248,15 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
         incomingStatus(db,t.id,clock()).status==='eligible');
       t.approved.owner=c.owner;t.group=status.group;t.approved.recheck=false;save(t);return;
     }
-    if(action==='squadBid'){
+    if(action==='squadBid' || action==='squadChoice'){
       check(!r.published && now<r.closes && r.options.includes(p.option),'Recruitment window closed.');
       const next=proposed(t,p.option,p.out),q=quote(next);
       check(p.terms===digest(r.id,t.id,p.out,players.get(p.option),q));
+      if(action==='squadChoice'){
+        check(p.incoming===players.get(p.option).name && p.outgoing===players.get(p.out).name &&
+          p.fee===String(q.fee) && p.wages===String(q.wage) && p.total===String(q.fee+q.wage),
+          'Check the players, fees and wages before signing.');
+      }
       t.out=p.out;t.choice={option:p.option,cost:q.fee+q.wage,owner:c.owner};
     }else if(action==='squadKeep'){
       check(!r.published && now<r.closes);
@@ -276,14 +286,22 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     check(wage?account.unit===item.wage:account.purpose==='founderStarter' && account.unit===item.fee);
     return admission.payment(bank,current,pool,wage?{mint:item.mint,year:t.approved.year}:item.mint);
   }
-  function confirm(t){
-    const team=order(t),ledger=treasury.ledger('test');
-    for(const item of team){
+  // The approval screen and the final roster switch must agree on delivery.
+  // Never count an accrued obligation, a wrong-year escrow or a payment without its title.
+  function deliveries(t,team){
+    const ledger=treasury.ledger('test');
+    return team.map(item=>{
       const purchase=starterClaim(ledger,t.id,item.mint);
-      check(purchase?.funded===item.fee && ledger.receipts.some(e=>e.signature===purchase.signature && e.delivery===item.mint));
-      check(ledger.receipts.some(e=>e.club===t.id && e.purpose==='founderWage' && e.amount===item.wage &&
-        e.id===wageAllocation(t.id,e.recipient,item.wage,{mint:item.mint,year:t.approved.year})),'Wait for finalized title and payroll.');
-    }
+      const title=!!(purchase?.funded===item.fee &&
+        ledger.receipts.some(e=>e.signature===purchase.signature && e.delivery===item.mint));
+      const wage=ledger.receipts.some(e=>e.club===t.id && e.purpose==='founderWage' && e.amount===item.wage &&
+        e.id===wageAllocation(t.id,e.recipient,item.wage,{mint:item.mint,year:t.approved.year}));
+      return {player:item.id,title,wage};
+    });
+  }
+  function confirm(t){
+    const team=order(t);
+    check(deliveries(t,team).every(item=>item.title && item.wage),'Wait for finalized title and payroll.');
     // A signed sheet remains valid through its fixture. Finish it before replacing its roster.
     const upcoming=game(t.game);
     const retain=upcoming?.league && !upcoming.result && !t.sheet && upcoming.deadline>=clock()+day;
