@@ -50,6 +50,11 @@ export function standings(ids,games){
     check((both || kind==='no-contest')?score===null:Array.isArray(score) && score.length===2 &&
       score.every(n=>Number.isSafeInteger(n) && n>=0 && n<=999));
     check(Array.isArray(eligible) && new Set(eligible).size===eligible.length && eligible.every(i=>i===0 || i===1));
+    if(kind==='double-forfeit')check(!eligible.length);
+    if(kind==='forfeit'){
+      const ready=score[0]===3?0:1;
+      check(score[ready]===3 && score[1-ready]===0 && eligible.every(i=>i===ready));
+    }
     for(const [i,club] of sides.entries()){
       const r=rows.find(x=>x.club===club);
       if(kind==='no-contest'){r.voids++;continue;}

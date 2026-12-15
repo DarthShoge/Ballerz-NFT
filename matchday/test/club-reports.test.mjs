@@ -61,7 +61,9 @@ test('results are immutable, remain scoped to the right club and competition, an
   for(let i=0;i<8;i++)record('f'+i,'league',i);
   record('f1','cup',2);record('f1','friendly',55);
   assert.throws(()=>record('f1','cup',56));
-  for(const kind of ['forfeit','abandoned','no-contest','double-forfeit'])
+  for(const kind of ['abandoned','double-abandonment'])
+    assert.throws(()=>record('skip','league',63,{...result,kind}));
+  for(const kind of ['forfeit','no-contest','double-forfeit'])
     assert.equal(record('skip','league',63,{...result,kind}),false);
   assert.throws(()=>reports.get('home','league','skip'));
   assert.throws(()=>reports.get('x','cup','f1'));
@@ -201,6 +203,9 @@ for(const computer of [false,true])test('friendly ratings share the winning fixt
   assert.equal(store.update(id,row.version,altered),false);
   assert.equal(store.update(id,row.version,{...state,matchSeed:'changed'}),false);
   assert.equal(store.update(id,row.version,{...state,officeHome:{...state.officeHome,name:'changed'}}),false);
+  const forged=structuredClone(state);
+  forged.result.playerOfTheMatch.rating=0;
+  assert.throws(()=>store.update(id,row.version,forged));
   assert.equal(store.read(id).version,row.version);
   assert.equal(host().form.length,0);
   assert.equal((await get(ctx,a,home.id,'friendly',id)).status,403);
@@ -219,6 +224,17 @@ for(const computer of [false,true])test('friendly ratings share the winning fixt
   const report=(await (await get(ctx,a,home.id,'friendly',id)).json()).report;
   assert.deepEqual(report.score,state.result.score);
   assert.ok(report.players.length>=11);
+  assert.equal(report.eventVersion,1);
+  const award=state.result.playerOfTheMatch;
+  assert.equal(report.playerOfTheMatch.ours,award.side===0);
+  assert.equal(report.playerOfTheMatch.id,award.side===0?award.playerId:undefined);
+  const again=(await (await get(ctx,a,home.id,'friendly',id)).json()).report;
+  assert.deepEqual(again,report);
+  if(!computer){
+    const visiting=(await (await get(ctx,b,away.id,'friendly',id)).json()).report;
+    assert.equal(visiting.playerOfTheMatch.ours,!report.playerOfTheMatch.ours);
+    assert.equal(visiting.playerOfTheMatch.id,award.side===1?award.playerId:undefined);
+  }
   assert.equal((await (await ctx.fixture(a,'/'+id)).json()).clubReport,true);
   if(!computer)assert.equal((await (await ctx.fixture(b,'/'+id)).json()).clubReport,true);
   assert.equal(host().wallet.unrestricted,0);

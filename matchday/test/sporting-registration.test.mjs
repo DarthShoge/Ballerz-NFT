@@ -671,3 +671,47 @@ test('cutoff equality, roster snapshots at creation, and delayed earlier slots c
   requestSale(db,'return',103,first+10,first+25);
   assert.deepEqual(db.read(other.id),unchanged);
 });
+
+test('one recorded match award and one development credit survive league restart and repeated final delivery',async t=>{
+  const pilot=persistedLoan(t);
+  pilot.setWorld();
+  pilot.restart(start);
+  const lock=pilot.begins+3600000,kickoff=lock+TEAM_SHEET_LOCK_MS,finishAt=kickoff+900000;
+  const game=await fixture(pilot.db,lock);
+  pilot.approve(game,true);
+  await submitBoth(pilot,game,start+10);
+  const saved=pilot.db.read(game.id);
+  assert.ok(pilot.db.update(game.id,saved.version,{...JSON.parse(saved.state),matchSeed:42}));
+  await playDueFixtures(pilot.db,kickoff);
+  const checkpoint=pilot.db.read(game.id);
+  assert.ok(JSON.parse(checkpoint.state).live);
+  pilot.restart(kickoff+1);
+  await playDueFixtures(pilot.db,finishAt);
+  const final=pilot.db.read(game.id);
+  const state=JSON.parse(final.state);
+  const {eventVersion,playerOfTheMatch,performances}=state.result;
+  assert.equal(eventVersion,1);
+  assert.ok(playerOfTheMatch.playerId);
+  const line=performances[0].find(p=>p.playerId===sale.player);
+  const ms=Object.values(line.roleTimeMs).reduce((a,b)=>a+b,0);
+  const evidence=()=>({
+    week:leagueExperience(pilot.ledger).week(sale.mint,start),
+    minutes:pilot.minutes(),
+    award:JSON.parse(pilot.db.read(game.id).state).result.playerOfTheMatch
+  });
+  const once=evidence();
+  assert.equal(once.week.playedMs,ms);
+  assert.equal(once.week.creditedMs,5400000);
+  assert.deepEqual(once.minutes,[line.minutes]);
+  assert.equal(pilot.db.update(game.id,checkpoint.version,state,finishAt+1),false);
+  assert.ok(pilot.db.update(game.id,final.version,state,finishAt+2));
+  pilot.restart(finishAt+3);
+  await playDueFixtures(pilot.db,finishAt+4);
+  for(const key of [game.home,game.away]){
+    const {status,data}=await call(pilot.db,'/'+game.id,finishAt+5,key);
+    assert.equal(status,200);
+    assert.deepEqual(data.result.playerOfTheMatch,playerOfTheMatch);
+    assert.ok(data.result.performances.flat().every(p=>!Object.hasOwn(p,'roleTimeMs')));
+  }
+  assert.deepEqual(evidence(),once);
+});

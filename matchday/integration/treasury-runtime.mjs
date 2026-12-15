@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {treasuryWorld,freshId} from './treasury-world.mjs';
 import {treasury} from '../src/treasury.js';
+import bs58 from 'bs58';
+import {assess,cases} from '../test-support/fixture-outcomes.mjs';
+import {award,payments} from '../src/league.js';
 
 test('real signatures pin governance, mint and environment before any spending',()=>{
   const {bank,first,open,send,signers,a,board,svm,cash,manifest,base,ix}=treasuryWorld();
@@ -91,7 +94,6 @@ test('a launch rehearsal needs its own approved, funded grant and cannot draw on
   assert.notEqual(String(live.book),String(bank.book));
 });
 
-import {award} from '../src/league.js';
 test('S09 prize claims pay the approved club once per reference and cannot redirect or inflate',()=>{
   for(const [kind,amount] of [['result',500],['result',1000],['completion',20000],['rank',14000]]){
     const {create,send,first,other,base,ix,balance,buyer}=treasuryWorld();
@@ -108,5 +110,51 @@ test('S09 prize claims pay the approved club once per reference and cannot redir
     send(ix('pay',first,terms));
     send(ix('pay',first,terms),[],true);
     assert.equal(balance(first),0);
+  }
+});
+
+test('league outcomes settle only earned amounts and replay cannot pay a reference twice',()=>{
+  const {create,send,seller,buyer,ix,amount,bank,pool,record}=treasuryWorld(400000);
+  const fields=Array.from({length:8},()=>Array.from({length:10},freshId));
+  fields[0][0]=seller.read().id;fields[0][9]=buyer.read().id;
+  const clubs=[seller,buyer];
+  const balances=()=>clubs.map(c=>amount(c.treasury));
+  const ledger={pools:new Map(),claims:new Map()};
+  const book=String(bank.book);
+  for(const c of clubs)for(const unit of [8000,1000,500]){
+    const id=freshId();
+    create(id,{club:c.read().id,recipient:c.address,amount:unit*16,unit,purpose:unit===8000?'appearance':'prize'});
+    assert.equal(pool(id).book,book);
+    ledger.pools.set(id,pool(id));
+  }
+  for(const row of cases()){
+    const before=balances();
+    const {sides,items}=assess(row,fields);
+    assert.deepEqual(sides,clubs.map(c=>c.read().id));
+    for(const action of ['reserve','accrue','pay']){
+      const {jobs,missing}=payments(items,ledger,book);
+      assert.deepEqual(missing,[]);
+      assert.equal(jobs.length,items.length);
+      for(const job of jobs){
+        assert.equal(job.action,action);
+        const {id,terms}=job;
+        const instruction=ix(action,id,terms);
+        const confirmed=send(instruction);
+        const signature=bs58.encode(confirmed.signature());
+        send(instruction,[],true);
+        const receipt=record(terms.reference);
+        assert.equal(receipt.action,action);
+        assert.equal(receipt.amount,terms.amount);
+        assert.equal(receipt.destination,String(terms.recipient));
+        assert.equal(receipt.pool,String(bank.address(id)));
+        ledger.pools.set(id,pool(id));
+        ledger.claims.set(terms.reference,{...terms,id,action,book,network:bank.network,signature});
+      }
+      if(action!=='pay')assert.deepEqual(balances(),before);
+    }
+    assert.deepEqual(balances().map((n,i)=>n-before[i]),row.bb,row.label);
+    const retry=payments(items,ledger,book);
+    assert.deepEqual(retry.jobs,[]);
+    assert.equal(retry.paid,row.bb[0]+row.bb[1]);
   }
 });

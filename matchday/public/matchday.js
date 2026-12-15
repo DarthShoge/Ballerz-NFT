@@ -862,7 +862,8 @@ function matchTimeline(result) {
   const preferredShot = shots.find(shot => shot.event.type === "goal") ?? shots[0];
   const selection = shots.find(shot => shot.shotIndex === selectedShot) ?? preferredShot;
   const incidents = (result.timeline ?? []).filter(matchesTeam).map(event => ({event, shotIndex: null}));
-  const entries = [...shots, ...incidents].sort((a, b) => eventOrder(a.event) - eventOrder(b.event)).filter(row => {
+  const entries = [...shots, ...incidents].sort((a, b) => eventOrder(a.event) - eventOrder(b.event) ||
+    (a.event.sequence??0) - (b.event.sequence??0)).filter(row => {
     if (reportFilter === "shots") return row.shotIndex !== null;
     if (reportFilter === "highlights") return row === selection || row.event.type === "goal" || row.event.advantage || keyIncidents.has(row.event.type);
     return true;
@@ -1277,8 +1278,12 @@ function reportPanel() {
   const timeline = Array.isArray(result.timeline) || result.events.some(shotLocation)
     ? matchTimeline(result)
     : `<h2>Shot timeline</h2>${chanceChart(result.events)}${shotTimeline(result.events)}`;
+  const award = result.playerOfTheMatch;
+  const winner = award && result.performances[award.side].find(p => p.playerId === award.playerId);
+  const honour = winner ? `<section class="match-award"><h3>Player of the Match</h3><p><strong>${esc(winner.name)}</strong> · ${esc(model.clubs[award.side].name)}
+    · ${esc(winner.rating.toFixed(1))} / 10 · ${esc(winner.minutes)} min</p></section>` : "";
   return `${stoppage}<div class="layout report">
-    <section class="card report-stats"><h2>Match stats</h2>${matchStats(result.stats)}
+    <section class="card report-stats"><h2>Match stats</h2>${honour}${matchStats(result.stats)}
       <h3>Manager’s report</h3><p class="analysis">${esc(result.analysis[side()])}</p>
     </section>
     <section class="card report-timeline">${timeline}</section>
