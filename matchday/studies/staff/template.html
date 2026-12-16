@@ -60,13 +60,20 @@ td:last-child{text-align:right;padding-left:8px}
 .calc{display:grid;grid-template-columns:1fr 1fr;gap:0 15px}
 footer{border-top:1px solid var(--line);padding:18px 0 26px;margin-top:32px}
 #weekly{padding-left:19px}li{padding:5px 0}
+#sources summary{cursor:pointer;font-weight:bold;padding:5px 0}
+#sources details p{margin-top:6px}
 @media(max-width:800px){.grid{grid-template-columns:1fr;gap:20px}aside{border:0;border-top:1px solid var(--line);padding:18px 0 0}.mast{padding:15px 0}.sheet{padding:15px}nav button{padding:9px 7px}header .row{gap:14px}header small{font-size:10px}.amount{white-space:normal}.roles{grid-template-columns:1fr 1fr}.calc{gap:0 10px}select{font-size:14px}}
 @media(min-width:801px){#hire aside{position:sticky;align-self:start;top:12px}}
 @media(max-width:400px){.roles,.calc{grid-template-columns:1fr}.buttons button{width:100%}}
 </style>
 </head>
 <body>
-<header><div class="wrap row"><div class="logo">Ballerz<i>.</i></div><nav aria-label="Study chapters"><button data-page="hire" aria-pressed="true">Coach hire</button><button data-page="staff" aria-pressed="false">Staff roles</button><button data-page="cost" aria-pressed="false">Cost model</button></nav><small>Offline design study</small></div></header>
+<header><div class="wrap row"><div class="logo">Ballerz<i>.</i></div><nav aria-label="Study chapters">
+<button data-page="hire" aria-pressed="true">Coach hire</button>
+<button data-page="staff" aria-pressed="false">Staff roles</button>
+<button data-page="cost" aria-pressed="false">Cost model</button>
+<button data-page="briefing" aria-pressed="false">Weekly briefing</button>
+</nav><small>Offline design study</small></div></header>
 <main class="wrap">
 <div class="mast row"><strong>Harbour Vale FC</strong><small>Fictional club · No wallet or live payments</small></div>
 <section id="hire" class="grid">
@@ -125,7 +132,33 @@ footer{border-top:1px solid var(--line);padding:18px 0 26px;margin-top:32px}
 </div>
 <p class="notice">Each period assumes a new opt-in each day from the same number of clubs. The fee ceiling assumes successful delivery on each available item. If all attempts fail, fees are zero and all reserved BB must return.</p>
 </div>
-<aside><div class="sheet" id="totals" role="status"></div><p class="sub block">USD models compute alone. BB is an in-game unit. No exchange rate, revenue forecast, operating margin or live price is implied.</p></aside>
+<aside><div class="sheet" id="totals" role="status"></div>
+<div class="block" id="order-totals" role="status"></div>
+<p class="sub block">USD models compute alone. BB is an in-game unit. No exchange rate, revenue forecast, operating margin or live price is implied.</p></aside>
+</section>
+<section id="briefing" hidden>
+<small class="tag">04 / Manager review · Friday GMT</small>
+<h1>Your weekly briefing</h1>
+<p class="lead">Review the current coach order alongside Friday’s team sheet. Open each record for the evidence. Use Coach hire to try a delivery, then check back here.</p>
+<div class="calc">
+<label>Change since the last report<select id="situation">
+<option value="ready">Still appointed</option>
+<option value="manager">Manager replaced</option>
+<option value="wallet">Different manager wallet</option>
+<option value="coach">Coach replaced</option>
+<option value="transfer">Player left the club</option>
+<option value="rest">Protected rest</option>
+<option value="club">Club slots used</option>
+<option value="player">Previous club reserved a session</option>
+</select></label>
+<label>Sample clock<select id="minute">
+<option value="960">16:00 GMT · One hour left</option>
+<option value="1019">16:59 GMT · Last minute</option>
+<option value="1020">17:00 GMT · Sheet locked</option>
+</select></label>
+</div>
+<p class="sub block">These scenarios only change this preview. No order, permission, fixture or training record changes.</p>
+<div class="grid block"><div id="actions" aria-live="polite"></div><aside id="sources"></aside></div>
 </section>
 <footer class="sub">S19 · Proposed staff experience · Synthetic examples only · Reload to discard changes</footer>
 </main>
