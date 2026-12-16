@@ -56,5 +56,5 @@ export SOLANA_TEST_PROGRAM_DIR="$assets"
   node --test integration/founder-runtime.mjs integration/treasury-runtime.mjs integration/club-browser.mjs integration/club-runtime.mjs integration/term-runtime.mjs integration/term-validator.mjs integration/paid-matchday.mjs integration/wallet-browser.mjs integration/prospect-runtime.mjs integration/prospect-validator.mjs
 ) &
 terms=$!
-node --test integration/payout-runtime.mjs integration/transfer-runtime.mjs integration/payouts.mjs integration/ranked-intake-browser.mjs integration/role-planner-browser.mjs integration/staff-study-browser.mjs
+node --test integration/payout-runtime.mjs integration/transfer-runtime.mjs integration/payouts.mjs integration/ranked-intake-browser.mjs integration/role-planner-browser.mjs integration/staff-study-browser.mjs integration/relationship-study-browser.mjs
 wait "$terms"
