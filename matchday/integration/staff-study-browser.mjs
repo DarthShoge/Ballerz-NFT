@@ -3,6 +3,57 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {render} from '../studies/staff/build.mjs';
 
+test('weekly briefing reflects the same receipts and clears stale evidence on every preview change',async t=>{
+  const browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
+  t.after(()=>browser.close());
+  for(const width of [320,390,1280]){
+    const page=await browser.newPage({viewport:{width,height:900}});
+    page.setDefaultTimeout(3500);
+    const issues=[];
+    page.on('pageerror',e=>issues.push(e.message));
+    page.on('request',request=>issues.push(request.url()));
+    const read=()=>page.locator('#briefing').innerText();
+    const chapter=key=>page.locator('[data-page="'+key+'"]').press('Enter');
+    const checkWidth=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    await page.setContent(render());
+    await page.waitForSelector('#money tr');
+    await chapter('briefing');
+    assert.match(await read(),/Awaiting owner decision/);
+    await chapter('hire');
+    await page.click('#approve');
+    await page.click('#deliver');
+    const receipt=await page.locator('#receipt').innerText();
+    await chapter('briefing');
+    assert.match(await read(),/1 of 3 delivered · 1 attempts?/);
+    assert.match(await read(),/50% weight/);
+    await page.locator('#sources summary').first().press('Enter');
+    assert.match(await read(),/Sol Vale · Training log/);
+    await page.selectOption('#minute','1019');
+    assert.match(await read(),/1 minute to/);
+    await page.selectOption('#minute','1020');
+    assert.match(await read(),/Team sheet locked/);
+    for(const [situation,reason] of [['coach','Coach changed'],['rest','Protected rest'],['transfer','Player no longer'],
+      ['club','Club allowance full'],['player','Player allowance full'],['manager','Access changed'],['wallet','Access changed']]){
+      await page.selectOption('#situation',situation);
+      assert.ok((await read()).includes(reason));
+      assert.doesNotMatch(await read(),/Keep Sol fresh/);
+      if(reason==='Access changed') assert.equal(await page.locator('#sources').textContent(),'');
+      if(situation==='transfer') assert.doesNotMatch(await page.locator('#briefing').textContent(),/Sol Vale|Training log/);
+      await checkWidth();
+    }
+    await page.selectOption('#situation','ready');
+    await chapter('hire');
+    assert.equal(await page.locator('#receipt').innerText(),receipt);
+    await page.click('#revoke');
+    await chapter('briefing');
+    assert.match(await read(),/Appointment revoked/);
+    assert.doesNotMatch(await read(),/Keep Sol fresh/);
+    await checkWidth();
+    assert.deepEqual(issues,[]);
+    await page.close();
+  }
+});
+
 test('staff design study works offline, rejects wrong authority, and shows a single refund',async t=>{
   const browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
   t.after(()=>browser.close());
@@ -55,6 +106,14 @@ test('staff design study works offline, rejects wrong authority, and shows a sin
       assert.doesNotMatch(await text('brief'),/Reed opened/);
     }
     await page.click('[data-page="cost"]');
+    assert.match(await text('order-totals'),/2 attempted · 1 failed/);
+    assert.match(await text('order-totals'),/\$0\.04 estimated compute/);
+    assert.match(await text('order-totals'),/300 BB earned · 300 BB returned/);
+    await page.fill('#costMillis','');
+    assert.doesNotMatch(await text('order-totals'),/estimated compute/);
+    await page.fill('#costMillis','25');
+    assert.match(await text('order-totals'),/\$0\.05 estimated compute/);
+    await page.fill('#costMillis','20');
     await page.selectOption('#periods','7');
     assert.match(await text('totals'),/84,000 BB/);
     await page.fill('#calls','7');

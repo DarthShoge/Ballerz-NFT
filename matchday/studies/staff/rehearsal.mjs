@@ -125,3 +125,72 @@ export function estimate({clubs, adoption, calls, costMillis, periods}) {
   const deliverable = jobs.slice(0,calls).reduce((sum,j)=>sum+j.fee,0);
   return {hires, runs, costMillis:whole(runs*costMillis), maximumBB:whole(hires*deliverable)};
 }
+
+// Compare real attempts in this rehearsal with the separate adoption scenario.
+// A receipt replay has no computational charge. A distinct failed attempt does.
+export function orderCost({attempts,delivered,charged,returned},unitMillis) {
+  for (const n of [attempts,delivered,charged,returned,unitMillis]) whole(n);
+  requireRule(attempts<=6 && delivered<=attempts && delivered<=jobs.length &&
+    charged===jobs.slice(0,delivered).reduce((sum,j)=>sum+j.fee,0) &&
+    returned<=quote-charged,'Inconsistent example receipt.');
+  return {attempts,failed:attempts-delivered,computeMillis:whole(attempts*unitMillis),charged,returned};
+}
+
+// Read-only projection. Exercise a change of conditions after a draft was
+// produced, independently of the quoted service, ledger and training engine.
+export const studyIdentity=Object.freeze({club:'vale',appointee:'manager-a',role:'manager',epoch:3,week:1});
+export const studyCoach=Object.freeze({club:'vale',appointee:'coach-a',epoch:8,role:'Development coach'});
+const cutOff=17*60; // Example Friday team-sheet deadline, GMT.
+function stillAppointed(identity,current){
+  return current?.active===true && current.club===identity.club &&
+    current.appointee===identity.appointee && current.role===identity.role && current.epoch===identity.epoch;
+}
+
+export function weekDigest({viewer,coach,load,minute,order,player}){
+  // Reject stale access before looking up the private weekly evidence.
+  if (!stillAppointed(studyIdentity,viewer) || viewer.week!==studyIdentity.week) {
+    return {status:'Access changed',reason:'Reopen the briefing with the current appointment.'};
+  }
+  requireRule(Number.isSafeInteger(minute) && minute>=0 && minute<1440,'Check the sample clock.');
+  const locked=minute>=cutOff;
+  const pending=order.state==='Active' && order.delivered<jobs.length;
+  const exhausted=pending && order.attempts>=6;
+  const coachActive=stillAppointed(studyCoach,coach) &&
+    ['Active','Completed'].includes(order.state);
+  const delivered=order.delivered>0;
+  const draft=delivered && coachActive && player==='sol' && !load.rest && load.club>0 && load.player>0
+    ?staffBrief(studyCoach,coach,{draftFor:studyCoach.role}).draft:null;
+  const decisions=[];
+  const action=(title,body)=>decisions.push({title,body});
+  if(locked){
+    action('Team sheet locked','17:00 GMT has passed. Keep the accepted XI. No draft can reopen it.');
+  } else {
+    const left=cutOff-minute;
+    action('Manager review due','Moor End friendly · '+left+' minute'+(left===1?'':'s')+' to the 17:00 GMT lock. Check the XI yourself.');
+  }
+  if (player!=='sol') {
+    action('Player no longer in squad','Discard the suggestion. Do not substitute another player without a new review.');
+  } else if (load.rest) {
+    action('Protected rest','Do not add a session. Rest takes priority over the plan.');
+  } else if (load.player===0) {
+    action('Player allowance full','A reservation at the previous club already uses the last place.');
+  } else if (load.club===0) {
+    action('Club allowance full','Manual bookings and coach recommendations share one club allowance.');
+  } else {
+    action('Sol Vale · Check workload','The next completed session would carry '+load.weight+'% weight. A recommendation does not book it.');
+  }
+  if (exhausted) action('Attempt limit reached','Owner review required. Cancel or end the example to release any remaining reservation.');
+  else if (order.state==='Proposed') action('Awaiting owner decision','Continue manually or ask the owner to review the coach quote.');
+  else if (pending && !coachActive) action('Coach changed','Discard pending advice. Check the original reservation with the owner.');
+  else if (pending) action('Next work due by midnight GMT',jobs[order.delivered].name+' · Check delivery before the sample week ends.');
+  else if(order.state!=='Completed') action('Service ended',order.state+' · No further delivery expected.');
+  const items=jobs.map((job,i)=>({
+    name:job.name,
+    source:player==='sol'?job.source:'Evidence unavailable after departure.',
+    state:i<order.delivered?'Delivered':pending?(coachActive?'Outstanding':'Withheld'):
+      order.state==='Proposed'?'Not ordered':'Closed',
+    explanation:i<order.delivered && coachActive && player==='sol'?job.reason:null
+  }));
+  return {status:'Weekly briefing',decisions,items,draft,attempts:order.attempts,
+    delivered:order.delivered,capacity:{club:load.club,player:player==='sol'?load.player:null},locked};
+}

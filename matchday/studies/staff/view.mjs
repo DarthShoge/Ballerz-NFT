@@ -134,16 +134,73 @@ showRole(staff[0]);
 
 function calculate() {
   const inputs = [...el('cost').querySelectorAll('input,select')];
+  const unit=el('costMillis');
+  const usd=millis=>(millis/1000).toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:3});
+  if (unit.value && unit.validity.valid) {
+    const orderEstimate=orderCost(order.snapshot(),Number(unit.value));
+    el('order-totals').replaceChildren(node('h2','This coach order'),
+      node('p',orderEstimate.attempts+' attempted · '+orderEstimate.failed+' failed'),
+      node('p',usd(orderEstimate.computeMillis)+' estimated compute'),
+      node('p',bb(orderEstimate.charged)+' earned · '+bb(orderEstimate.returned)+' returned'),
+      node('p','Uses the Coach hire history and the cost per attempt. Replaying a receipt adds no work.','sub'));
+  } else el('order-totals').textContent='Enter a valid cost per attempt.';
   if (inputs.some(field=>!field.value || !field.validity.valid)) {
     el('totals').textContent = 'Enter a whole value within each field’s limits.';
     return;
   }
   const s = estimate(Object.fromEntries(inputs.map(field=>[field.id,Number(field.value)])));
   el('totals').replaceChildren(node('small','Illustrative compute cost'),
-    node('strong',(s.costMillis/1000).toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:3}),'big'),
+    node('strong',usd(s.costMillis),'big'),
     node('p',s.hires.toLocaleString('en-GB')+' orders · '+s.runs.toLocaleString('en-GB')+' attempts'),
     node('small','Maximum earned in game','kicker block'),node('strong',bb(s.maximumBB),'big'),
     node('p','Whole clubs rounded down. Full delivery requires at least three successful attempts.','sub'));
 }
 el('cost').addEventListener('input',calculate);
+document.querySelector('[data-page="cost"]').addEventListener('click',calculate);
 calculate();
+
+// This screen cannot call any order mutation. The examples change only the
+// hypothetical conditions under which a manager reads the current order.
+const loads=__LOAD_CASES__;
+function showDigest(){
+  const viewer={...studyIdentity,active:true};
+  const coach={...studyCoach,active:true};
+  const situation=el('situation').value;
+  if(situation==='manager') viewer.epoch++;
+  if(situation==='wallet') viewer.appointee='manager-b';
+  if(situation==='coach') coach.epoch++;
+  const digest=weekDigest({
+    viewer,coach,order:order.snapshot(),minute:Number(el('minute').value),
+    load:Object.hasOwn(loads,situation)?loads[situation]:loads.ready,
+    player:situation==='transfer'?'gone':'sol'
+  });
+  const brief=el('actions'),history=el('sources');
+  brief.replaceChildren();
+  history.replaceChildren();
+  if(digest.reason){
+    brief.append(node('h2',digest.status),node('p',digest.reason,'notice error'));
+    return;
+  }
+  brief.append(node('small','For the appointed manager'),node('h2',digest.decisions[0].title));
+  for(const [i,decision] of digest.decisions.entries()){
+    if(i)brief.append(node('h3',decision.title,'block'));
+    brief.append(node('p',decision.body));
+  }
+  if(digest.draft) {
+    brief.append(node('small','Coach opinion · Advice only','block'),node('p',digest.draft,'report'));
+  }
+  history.append(node('h2','Recorded work'),
+    node('p',digest.delivered+' of '+digest.items.length+' delivered · '+digest.attempts+' attempt'+(digest.attempts===1?'':'s'),'sub'));
+  for(const item of digest.items){
+    const section=node('details','','line');
+    section.append(node('summary',item.name+' · '+item.state),
+      node('p',item.source,'sub'));
+    if(item.explanation)section.append(node('p',item.explanation));
+    history.append(section);
+  }
+  history.append(node('h3','Training places left','block'),
+    node('p',digest.capacity.club+' at Vale'+(digest.capacity.player===null?'':' · '+digest.capacity.player+' for Sol across clubs')),
+    node('p','Completed work and reservations share the allowance. The examples do not book places.','sub'));
+}
+for(const id of ['situation','minute'])el(id).onchange=showDigest;
+document.querySelector('[data-page="briefing"]').addEventListener('click',showDigest);

@@ -13,6 +13,17 @@ From `matchday` with Node 24, run `node studies/staff/build.mjs > staff-desk.htm
 
 Record role, viewport, navigation method, scenario, expected outcome, observed outcome and any confusing text. Never collect signing keys, personal club messages or live balances. Automated checks are separate from human sign-off.
 
+## Follow the same order through the week
+
+1. **Coach hire** — reserve the example, fail a delivery, replay the receipt and then deliver the first item. The failed attempt consumes compute but earns no BB.
+2. **Weekly briefing** — inspect the finishing plan’s evidence. Move the example clock from 16:59 to 17:00 GMT. The friendly team sheet locks separately from the end of the sample service week. No staff action can submit it.
+3. **Check exceptions** — compare protected rest, a full club, a prior reservation at another club and a player departure. Check a replacement coach, changed manager and switched wallet. These options change the hypothetical view only. Use the original hire screen to revoke the order itself.
+4. **Cost model** — compare the adoption estimate against the history of this one order. At 20 thousandths of a dollar per attempt, two attempts cost an illustrative USD 0.04. One delivered plan earns 300 test BB. Cancelling returns the remaining 300 to club income. Replaying a receipt adds no extra attempt.
+
+The build uses a temporary in-memory SQLite database and the existing training load reader to compute examples with shared club and player limits. The resulting page receives only capacity, rest and weight values. No booking or live database changes. The example Friday lock, owner budget and illustrative model cost remain design inputs. The fictional briefing filters role, appointment, club and week before projecting records. Every scenario is inspectable in the offline file. A production client must receive only the projection authorised on the server.
+
+Run `node --test test/staff-week.test.mjs test/staff-rehearsal.test.mjs integration/staff-study-browser.mjs` for the combined study. Live cost measurement, account isolation, prospective approvals and human comprehension still require separate evidence.
+
 ## Decisions to make
 
 - **What counts as delivery?** This example uses a 300 BB plan, 200 BB fixture review and 100 BB summary. Each earns its quoted amount once. A failure consumes compute but earns zero. Unused funds are released upon expiry, cancellation, revocation or owner change. An agent's own claim is insufficient proof in a real system.
