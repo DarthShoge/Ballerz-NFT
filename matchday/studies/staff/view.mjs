@@ -104,27 +104,41 @@ let selected;
 function showRole(chosen) {
   selected=chosen;
   for (const b of el('roles').children) b.setAttribute('aria-pressed',String(b.textContent===chosen.role));
-  const appointment={role:chosen.role,club:'Vale',appointee:'Demo',epoch:1};
-  const current={...appointment,active:true};
+  el('brief').replaceChildren();
+  el('trail').textContent='';
+  const desk=draftStudy(staff,staffBrief,chosen.role);
+  const original={'Appointed manager':'manager','Club owner':'owner','Editor':'editor'}[chosen.recipient];
+  const reference=desk.request(original);
+  const reader=el('reader').value;
+  const viewer=reader==='intended'?original:reader;
+  const event=el('exception').value;
+  el('stage').disabled=['normal','extra'].includes(event);
+  const mutation=()=>{
+    if(event==='rehired')desk.change('handover');
+    if(event!=='normal'&&event!=='extra')desk.change(event);
+  };
   const suggestion={draftFor:chosen.role};
-  switch (el('exception').value) {
-    case 'revoked': current.active=false;break;
-    case 'club': current.club='Moor End';break;
-    case 'extra': suggestion.command='Publish immediately';break;
-  }
-  let report;
-  try { report=staffBrief(appointment,current,suggestion); }
-  catch (e) {
-    el('brief').replaceChildren(node('h2','Draft withheld'),node('p',e.message,'notice error'));
+  if(event==='extra')suggestion.command='Publish immediately';
+  const queued=el('stage').value==='queued';
+  if(queued)mutation();
+  const prepared=desk.prepare(reference,'coach-1',suggestion);
+  if(!queued)mutation();
+  const report=desk.read(reference,viewer);
+  if(!report){
+    el('brief').append(node('h2','Draft withheld'),node('p','No current permission to show this draft.','notice error'));
+    el('trail').textContent=reader!=='intended'?'No draft or evidence shared.':
+      event==='extra'?'Unexpected instruction rejected before preparation.':
+      prepared?'Prepared earlier. Access failed on reopening.':'Stopped before staff could prepare the draft.';
     return;
   }
+  el('trail').textContent='Prepared and checked again on opening. Advice only.';
   el('brief').replaceChildren(
     node('small','For '+report.recipient),node('h2',chosen.role),
     node('p',report.draft,'report'),node('small','Evidence'),node('p',report.source),
-    node('small','Permitted records','kicker block'),node('p',chosen.reads),
+    node('small','Permitted records','kicker block'),node('p',report.reads),
     node('p',report.limit,'notice'));
 }
-el('exception').onchange=()=>showRole(selected);
+for(const field of ['exception','stage','reader'])el(field).onchange=()=>showRole(selected);
 for (const role of staff) {
   const button = node('button',role.role,'role');
   button.onclick = ()=>showRole(role);

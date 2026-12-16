@@ -13,6 +13,19 @@ From `matchday` with Node 24, run `node studies/staff/build.mjs > staff-desk.htm
 
 Record role, viewport, navigation method, scenario, expected outcome, observed outcome and any confusing text. Never collect signing keys, personal club messages or live balances. Automated checks are separate from human sign-off.
 
+## What happens to a draft during a handover?
+
+From **Staff roles**, choose the development coach. Each setting runs a new fictional example. No private club data belongs in this file.
+
+1. Compare the intended audience with a supporter or someone from another club. An unauthorised viewer gets no advice or source. The club owner does not inherit a manager’s private recommendations merely by owning the club.
+2. Select **New recipient appointed** after preparation. The original reader loses access and the successor cannot open the earlier draft. Change the timing to **While waiting for staff**. Preparation should now stop. Reappointing the same person does not revive a request.
+3. Check a staff replacement, a sale and a changed source record. Earlier requests cannot be reused. Compare the last minute before the illustrative cutoff with the cutoff itself.
+4. Choose the press officer, then try an extra command. Only a predefined draft based on the released result can be returned. Staff cannot forward a message, attribute a quote or publish. Ask the reviewer which evidence vanished and when they would request a fresh report.
+
+One study instance holds one reference for the current role and source. The tests request it 100 times per role and check that the prepared text is produced once. On invalidation the study drops both the draft and reference. In a real service, keep a separate record of who did what and when without logging the private draft itself. The offline exercise cannot deduplicate work across real devices or authorise a fee.
+
+Run `node --test test/staff-handover.test.mjs integration/staff-study-browser.mjs`. The exercise checks all seven roles before preparation and again when reading. It uses object identity inside a single process, fixed sample recipients, prewritten text and simulated events. The entire offline document is inspectable. It cannot enforce privacy, authenticate people or retrieve copies someone has already seen. A live design must verify each session, club, role, authority change, evidence revision and expiry on the server. It must clear previews on access changes, avoid retaining private content in links, logs or caches, and require separate human approvals for binding actions.
+
 ## Follow the same order through the week
 
 1. **Coach hire** — reserve the example, fail a delivery, replay the receipt and then deliver the first item. The failed attempt consumes compute but earns no BB.

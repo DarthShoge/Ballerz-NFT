@@ -3,6 +3,61 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {render} from '../studies/staff/build.mjs';
 
+test('the staff desk clears both the recommendation and its evidence on a handover',async t=>{
+  const browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
+  t.after(()=>browser.close());
+  for(const width of [320,390,1280]){
+    const page=await browser.newPage({viewport:{width,height:900}});
+    const errors=[];
+    page.on('request',request=>errors.push(request.url()));
+    page.on('pageerror',error=>errors.push(error.message));
+    page.setDefaultTimeout(3500);
+    await page.setContent(render());
+    await page.waitForSelector('#money tr');
+    await page.locator('[data-page="staff"]').press('Enter');
+    const brief=page.locator('#brief');
+    const check=async message=>{
+      assert.match(await brief.innerText(),/Draft withheld/);
+      assert.equal(await brief.locator('small,.report').count(),0);
+      assert.doesNotMatch(await brief.textContent(),/Reed|Vale|Friday|Lane|shortlist|wages|Sol|appointed manager/i);
+      assert.match(await page.innerText('#trail'),message);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    };
+    for(const button of await page.locator('.role').all()){
+      await button.press('Enter');
+      const original=await brief.innerText();
+      assert.ok(original.includes(await button.innerText()));
+      await page.selectOption('#exception','handover');
+      await check(/Access failed on reopening/);
+      await page.selectOption('#reader','successor');
+      await check(/No draft or evidence shared/);
+      await page.selectOption('#reader','intended');
+      await page.selectOption('#stage','queued');
+      await check(/Stopped before/);
+      await page.selectOption('#stage','prepared');
+      await page.selectOption('#exception','normal');
+      assert.equal(await brief.innerText(),original);
+    }
+    for(const situation of ['sale','replacement','rehired','evidence','club','revoked','expired']){
+      await page.selectOption('#exception',situation);
+      await check(/Access failed on reopening/);
+    }
+    await page.selectOption('#exception','last-minute');
+    assert.match(await brief.innerText(),/Reed opened/);
+    for(const viewer of ['other','supporter','successor']){
+      await page.selectOption('#reader',viewer);
+      await check(/No draft or evidence shared/);
+    }
+    await page.selectOption('#reader','intended');
+    await page.selectOption('#exception','extra');
+    await check(/Unexpected instruction/);
+    await page.locator('[data-page="hire"]').press('Enter');
+    assert.equal(await page.locator('#state').innerText(),'Proposed');
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
+});
+
 test('hire calendar separates manual days, club fees, failed work and provider limits',async t=>{
   const browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
   t.after(()=>browser.close());

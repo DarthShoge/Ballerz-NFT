@@ -14,7 +14,7 @@ export function render() {
   const calendar = source('calendar.mjs')
     .replace("import {GAME_WEEK_MS} from '../../src/world-clock.js';",'const GAME_WEEK_MS='+GAME_WEEK_MS+';')
     .replace("import {jobs,quote,rehearsal,orderCost} from './rehearsal.mjs';",'');
-  const code = [source('rehearsal.mjs'),calendar,view].join('\n');
+  const code = [source('rehearsal.mjs'),source('handover.mjs'),calendar,view].join('\n');
   if (/<\/script/i.test(code)) throw Error('Unexpected script boundary');
   const digest = createHash('sha256').update(code).digest('base64');
   return source('template.html')
