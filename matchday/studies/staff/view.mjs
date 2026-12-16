@@ -204,3 +204,42 @@ function showDigest(){
 }
 for(const id of ['situation','minute'])el(id).onchange=showDigest;
 document.querySelector('[data-page="briefing"]').addEventListener('click',showDigest);
+
+const choices=[
+  ['manual','Manual'],['complete','Full delivery'],['plan','Plan only'],
+  ['retry','Full after retries'],['outage','Six failures'],['revoked','Revoke after plan'],['arrears','Wage debt']
+];
+const pickers=Array.from({length:7},(_,i)=>{
+  const label=node('label','Day '+(i+1));
+  const select=node('select','');
+  for(const [value,name] of choices)select.add(new Option(name,value));
+  label.append(select);
+  el('dayChoices').append(label);
+  return select;
+});
+function forecast(){
+  const inputs=[...el('calendar').querySelectorAll('input')];
+  const out=el('breakdown');
+  out.replaceChildren();
+  if(inputs.some(input=>!input.validity.valid)){
+    el('forecast').textContent='Check the limits. Use whole amounts within each range.';
+    return;
+  }
+  const rows=calendar({income:6300,wages:1500,ownerCap:el('ownerCap').valueAsNumber,
+    managerCap:el('managerCap').valueAsNumber,attemptCap:el('attemptCap').valueAsNumber,
+    costMillis:20,computeCapMillis:el('computeCents').valueAsNumber*10,days:pickers.map(p=>p.value)});
+  const sum=key=>rows.reduce((s,r)=>s+r[key],0);
+  const usd=n=>'USD '+(n/1000).toFixed(2);
+  el('forecast').textContent=bb(sum('charged'))+' charged to club · '+bb(sum('returned'))+' returned · '+
+    sum('attempts')+' attempts · '+usd(sum('computeMillis'))+' provider cost · '+
+    bb(rows.at(-1).balance-1500)+' left after wages.';
+  for(const r of rows){
+    const detail=node('details','','line');
+    detail.append(node('summary','Day '+r.week+' · '+r.outcome+' · '+bb(r.charged)),
+      node('p',(r.blocker?r.blocker+' too low for the next step. ':'')+'Ends '+r.deadline.slice(0,10)+' at 00:00 GMT. '+r.delivered+' items delivered, '+
+        r.attempts+' attempts. '+usd(r.computeMillis)+' cost. '+bb(r.returned)+' returned.','sub'));
+    out.append(detail);
+  }
+}
+el('calendar').addEventListener('input',forecast);
+forecast();

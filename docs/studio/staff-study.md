@@ -24,6 +24,19 @@ The build uses a temporary in-memory SQLite database and the existing training l
 
 Run `node --test test/staff-week.test.mjs test/staff-rehearsal.test.mjs integration/staff-study-browser.mjs` for the combined study. Live cost measurement, account isolation, prospective approvals and human comprehension still require separate evidence.
 
+## How often would I hire a coach?
+
+Open **Hire calendar**. This is a separate experiment with seven explicit decisions. Each example game week lasts one real day. Dates are in GMT. The club starts with 6,300 test BB of income and protects 1,500 for wages. No grant or additional income enters the forecast. Every proposed hire needs 600 BB available even if only a plan is eventually delivered. A partial refund restores headroom for the next order. It never restores attempts.
+
+1. Leave all seven days manual. Check the club and provider totals are zero. Switching to Coach hire should leave its ledger unchanged.
+2. Choose **Full delivery**, **Revoke after plan** and **Full delivery** for the first three days. With the example manager limit of 1,200 BB, the first two cost 900 BB and return 300 BB. That leaves only 300 BB of the service budget. The third reservation needs 600.
+3. Raise the manager limit to 4,200 BB. Lower the provider limit to 10 US cents. The third day is now blocked by the cost of five earlier attempts. Change the first day to **Six failures**. Work stops after five attempts. The entire 600 BB reservation comes back and the provider still bears the cost. Try the same week manually.
+4. Compare seven full deliveries with seven days of retries. They deliver the same 21 items for 4,200 test BB. With the illustrative 2 US cents per attempt, retries double the cost from USD 0.42 to USD 0.84. The model assumes no cost for denied requests, hosting, support or manual play. Measure those separately.
+
+The owner and manager limits, the attempt cap and the compute ceiling each apply to the current day and six preceding days. This example allocates compute to one club. Multiple providers, simultaneous clubs, connected owners and real changes of authority would require shared enforcement. New appointments must never reset a budget. No scheduling or extra training slots are included in any option.
+
+Run `node --test test/staff-calendar.test.mjs integration/staff-study-browser.mjs` from `matchday`. The calculator also accepts 52 individual decisions. The tests check each rolling window in 200 mixed years. This projection assumes one week closes before the next one opens. See [the separate recovery study](staff-recovery.md) for competing operations.
+
 ## Decisions to make
 
 - **What counts as delivery?** This example uses a 300 BB plan, 200 BB fixture review and 100 BB summary. Each earns its quoted amount once. A failure consumes compute but earns zero. Unused funds are released upon expiry, cancellation, revocation or owner change. An agent's own claim is insufficient proof in a real system.

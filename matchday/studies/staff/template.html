@@ -73,6 +73,7 @@ footer{border-top:1px solid var(--line);padding:18px 0 26px;margin-top:32px}
 <button data-page="staff" aria-pressed="false">Staff roles</button>
 <button data-page="cost" aria-pressed="false">Cost model</button>
 <button data-page="briefing" aria-pressed="false">Weekly briefing</button>
+<button data-page="calendar" aria-pressed="false">Hire calendar</button>
 </nav><small>Offline design study</small></div></header>
 <main class="wrap">
 <div class="mast row"><strong>Harbour Vale FC</strong><small>Fictional club · No wallet or live payments</small></div>
@@ -159,6 +160,32 @@ footer{border-top:1px solid var(--line);padding:18px 0 26px;margin-top:32px}
 </div>
 <p class="sub block">These scenarios only change this preview. No order, permission, fixture or training record changes.</p>
 <div class="grid block"><div id="actions" aria-live="polite"></div><aside id="sources"></aside></div>
+</section>
+<section id="calendar" hidden>
+<small class="tag">05 / Cost comparison · One fictional club</small>
+<h1>Hire calendar</h1>
+<p class="lead">One game week lasts one real day. Compare seven separate decisions with doing the work yourself. Each paid example needs 600 test BB available up front. Manual play stays available every day.</p>
+<div class="grid block">
+<div>
+<h2>Set seven-day limits</h2>
+<p class="sub">Today and the six preceding days count. The lower BB limit wins. Provider costs count failed attempts too. There is no BB exchange rate.</p>
+<div class="calc">
+<label>Owner limit in BB<input id="ownerCap" type="number" min="0" max="1000000" value="4200" required></label>
+<label>Manager limit in BB<input id="managerCap" type="number" min="0" max="1000000" value="1200" required></label>
+<label>Attempt limit (0–42)<input id="attemptCap" type="number" min="0" max="42" value="42" required></label>
+<label>Provider limit in US cents<input id="computeCents" type="number" min="0" max="1000000" value="84" required></label>
+</div>
+<p class="sub block">Opening income is 6,300 BB including 1,500 protected for wages. Each attempt costs an illustrative 2 US cents. All examples are independent of Coach hire.</p>
+<h2 class="block">Plan 1–7 January 2026</h2>
+<p class="sub">Choose each day separately. No automatic renewal. Each example ends at midnight GMT.</p>
+<div id="dayChoices" class="calc"></div>
+</div>
+<aside>
+<h2>Seven real days</h2>
+<p id="forecast" class="block" role="status"></p>
+<div id="breakdown"></div>
+</aside>
+</div>
 </section>
 <footer class="sub">S19 · Proposed staff experience · Synthetic examples only · Reload to discard changes</footer>
 </main>

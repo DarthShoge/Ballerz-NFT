@@ -9,7 +9,12 @@ import {loadCases} from './capacity.mjs';
 export function render() {
   const source = name=>readFileSync(new URL(name,import.meta.url),'utf8').replaceAll('\r\n','\n');
   const view = source('view.mjs').replace('__LOAD_CASES__',()=>JSON.stringify(loadCases()));
-  const code = source('rehearsal.mjs') + '\n' + view;
+  // The offline page already includes rehearsal.mjs. Supply the production
+  // week length here so the calendar needs no imports from a file:// URL.
+  const calendar = source('calendar.mjs')
+    .replace("import {GAME_WEEK_MS} from '../../src/world-clock.js';",'const GAME_WEEK_MS='+GAME_WEEK_MS+';')
+    .replace("import {jobs,quote,rehearsal,orderCost} from './rehearsal.mjs';",'');
+  const code = [source('rehearsal.mjs'),calendar,view].join('\n');
   if (/<\/script/i.test(code)) throw Error('Unexpected script boundary');
   const digest = createHash('sha256').update(code).digest('base64');
   return source('template.html')

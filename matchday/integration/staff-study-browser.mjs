@@ -3,6 +3,55 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {render} from '../studies/staff/build.mjs';
 
+test('hire calendar separates manual days, club fees, failed work and provider limits',async t=>{
+  const browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
+  t.after(()=>browser.close());
+  for(const width of [320,390,1280]){
+    const page=await browser.newPage({viewport:{width,height:900}});
+    const issues=[];
+    page.on('pageerror',err=>issues.push(err.message));
+    page.on('request',req=>issues.push(req.url()));
+    page.setDefaultTimeout(3500);
+    await page.setContent(render());
+    await page.waitForSelector('#money tr');
+    await page.locator('[data-page="calendar"]').press('Enter');
+    const read=()=>page.locator('#forecast').innerText();
+    const pick=(i,value)=>page.getByRole('combobox',{name:'Day '+i,exact:true}).selectOption(value);
+    const checkWidth=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    await checkWidth();
+    assert.match(await read(),/0 BB charged to club · 0 BB returned · 0 attempts · USD 0.00/);
+    await pick(1,'complete');
+    await pick(2,'revoked');
+    await pick(3,'complete');
+    assert.match(await read(),/900 BB charged to club · 300 BB returned · 5 attempts · USD 0.10/);
+    const daily=page.locator('#breakdown summary');
+    assert.match(await daily.nth(2).innerText(),/BB limit/);
+    await daily.nth(2).press('Enter');
+    assert.match(await page.locator('#breakdown').innerText(),/Manager budget too low/);
+    await page.locator('#managerCap').fill('4200');
+    assert.match(await daily.nth(2).innerText(),/Completed/);
+    await page.locator('#computeCents').fill('10');
+    assert.match(await daily.nth(2).innerText(),/Compute limit/);
+    await pick(1,'outage');
+    assert.match(await read(),/0 BB charged to club · 600 BB returned · 5 attempts · USD 0.10/);
+    await daily.first().press('Enter');
+    assert.match(await page.locator('#breakdown').innerText(),/Provider budget too low/);
+    assert.match(await page.locator('#breakdown').innerText(),/Ends 2026-01-02 at 00:00 GMT/);
+    await checkWidth();
+    for(const bad of ['','-1','2.5','43']){
+      await page.locator('#attemptCap').fill(bad);
+      assert.match(await read(),/Check the limits/);
+      assert.equal(await daily.count(),0);
+    }
+    await page.locator('#attemptCap').fill('0');
+    assert.match(await read(),/0 BB charged to club · 0 BB returned · 0 attempts/);
+    await page.locator('[data-page="hire"]').press('Enter');
+    assert.equal(await page.locator('#state').innerText(),'Proposed');
+    assert.deepEqual(issues,[]);
+    await page.close();
+  }
+});
+
 test('weekly briefing reflects the same receipts and clears stale evidence on every preview change',async t=>{
   const browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
   t.after(()=>browser.close());
