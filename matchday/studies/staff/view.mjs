@@ -1,0 +1,149 @@
+// Included after rehearsal.mjs in the offline document.
+const el = id => document.getElementById(id);
+const bb = n => n.toLocaleString('en-GB') + ' BB';
+function node(tag, text, css='') {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  element.className = css;
+  return element;
+}
+function row(label, value) {
+  const tr = node('tr','');
+  tr.append(node('th',label),node('td',value,'amount'));
+  return tr;
+}
+for (const button of document.querySelectorAll('[data-page]')) {
+  button.addEventListener('click',()=>{
+    for (const tab of document.querySelectorAll('[data-page]')) {
+      const current = tab === button;
+      tab.setAttribute('aria-pressed',String(current));
+      el(tab.dataset.page).hidden = !current;
+    }
+  });
+}
+
+const scenarios = {
+  ready:{}, manager:{}, restricted:{income:1650}, debt:{arrears:200}, cap:{budget:450}
+};
+let order, last;
+function paint(message, error=false) {
+  const s = order.snapshot();
+  el('total').textContent = bb(quote);
+  el('jobs').replaceChildren(...jobs.map((job,i)=>{
+    const item = node('div','','row line');
+    const detail = node('div','');
+    detail.append(node('strong',job.name),node('p',i<s.delivered?'Delivered':job.source,'sub'));
+    item.append(detail,node('span',bb(job.fee),'amount'));
+    return item;
+  }));
+  el('state').textContent = s.state;
+  el('available').textContent = bb(s.available);
+  el('money').replaceChildren(...[
+    ['Protected wages',s.wages],['Wage arrears',s.arrears],['Restricted grant',s.grant],
+    ['Owner budget',s.budget],['Still reserved',s.held],['Platform fee earned',s.charged],['Returned to club',s.returned]
+  ].map(([label,value])=>row(label,bb(value))));
+  el('weekly').replaceChildren(...s.entries.map(e=>{
+    const li = node('li',e.name+' · '+bb(e.amount));
+    if (e.reason) li.append(node('p',e.source+' — '+e.reason,'sub'));
+    return li;
+  }));
+  el('counts').textContent = s.delivered+' of 3 items delivered · '+s.attempts+' of 6 attempts used';
+  el('approve').disabled = s.state !== 'Proposed';
+  for (const key of ['deliver','fail','cancel','revoke','transfer','expire']) {
+    el(key).disabled = s.state!=='Active' || (['deliver','fail'].includes(key) && s.attempts>=6);
+  }
+  el('retry').disabled = !last;
+  el('status').textContent = message;
+  el('status').classList.toggle('error',error);
+}
+function reset() {
+  order = rehearsal(scenarios[el('scenario').value]);
+  last = null;
+  paint('Review the quote. Only eligible club income can be reserved.');
+}
+el('scenario').onchange = reset;
+el('reset').onclick = reset;
+function action(id, fn) {
+  el(id).onclick = ()=>{
+    try { paint(fn()); }
+    catch (e) { paint(e.message,true); }
+    if (el(id).disabled) {
+      const next = ['deliver','cancel','reset'].find(key=>!el(key).disabled);
+      el(next).focus({preventScroll:true});
+    }
+  };
+}
+action('approve',()=>{
+  order.approve(el('scenario').value==='manager'?'manager':'owner',quote);
+  return 'Reservation made. No fee earned until delivery.';
+});
+for (const [id,outcome] of [['deliver','delivered'],['fail','failed']]) {
+  action(id,()=>{
+    const s = order.snapshot();
+    const attempt = [jobs[s.delivered].id,outcome,'attempt-'+s.attempts];
+    const next = order.deliver(...attempt);
+    last = attempt;
+    if (next.state==='Completed') return 'All items delivered. No automatic renewal.';
+    if (next.attempts===6) return 'Attempt limit reached. End the week or cancel to release the balance.';
+    return outcome==='failed'?'Attempt failed. No fee charged.':'Delivered once. Check the receipt or cancel remaining work.';
+  });
+}
+action('retry',()=>{
+  order.deliver(...last);
+  return 'Duplicate receipt recognised. No second charge or attempt.';
+});
+for (const [id,event] of Object.entries({cancel:'Cancelled',revoke:'Appointment revoked',transfer:'Owner changed',expire:'Expired'})) {
+  action(id,()=>{
+    const s = order.stop(event);
+    return event+'. '+bb(s.returned)+' released to the original club. No further work permitted.';
+  });
+}
+reset();
+
+let selected;
+function showRole(chosen) {
+  selected=chosen;
+  for (const b of el('roles').children) b.setAttribute('aria-pressed',String(b.textContent===chosen.role));
+  const appointment={role:chosen.role,club:'Vale',appointee:'Demo',epoch:1};
+  const current={...appointment,active:true};
+  const suggestion={draftFor:chosen.role};
+  switch (el('exception').value) {
+    case 'revoked': current.active=false;break;
+    case 'club': current.club='Moor End';break;
+    case 'extra': suggestion.command='Publish immediately';break;
+  }
+  let report;
+  try { report=staffBrief(appointment,current,suggestion); }
+  catch (e) {
+    el('brief').replaceChildren(node('h2','Draft withheld'),node('p',e.message,'notice error'));
+    return;
+  }
+  el('brief').replaceChildren(
+    node('small','For '+report.recipient),node('h2',chosen.role),
+    node('p',report.draft,'report'),node('small','Evidence'),node('p',report.source),
+    node('small','Permitted records','kicker block'),node('p',chosen.reads),
+    node('p',report.limit,'notice'));
+}
+el('exception').onchange=()=>showRole(selected);
+for (const role of staff) {
+  const button = node('button',role.role,'role');
+  button.onclick = ()=>showRole(role);
+  el('roles').append(button);
+}
+showRole(staff[0]);
+
+function calculate() {
+  const inputs = [...el('cost').querySelectorAll('input,select')];
+  if (inputs.some(field=>!field.value || !field.validity.valid)) {
+    el('totals').textContent = 'Enter a whole value within each field’s limits.';
+    return;
+  }
+  const s = estimate(Object.fromEntries(inputs.map(field=>[field.id,Number(field.value)])));
+  el('totals').replaceChildren(node('small','Illustrative compute cost'),
+    node('strong',(s.costMillis/1000).toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:3}),'big'),
+    node('p',s.hires.toLocaleString('en-GB')+' orders · '+s.runs.toLocaleString('en-GB')+' attempts'),
+    node('small','Maximum earned in game','kicker block'),node('strong',bb(s.maximumBB),'big'),
+    node('p','Whole clubs rounded down. Full delivery requires at least three successful attempts.','sub'));
+}
+el('cost').addEventListener('input',calculate);
+calculate();

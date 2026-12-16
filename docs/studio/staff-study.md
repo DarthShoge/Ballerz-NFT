@@ -1,0 +1,37 @@
+# Staff desk playtest
+
+**Design exercise** · [#246](https://github.com/DarthShoge/Ballerz-NFT/issues/246), [#115](https://github.com/DarthShoge/Ballerz-NFT/issues/115), [#130](https://github.com/DarthShoge/Ballerz-NFT/issues/130) and [S19](backlog.md#s19). The [founder decisions](founder-rules.md#the-first-ai-staff-appointment--direction-agreed) retain manual play, bounded coaching and human approval. All prices, quotas, cost assumptions and delivery terms below are proposals.
+
+## Run a private walkthrough
+
+From `matchday` with Node 24, run `node studies/staff/build.mjs > staff-desk.html` in a UTF-8 shell. In Windows PowerShell use `node studies/staff/build.mjs | Set-Content -Encoding utf8 staff-desk.html`. Open the resulting file locally. There is no server, model call, live authorisation or financial action. Reloading discards the sample ledger. Anyone with this file can inspect every fictional role.
+
+1. **Owner.** Reserve 600 test BB. Fail one attempt, replay its receipt, deliver the first item and cancel. Earned fees should be 300 BB, with 300 released to club income. An opening 900 available leaves 600. Check that wages and the grant are unchanged.
+2. **Manager.** Try reserving funds without spending rights. Try the owner with debt, a short budget and restricted funds. Record whether the reason is clear before proceeding.
+3. **Staff.** Compare seven appointments. Identify the evidence, audience and forbidden action for each. Switch to a revoked appointment, another club or a suggestion containing an extra command. Ask an editor to identify the evidence behind the press draft.
+4. **Producer.** Compare three calls and six calls over a real week. Change the order count and cost. Keep the model's units separate. Record whether staff time saved justifies the proposed cost.
+
+Record role, viewport, navigation method, scenario, expected outcome, observed outcome and any confusing text. Never collect signing keys, personal club messages or live balances. Automated checks are separate from human sign-off.
+
+## Decisions to make
+
+- **What counts as delivery?** This example uses a 300 BB plan, 200 BB fixture review and 100 BB summary. Each earns its quoted amount once. A failure consumes compute but earns zero. Unused funds are released upon expiry, cancellation, revocation or owner change. An agent's own claim is insufficient proof in a real system.
+- **Which clock?** One game week lasts one real day. At 600 BB per game week, seven separately approved orders cost up to 4,200 BB per club. A seven-real-day bundle for 600 BB would collect one seventh as much for the same 21 delivered items. Quote the period and absolute deadline explicitly.
+- **How much compute?** For 80 clubs at 25% adoption, 20 clubs opting in daily over seven days place 140 orders. Three attempts per order at an illustrative USD 0.020 cost USD 8.40. Six cost USD 16.80 for the same maximum 84,000 BB of completed service. All failures earn zero BB. Measure actual inference, hosting and support costs separately. No BB exchange rate is assumed.
+- **What can a paid tier offer?** Compare manual training, on-demand advice and separately authorised scheduling of named players. Preserve the same six club slots, two player slots, scouting evidence and rest constraints across staff changes. The current experiment only produces examples of advice. All alternatives without a hired agent remain available.
+- **Whose money?** Test owner-approved, unrestricted income after wage protection and an explicit budget. The sample has no provider payout or agent salary. Do not enable third-party splits until the platform can identify conflicts, prevent connected-party grant extraction and reconcile payments and disputes.
+
+## Before implementing a paid service
+
+The study models one in-memory order. It cannot prove a wallet signature, the truth of a delivery, transaction finality, prompt safety or isolation between real clubs. Its suggestion boundary accepts a known identifier for a predefined draft only. The HTML contains no private data. Never authorise a live operation using its actor strings, inputs or balances.
+
+| Boundary | Required implementation evidence |
+| --- | --- |
+| Quote and ownership | Verify a human signature over club, owner epoch, named provider, work, maximum BB, funding source, deadline and cancellation terms. Recheck owner, budget, arrears and restrictions at acceptance. |
+| Funding and replay | Use a stable order identity across wallet changes, durable reservations and a distinct receipt per deliverable. Race concurrent writers, simulate dropped replies and reconcile finalized records before retry. Reject conflicting payloads. |
+| Coach access | Resolve authority from the current server record and recheck before each action. Use the existing training scheduler, shared slots and player identity across loans. Exercise locked rest days, departure and changing manager midweek. |
+| Isolation and output | Retrieve only role-authorised evidence. Validate generated suggestions as data, never commands. Keep private shortlists, concerns and hidden potential out of public material. Require independent publication approval. |
+| End of service | Stop queued work at revocation or expiry. Reconcile any earlier confirmed delivery. Release only the undelivered amount once to the original source. Test a sale while a receipt is pending. |
+| Operating cost | Limit attempts per order and aggregate usage per club and provider. Measure denied requests, retries and failed work. Test manual fallback during outage. |
+
+Run `node --test test/staff-rehearsal.test.mjs` and `node --test integration/staff-study-browser.mjs` after installing locked dependencies and Chromium. Before any funded release, require the existing signed runtime, validator, Devnet and independent review gates for actual payment paths.
