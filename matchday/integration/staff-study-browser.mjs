@@ -3,6 +3,48 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {render} from '../studies/staff/build.mjs';
 
+test('capacity comparison separates first plans, completed orders and returned BB',async t=>{
+  const browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
+  t.after(()=>browser.close());
+  for(const width of [320,390,851,1280]){
+    const page=await browser.newPage({viewport:{width,height:920}});
+    const issues=[];
+    page.on('pageerror',e=>issues.push(e.message));
+    page.on('request',r=>issues.push(r.url()));
+    page.setDefaultTimeout(3500);
+    await page.setContent(render());
+    await page.waitForSelector('#money tr');
+    await page.locator('[data-page="demand"]').press('Enter');
+    const fits=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    const panels=page.locator('#comparison .sheet');
+    const plans=()=>page.locator('#comparison progress').evaluateAll(bars=>bars.map(b=>b.value));
+    assert.equal(await panels.count(),4);
+    assert.deepEqual(await plans(),[0,64,0,72,0,72,0,72]);
+    assert.match(await page.innerText('#effect'),/64 in arrival order and 72/);
+    await page.getByLabel('Costs and unused attempts · Shared retry limit').press('Enter');
+    assert.match(await panels.last().innerText(),/first eight clubs · 14/);
+    assert.match(await panels.last().innerText(),/230 attempts · 10 unused · USD 4\.60/);
+    assert.match(await panels.last().innerText(),/43,200 BB earned · 4,800 BB returned/);
+    await fits();
+    await page.selectOption('#pattern','healthy');
+    assert.deepEqual(await plans(),[8,72,8,72,6,72,8,72]);
+    assert.match(await panels.nth(2).innerText(),/Full orders · 0 in the test group/);
+    assert.equal(await page.locator('#comparison details[open]').count(),0);
+    await page.selectOption('#capacity','480');
+    await page.selectOption('#pattern','interruption');
+    assert.deepEqual(await plans(),[8,72,8,72,0,72,6,72]);
+    await page.selectOption('#grouping','separate');
+    assert.deepEqual(await plans(),[8,72,8,72,8,72,8,72]);
+    await page.selectOption('#capacity','0');
+    assert.deepEqual(await plans(),Array(8).fill(0));
+    await fits();
+    await page.locator('[data-page="hire"]').press('Enter');
+    assert.equal(await page.locator('#state').innerText(),'Proposed');
+    assert.deepEqual(issues,[]);
+    await page.close();
+  }
+});
+
 test('the staff desk clears both the recommendation and its evidence on a handover',async t=>{
   const browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
   t.after(()=>browser.close());
