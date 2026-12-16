@@ -118,8 +118,31 @@ footer{border-top:1px solid var(--line);padding:18px 0 26px;margin-top:32px}
 <p class="notice">Revoking an appointment stops pending work. Only an authorised human can bind a contract, spend, sign a team sheet or publish an attributed answer.</p>
 </div>
 <aside><div class="sheet" aria-live="polite" id="brief"></div>
-<label>Try an exception<select id="exception"><option value="normal">Current appointment</option><option value="revoked">Revoked appointment</option><option value="club">Different club</option><option value="extra">Extra command inside the draft</option></select></label>
-<p class="sub">This demonstration accepts a predefined draft for the current role. Changing the appointment or adding instructions should block it.</p></aside>
+<label>Try an exception<select id="exception">
+<option value="normal">Current appointment</option>
+<option value="revoked">Revoked appointment</option>
+<option value="replacement">Staff member replaced</option>
+<option value="club">Different club</option>
+<option value="sale">Club changes hands</option>
+<option value="handover">New recipient appointed</option>
+<option value="rehired">Original recipient reappointed</option>
+<option value="evidence">Source record corrected</option>
+<option value="last-minute">One minute before cutoff</option>
+<option value="expired">At the cutoff</option>
+<option value="extra">Extra command inside the draft</option>
+</select></label>
+<label>When does the change happen?<select id="stage">
+<option value="prepared">After preparation</option>
+<option value="queued">While waiting for staff</option>
+</select></label>
+<label>Who tries to read it?<select id="reader">
+<option value="intended">Original recipient</option>
+<option value="successor">Successor</option>
+<option value="supporter">Supporter</option>
+<option value="other">Person at another club</option>
+</select></label>
+<p id="trail" class="notice" role="status"></p>
+<p class="sub">Each change starts a separate example. Returning to the original settings cannot restore an actual appointment. No draft is sent, signed or published.</p></aside>
 </section>
 <section id="cost" hidden class="grid">
 <div><small class="tag">03 / Sensitivity test</small><h1>What does it cost?</h1>
