@@ -83,6 +83,8 @@ test('the HTTP gate covers every game page, asset and API before dispatch',async
   }
   for(const path of ['/home.js','/ground.svg','/manager-context.js','/api/office'])
     assert.equal((await fetch(origin+path)).status,401);
+  assert.equal((await fetch(origin+'/api/division')).status,401);
+  assert.equal((await login.request(origin+'/api/division')).status,404);
   for(const page of paths){
     assert.equal(await (await fetch(origin+'/'+page)).text(),gate);
     const game=await login.request(origin+'/'+page);

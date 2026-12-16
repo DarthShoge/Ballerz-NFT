@@ -103,4 +103,5 @@ async function refresh(){
     $('notice').textContent='Season unavailable. Checking your saved game again shortly…';
   }finally{if(!opening)setTimeout(refresh,5000);}
 }
-refresh();
+if($('division-link'))refresh();
+else $('notice').textContent='The Coast League runs on its own playtest server. Open your saved league link to continue.';

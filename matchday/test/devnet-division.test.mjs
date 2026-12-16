@@ -36,10 +36,12 @@ test('signed free club plays all 18 rounds, including return legs, restarts and 
     const {fixture}=await open();
     assert.ok(fixture);
     assert.equal((await open()).fixture,fixture);
+    let receivedAt=1711111111000+round*86400000;
     const match=async(path='',body)=>{
+      receivedAt+=1700;
       const response=await fixtureApi(new Request(origin+'/api/fixtures/'+fixture+path,{
         headers:{authorization:'Bearer club'},method:path?'POST':'GET',body:JSON.stringify(body)
-      }),store,{wallet,playtest:true});
+      }),store,{wallet,playtest:true,receivedAt});
       assert.equal(response.status,200);
       return response.json();
     };
@@ -59,7 +61,7 @@ test('signed free club plays all 18 rounds, including return legs, restarts and 
     division.settle();
     assert.equal((await view()).completed,round-1);
     for(let step=0;!model.result && step<24;step++)model=await match('/fast-forward');
-    assert.ok(model.result);
+    assert.ok(model.result,'Round '+round+' still in '+model.live?.phase+' at '+model.live?.second);
     const report=ctx.office.report(wallet,id,'division',fixture);
     assert.equal(report.away,game.sides[1]==='manager');
     assert.equal(model.plans[1].tactic,start.teams.find(t=>t.id===model.clubs[1].id).style);

@@ -168,7 +168,6 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     let path=url.pathname==='/'?'/index.html':url.pathname;
-    if(path==='/division.html' && !division){res.writeHead(404).end();return;}
     // Preserve match and invitation links issued before manager home.
     if(path==='/index.html' && url.searchParams.has('fixture'))path='/practice.html';
     if(!session && !entryAssets.has(path)){
