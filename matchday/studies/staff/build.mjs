@@ -5,10 +5,13 @@ import {pathToFileURL} from 'node:url';
 import {GAME_WEEK_MS} from '../../src/world-clock.js';
 import {clubLimit,playerLimit} from '../../src/training-load.js';
 import {loadCases} from './capacity.mjs';
+import {demandExamples} from './demand.mjs';
 
 export function render() {
   const source = name=>readFileSync(new URL(name,import.meta.url),'utf8').replaceAll('\r\n','\n');
-  const view = source('view.mjs').replace('__LOAD_CASES__',()=>JSON.stringify(loadCases()));
+  const view = source('view.mjs')
+    .replace('__LOAD_CASES__',()=>JSON.stringify(loadCases()))
+    .replace('__DEMAND_CASES__',()=>JSON.stringify(demandExamples()));
   // The offline page already includes rehearsal.mjs. Supply the production
   // week length here so the calendar needs no imports from a file:// URL.
   const calendar = source('calendar.mjs')

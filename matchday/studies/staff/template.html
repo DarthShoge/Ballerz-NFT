@@ -65,6 +65,15 @@ footer{border-top:1px solid var(--line);padding:18px 0 26px;margin-top:32px}
 @media(max-width:800px){.grid{grid-template-columns:1fr;gap:20px}aside{border:0;border-top:1px solid var(--line);padding:18px 0 0}.mast{padding:15px 0}.sheet{padding:15px}nav button{padding:9px 7px}header .row{gap:14px}header small{font-size:10px}.amount{white-space:normal}.roles{grid-template-columns:1fr 1fr}.calc{gap:0 10px}select{font-size:14px}}
 @media(min-width:801px){#hire aside{position:sticky;align-self:start;top:12px}}
 @media(max-width:400px){.roles,.calc{grid-template-columns:1fr}.buttons button{width:100%}}
+.demand-options,#comparison{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#comparison{grid-template-columns:repeat(2,minmax(0,1fr))}
+#comparison progress{display:block;width:100%;height:17px;accent-color:#235643}
+#comparison details{margin-top:13px}
+#comparison summary{font-weight:650;cursor:pointer}
+#comparison details[open] summary{margin-bottom:12px}
+#comparison summary:focus-visible{outline-color:#235643}
+#comparison h2{font-size:24px;margin-bottom:8px}
+@media(max-width:850px){.demand-options,#comparison{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -74,6 +83,7 @@ footer{border-top:1px solid var(--line);padding:18px 0 26px;margin-top:32px}
 <button data-page="cost" aria-pressed="false">Cost model</button>
 <button data-page="briefing" aria-pressed="false">Weekly briefing</button>
 <button data-page="calendar" aria-pressed="false">Hire calendar</button>
+<button data-page="demand" aria-pressed="false">Service capacity</button>
 </nav><small>Offline design study</small></div></header>
 <main class="wrap">
 <div class="mast row"><strong>Harbour Vale FC</strong><small>Fictional club · No wallet or live payments</small></div>
@@ -209,6 +219,28 @@ footer{border-top:1px solid var(--line);padding:18px 0 26px;margin-top:32px}
 <div id="breakdown"></div>
 </aside>
 </div>
+</section>
+<section id="demand" hidden>
+<small class="tag">06 / One game week · Fictional orders</small>
+<h1>Who gets a plan?</h1>
+<p class="lead">Eighty clubs request the same three reports. The first eight are the test group. Try a service failure and check how many of the next 72 clubs miss out.</p>
+<div class="demand-options">
+<label>First eight clubs<select id="pattern">
+<option value="healthy">Normal service</option>
+<option value="interruption">First attempt fails</option>
+<option value="outage" selected>All attempts fail</option>
+</select></label>
+<label>Test group control<select id="grouping">
+<option value="linked">Shared controller</option>
+<option value="separate">Independent clubs</option>
+</select></label>
+<label>Available attempts<select id="capacity">
+<option>0</option><option>40</option><option>80</option><option>160</option><option selected>240</option><option>480</option>
+</select></label>
+</div>
+<p class="notice" id="effect" role="status"></p>
+<div id="comparison"></div>
+<p class="sub block">A complete order takes three successful attempts. The first success delivers a plan. All orders expire at the same time. Failed calls use capacity and earn no fee. Each club reserves an illustrative 600 test BB. Each call costs an assumed USD 0.02.</p>
 </section>
 <footer class="sub">S19 · Proposed staff experience · Synthetic examples only · Reload to discard changes</footer>
 </main>

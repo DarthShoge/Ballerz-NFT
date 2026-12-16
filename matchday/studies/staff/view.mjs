@@ -257,3 +257,51 @@ function forecast(){
 }
 el('calendar').addEventListener('input',forecast);
 forecast();
+
+const demandRows=__DEMAND_CASES__;
+const policies=new Map([
+  ['arrival',['Arrival order','Finish one club before starting the next.']],
+  ['club',['One turn each','All clubs get a turn before any second attempt.']],
+  ['shared',['Shared limit','Clubs under one controller share six attempts in total.']],
+  ['retries',['Shared retry limit','Only retries count against the shared six.']]
+]);
+function reach(section,label,count,limit){
+  const caption=label+' · '+count+' of '+limit;
+  const graph=node('progress','');
+  graph.max=limit;
+  graph.value=count;
+  graph.setAttribute('aria-label',section.querySelector('h2').textContent+' · '+label);
+  graph.setAttribute('aria-valuetext',count+' of '+limit);
+  section.append(node('p',caption,'block'),graph);
+}
+function compareService(){
+  const capacity=Number(el('capacity').value);
+  const selected=demandRows.filter(r=>r.pattern===el('pattern').value&&
+    r.linked===(el('grouping').value==='linked')&&r.capacity===capacity);
+  const output=el('comparison');
+  output.replaceChildren();
+  el('effect').textContent='';
+  if(selected.length!==policies.size)return;
+  const arrival=selected.find(r=>r.policy==='arrival');
+  const rounds=selected.find(r=>r.policy==='club');
+  el('effect').textContent='Other clubs receiving a first plan · '+arrival.otherPlans+
+    ' in arrival order and '+rounds.otherPlans+' with one turn each. Check the full orders too.';
+  for(const result of selected){
+    const [name,description]=policies.get(result.policy);
+    const panel=node('div','','sheet');
+    panel.append(node('h2',name),node('p',description,'sub'));
+    reach(panel,'Test group with a plan',result.cohortPlans,8);
+    reach(panel,'Other clubs with a plan',result.otherPlans,72);
+    const details=node('details','');
+    const summary=node('summary','Costs and unused attempts');
+    summary.setAttribute('aria-label','Costs and unused attempts · '+name);
+    details.append(summary,
+      node('p',result.calls+' attempts · '+result.unused+' unused · USD '+(result.calls*0.02).toFixed(2)+' provider cost'),
+      node('p','Attempts used by the first eight clubs · '+result.cohortCalls),
+      node('p',bb(result.charged)+' earned · '+bb(result.returned)+' returned'));
+    panel.append(node('p','Full orders · '+result.cohortComplete+' in the test group, '+result.otherComplete+' elsewhere.','sub block'),details);
+    output.append(panel);
+  }
+}
+el('demand').addEventListener('change',compareService);
+compareService();
