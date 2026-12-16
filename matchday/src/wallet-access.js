@@ -6,7 +6,7 @@ import {ed25519} from '@noble/curves/ed25519';
 const nonce=()=>randomBytes(32).toString('hex');
 const lifetime=3600, challengeSeconds=120;
 
-export function walletAccess(clock=Date.now,version=()=>0){
+export function walletAccess(clock=Date.now,version=()=>0,manager){
   const challenges=new Map(),sessions=new Map();
   function prune(map,now){
     for(const [key,item] of map){
@@ -47,6 +47,7 @@ export function walletAccess(clock=Date.now,version=()=>0){
         const data=JSON.parse(body);
         if(path==='/api/auth/challenge'){
           const wallet=data.wallet;
+          if(manager && wallet!==manager)return deny(403);
           if(typeof wallet!=='string' || wallet.length<32 || wallet.length>44)return deny(400);
           const key=bs58.decode(wallet);
           if(key.length!==32 || ed25519.ExtendedPoint.fromHex(key,false).isSmallOrder())return deny(400);

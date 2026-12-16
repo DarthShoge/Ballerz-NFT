@@ -300,9 +300,10 @@ function scoreboard() {
     : '';
   const fixtureLabel = schedule
     ? (schedule.competition==='league'?'League':'Scheduled playtest')+' · Year '+schedule.gameDate.year+' / Week '+schedule.gameDate.week+' / Day '+schedule.gameDate.day
-    : 'Friendly';
+    : model.division?'Devnet league · Round '+model.division.round:'Friendly';
   const teams=model.clubs.map((club,i)=>{
-    const info='<div><span class="team-sub">'+(i && model.computerAway?'Away · Computer':i?'Away':'Home')+'</span><div class="team-name">'+esc(club.name)+'</div></div>';
+    const venue=(model.division?.visitor?!i:i)?'Away':'Home';
+    const info='<div><span class="team-sub">'+venue+(i && model.computerAway?' · Computer':'')+'</span><div class="team-name">'+esc(club.name)+'</div></div>';
     return '<div class="team '+(i?'away':'home')+'">'+(i?crest(i)+info:info+crest(i))+'</div>';
   });
   const played = result ?? model.live;
@@ -342,11 +343,12 @@ function heading() {
     action = button("kickoff-now", "Kick off now");
   }
   if(model.result && model.clubReport && model.friendlySquad==='first team')
-    action='<a class="secondary" href="'+esc(reportPath(model.clubs[model.side].id,'friendly',id))+'">Club player ratings</a> '+action;
-  if(model.friendlySquad)action='<a class="secondary" href="'+esc(matchesPath(model.clubs[model.side].id))+'">Club matches</a> '+action;
+    action='<a class="secondary" href="'+esc(reportPath(model.clubs[model.side].id,model.division?'division':'friendly',id))+'">Club player ratings</a> '+action;
+  if(model.division)action='<a class="secondary" href="/division.html">League table</a> '+action;
+  else if(model.friendlySquad)action='<a class="secondary" href="'+esc(matchesPath(model.clubs[model.side].id))+'">Club matches</a> '+action;
   const recent=getStored(localStorage,scope+"last");
-  return '<div class="page-heading"><div><div class="eyebrow">'+(model.friendlySquad?'Club friendly · '+esc(model.friendlySquad):active()?'Ballerz football':'Practice · Demo players')+'</div><h1>Match centre</h1></div><div>'+action+'</div></div>'+
-    (model.friendlyRatingVersion===1 && !model.live && !model.result?
+  return '<div class="page-heading"><div><div class="eyebrow">'+(model.division?'Devnet league · Season 1':model.friendlySquad?'Club friendly · '+esc(model.friendlySquad):active()?'Ballerz football':'Practice · Demo players')+'</div><h1>Match centre</h1></div><div>'+action+'</div></div>'+
+    (!model.division && model.friendlyRatingVersion===1 && !model.live && !model.result?
       '<p class="hint">Friendly playtest · Both teams use the same match scale. Club attributes stay unchanged.'+
       (model.friendlyMovementVersion===2?' Wide midfielders support earlier. Wingers drop closer to the ball during build-up.':'')+
       (model.computerAway?' Eastport starts in a pressing 4-4-2.':'')+'</p>':'')+
@@ -821,7 +823,7 @@ function shotMap(shots, selection) {
       style="left:${100 * (x + 4) / 113}%;top:${100 * (y + 4) / 76}%;--dot-size:${size}px"></button>`;
   }).join("");
   return `<figure class="shot-map">
-    <figcaption><h3>Shot map</h3><p class="hint">Home attack right · Away attack left · Filled marks are goals</p></figcaption>
+    <figcaption><h3>Shot map</h3><p class="hint">${model.division?.visitor?'Away attack right · Home attack left':'Home attack right · Away attack left'} · Filled marks are goals</p></figcaption>
     <div class="report-pitch" role="group" aria-label="Shots on the pitch">
       <svg viewBox="0 0 113 76" preserveAspectRatio="none" aria-hidden="true">
         <path d="M4 4h105v68H4z M56.5 4v68 M4 17.84h16.5v40.32H4 M109 17.84H92.5v40.32H109

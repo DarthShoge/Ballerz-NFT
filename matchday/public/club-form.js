@@ -3,7 +3,7 @@ import {localTime} from './club-time.js';
 
 const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
 const link=(text,href)=>Object.assign(el('a',text),{href});
-const name={friendly:'Friendly',league:'League',cup:'Opening cup'};
+const name={friendly:'Friendly',league:'League',cup:'Opening cup',division:'Coast League'};
 const score=s=>s?s.join(' – '):'No official score';
 export const reportPath=(club,kind,fixture)=>matchesPath(club)+'&'+new URLSearchParams({kind,fixture});
 
@@ -33,7 +33,7 @@ export function formTable(club,kind){
 export function formOptions(select,club){
   const previous=select.value;
   select.replaceChildren(new Option('Squad overview',''));
-  for(const kind of ['league','cup','friendly']){
+  for(const kind of ['division','league','cup','friendly']){
     const count=(club.form??[]).filter(game=>game.kind===kind).length;
     if(count)select.add(new Option(name[kind]+' · '+count+(count===1?' game':' games'),kind));
   }
@@ -46,7 +46,7 @@ export function playerForm(club,player,label){
   const box=el('div','','player-form');
   if(!games.length){box.hidden=true;return box;}
   if(label)box.append(el('strong',label));
-  for(const kind of ['league','cup','friendly']){
+  for(const kind of ['division','league','cup','friendly']){
     const rows=games.filter(r=>r.kind===kind);
     if(!rows.length)continue;
     const part=el('details');

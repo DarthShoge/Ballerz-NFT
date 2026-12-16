@@ -50,6 +50,7 @@ function view(id, state, side, time, after, playtest, includeTactics) {
       i===side && state.officeHome ? (i===0?state.officeSelection:state.awaySelection)??defaultPlan(club) : defaultPlan(club)),
     ...(includeTactics ? tacticCatalog : {}), id, side, joined: Boolean(state.computerAway || state.awayClub || state.managers[1]),
     computerAway: Boolean(state.computerAway),
+    ...(state.division && {division:state.division}),
     ready: state.plans.map(Boolean), result: recordedMatchReport(state.result), teamSheetLocked,
     ...(state.appearanceReceipt ? {appearanceReceipt:state.appearanceReceipt} : {}),
     schedule: schedule ?? null, live,
@@ -161,7 +162,7 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
     const data=view(id, state, side, receivedAt, after, playtest, !url.searchParams.has('after'));
     if(home || away){
       data.clubs=[{...data.clubs[0],...home},{...data.clubs[1],...away}];
-      if(state.result && store.office.starters?.reports?.has(side===0?state.officeClub:state.awayClub,'friendly',id))
+      if(state.result && store.office.starters?.reports?.has(side===0?state.officeClub:state.awayClub,state.division?'division':'friendly',id))
         data.clubReport=true;
       if(state.friendlyRatings)data.friendlyRatingVersion=state.friendlyRatings.version;
       if(state.friendlyRatings?.movement===2)data.friendlyMovementVersion=2;

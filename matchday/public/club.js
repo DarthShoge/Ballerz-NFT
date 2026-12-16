@@ -96,6 +96,8 @@ function sign(c,action,params={}){
         history.replaceState(null,'','#squad-'+team.id);
         focusSection('squad-'+team.id);
         status.append(' Your first team is ready. ',Object.assign(el('a','Open my first team'),{href:squadPath(team.id)}));
+        if(document.getElementById('division-link'))
+          status.prepend(Object.assign(el('a','Play my league'),{href:'/division.html'}),' · ');
       }
     }
     if(action==='confirm'){

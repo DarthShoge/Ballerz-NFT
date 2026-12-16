@@ -41,7 +41,8 @@ function render(data){
     result:['Match complete','Your latest match against '+sheet?.opponent+' has finished.','View result'],
     active:['First team','Review your players, academy reserves and upcoming matches.','Manage squad']
   };
-  const [label,guide,action]=instructions[state];
+  const league=$('division-link') && team?.active && !c.frozen;
+  const [label,guide,action]=league?['Coast League','Your league is saved on this computer. View the table and play your next match.','Open Devnet league']:instructions[state];
   const squadNav=document.querySelector('.club-nav a[data-team]');
   squadNav.hidden=!team || c.frozen;
   document.querySelector('.club-nav a[href^="/club.html"]').href=c?destination(c):'/club.html';
@@ -49,7 +50,7 @@ function render(data){
   $('role').textContent=[label,tag].filter(Boolean).join('  /  ');
   $('identity').textContent=title;
   $('guidance').textContent=guide;
-  $('next').href=url;
+  $('next').href=league?'/division.html':url;
   $('next').textContent=action;
   $('next').setAttribute('aria-label',action);
   $('switch').replaceChildren();
