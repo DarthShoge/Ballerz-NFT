@@ -1,6 +1,7 @@
 // Render sample outcomes at build time. No browser script, RPC connection or live records.
 import {pathToFileURL} from 'node:url';
 import {meetings,pairStudy,promiseStudy,talkStudy} from './scenarios.mjs';
+import {independentReports,pairedReports,selectiveReports} from './exposure.mjs';
 
 const profiles=[
   ['Sol Vale','Youth prospect','Other players','Minutes with the first team',
@@ -84,6 +85,21 @@ function groupPanel(){
       'No team meeting. Handle concerns privately.')+'</p>';
   })+'<p>Leadership is specific to this squad. When the captain leaves, a successor receives the open topic only. No meeting resolves an individual promise.</p>';
 }
+function opportunityPanel(){
+  const percent=x=>(100*x).toFixed(1)+'%';
+  const estimates=[3,6,18].map(n=>[n+' independent observations',independentReports(n,0.65,3)]);
+  estimates.push(['Three pairs with a weaker second source',pairedReports(0.65,0.5,0)]);
+  return '<p>Imagine two players with the same chance of a favourable report. One plays three times and the other plays eighteen. Should one be more likely to improve simply because more people observed them?</p>'+
+    '<p>This study assumes a 65% chance of a favourable report and one point per three net signals. The weaker second source is a coin flip. These figures describe hypothetical groups, never an individual player.</p>'+
+    cards(estimates,([label,row])=>tag(label)+'<h3>'+percent(row.gain)+' chance of a gain</h3>'+
+      '<p>'+percent(row.flat)+' unchanged · '+percent(row.loss)+' chance of a loss</p>')+
+    '<aside>At even odds, six independent reports produce a two-point change '+percent(pairedReports(0.5,0.5,0).two)+
+      ' of the time. When each second report merely repeats its partner, this rises to '+percent(pairedReports(0.5,0.5,1).two)+
+      '. Would the two reports be independent in a real club?</aside>'+
+    '<h3>Who picks the evidence?</h3><p>At even odds, six reports fixed in advance give a '+percent(independentReports(6,0.5,3).gain)+
+      ' chance of a gain. Keeping only the best six after seeing all eighteen raises that to '+percent(selectiveReports(0.5).gain)+'.</p>'+
+    '<p>Try two planned observations in each six-fixture window. Treat missing evidence as an incomplete review. No player is changed by this example.</p>';
+}
 export function render(){
   return layout('Inside the dressing room',tag('Private manager rehearsal')+
     '<p>Four players face a difficult week in an alternative season. Choose how to speak to them, then check which commitments survive a loan, transfer or change of manager.</p>'+
@@ -97,7 +113,8 @@ export function render(){
       const pair=pairStudy('leo',manager);
       return tag(pair.trust)+'<h3>'+(i?'New manager':'Manager who gave Leo his debut')+'</h3><p>'+clean(pair.reason)+'</p>';
     })+'<p>Neither appointment imports a former club’s private records. Club commitments continue independently of personal trust.</p>')+
-    panel('06 · Respond to a press question','<p>“Which players went to the captain?”</p><aside>Withhold individual concerns, relationships and all private observations. A press officer can prepare a factual draft for the editor.</aside><p>'+clean(statement)+'</p>'));
+    panel('06 · Respond to a press question','<p>“Which players went to the captain?”</p><aside>Withhold individual concerns, relationships and all private observations. A press officer can prepare a factual draft for the editor.</aside><p>'+clean(statement)+'</p>')+
+    panel('07 · Does playing more skew a review?',opportunityPanel()));
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   const [audience,...extra]=process.argv.slice(2);
