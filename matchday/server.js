@@ -12,6 +12,7 @@ import { listingApi, openListingDesk } from './src/manager-listings.js';
 import { loanApi, openLoanDesk } from './src/loan-desk.js';
 import { buyerReviewApi } from './src/buyer-review.js';
 import { walletAccess } from './src/wallet-access.js';
+import { readDemoKey } from './scripts/devnet-demo-key.mjs';
 
 const configuredEpoch = process.env.WORLD_START_UTC;
 const configuredStart = configuredEpoch === undefined ? null : Date.parse(configuredEpoch);
@@ -20,8 +21,23 @@ if (configuredEpoch !== undefined && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\
 }
 const dataDir = new URL('./data/', import.meta.url);
 mkdirSync(dataDir, {recursive:true});
-const fixtureFile = process.env.FIXTURE_DB || fileURLToPath(new URL('fixtures.sqlite', dataDir));
+const divisionDir=process.env.BALLERZ_DIVISION_DIR;
+const divisionWallet=process.env.BALLERZ_DIVISION_MANAGER;
+if(divisionDir || divisionWallet){
+  if(!divisionDir || !divisionWallet || process.env.FIXTURE_DB || process.env.BALLERZ_LOAN_OPERATOR ||
+    process.env.BALLERZ_LISTING_SPONSOR || (process.env.HOST || '127.0.0.1')!=='127.0.0.1')
+    throw Error('Use an isolated loopback division with a dedicated directory and manager.');
+}
+const fixtureFile = divisionDir?join(divisionDir,'division.sqlite'):
+  process.env.FIXTURE_DB || fileURLToPath(new URL('fixtures.sqlite', dataDir));
 const db = openStore(fixtureFile);
+const division=divisionDir && db.division({wallet:divisionWallet,payer:readDemoKey(divisionDir,'payer'),
+  rpc:new Connection('https://api.devnet.solana.com',{commitment:'finalized',disableRetryOnRateLimit:true})});
+if(division){
+  const publish=()=>division.publish().catch(()=>console.warn('Division receipt pending. Will reconcile on Devnet.'));
+  publish();
+  setInterval(publish,10000).unref();
+}
 const loanDesk = process.env.BALLERZ_LOAN_OPERATOR ? openLoanDesk(process.env.BALLERZ_LOAN_OPERATOR,fixtureFile) : null;
 const sponsorFile = process.env.BALLERZ_LISTING_SPONSOR;
 let listingDesk;
@@ -79,7 +95,7 @@ const web3 = createRequire(import.meta.url).resolve('@solana/web3.js');
 assets.set('/vendor/wallet-standard.js',{data:readFileSync(new URL('wallets.js',import.meta.resolve('@wallet-standard/app'))),type:'application/javascript'});
 assets.set('/vendor/solana.js',{data:readFileSync(join(web3,'..','index.iife.min.js')),type:'application/javascript'});
 
-const access=walletAccess(Date.now,db.office.version);
+const access=walletAccess(Date.now,db.office.version,divisionWallet);
 const entryAssets=new Set(['/sign-in.css','/sign-in.js','/sign-in-message.js','/loan-wallet.js',
   '/listing-wallet.js','/vendor/solana.js','/vendor/wallet-standard.js']);
 const server = http.createServer(async (req, res) => {
@@ -117,6 +133,12 @@ const server = http.createServer(async (req, res) => {
       const headers=new Headers(req.headers);
       headers.delete('cookie');
       const request = new Request(url, {method:req.method, headers, body: parts.length ? Buffer.concat(parts) : undefined});
+      if(url.pathname==='/api/division'){
+        if(!division){res.writeHead(404).end();return;}
+        const reply=await division.api(request,session);
+        res.writeHead(reply.status,Object.fromEntries(reply.headers)).end(await reply.text());
+        return;
+      }
       if(url.pathname==='/api/listings' && url.searchParams.has('seller') && url.searchParams.get('seller')!==session.wallet){
         res.writeHead(403).end();return;
       }
@@ -160,6 +182,7 @@ const server = http.createServer(async (req, res) => {
       const local=['/index.html','/club.html','/squad.html','/role-planner.html','/market.html','/matches.html'].includes(path);
       const bar='<link rel="stylesheet" href="/session.css"><script type="module" src="/session.js"></script></head>'+
         '<body data-wallet="'+wallet+'" data-expires="'+expires+'"><aside id="wallet-session">'+
+        (division?'<a href="/division.html" id="division-link">Devnet league</a>':'')+
         '<span>'+(local?'Local test':'Devnet')+'</span><span title="'+wallet+'">'+wallet.slice(0,5)+'…'+wallet.slice(-5)+'</span>'+
         '<button type="button" id="sign-out" disabled>Sign out</button></aside>';
       data=data.toString().replace(/<\/head>\s*<body>/i,bar);
@@ -185,6 +208,7 @@ const port = Number(process.env.PORT || 4173), host = process.env.HOST || '127.0
     running = true;
     try {
       await playDueFixtures(db);
+      division?.settle();
       db.office.starters.due();
       db.office.league.due();
     } catch (error) {

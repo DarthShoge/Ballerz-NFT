@@ -18,7 +18,16 @@ export function fixtures(season,starts,fields,neutral){
   const n=neutral?4:10;
   check(fields.length===(neutral?20:8) && fields.every(c=>c.length===n) &&
     new Set(fields.flat()).size===80 && Number.isSafeInteger(starts));
-  return fields.flatMap((ids,division)=>{
+  return fields.flatMap((ids,division)=>pairings(season,starts,ids,division,neutral));
+}
+
+export function divisionDraw(season,ids){
+  check(ids.length===10 && new Set(ids).size===10);
+  return pairings(season,0,ids,0,false).map(({id,round,sides})=>({id,round:round+1,sides}));
+}
+
+function pairings(season,starts,ids,division,neutral){
+    const n=ids.length;
     const circle=ids.slice(),games=[];
     for(let r=0;r<n-1;r++){
       for(let i=0;i<n/2;i++){
@@ -34,7 +43,6 @@ export function fixtures(season,starts,fields,neutral){
       circle.splice(1,0,circle.pop());
     }
     return games;
-  });
 }
 
 export function standings(ids,games){

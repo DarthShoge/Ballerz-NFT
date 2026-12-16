@@ -12,6 +12,7 @@ import { sportingRegister } from './sporting-register.js';
 import { retirementPilot } from './retirement.js';
 import { intakeReports } from './intake-supply.js';
 import { rankedIntake } from './ranked-intake.js';
+import { devnetDivision } from './devnet-division.js';
 
 export function openStore(filename,clock=Date.now) {
   const db = new DatabaseSync(filename);
@@ -39,6 +40,7 @@ export function openStore(filename,clock=Date.now) {
   const office=clubOffice(db,clock,treasury);
   return {
     treasury,office,training:weeklyTraining(db,clock),
+    division:config=>devnetDivision(db,office,config),
     registration,
     careers,
     intake: intakeReports(db,clock),
@@ -100,8 +102,8 @@ export function openStore(filename,clock=Date.now) {
           // Pre-activation previews and older demo fixtures have no registered
           // squad snapshot. Finish them without attributing form to the club.
           if(old.officeHome?.active && (!old.awayClub || old.officeAway?.active))
-            office.starters.reports.record(id,'friendly',now,fixtureRosters(old),old.plans,state.result,
-              [old.officeClub,old.awayClub]);
+            office.starters.reports.record(id,old.division?'division':'friendly',now,fixtureRosters(old),old.plans,state.result,
+              [old.officeClub,old.awayClub],old.division?.visitor);
           db.exec('COMMIT');return true;
         }catch(e){db.exec('ROLLBACK');throw e;}
       }

@@ -12,7 +12,8 @@ export function clubMatches(db,club) {
     json_extract(state,'$.plans[0].formation') IS NOT NULL homeReady,
     json_extract(state,'$.plans[1].formation') IS NOT NULL awayReady,
     EXISTS(SELECT 1 FROM office_reports r WHERE r.club=? AND r.kind='friendly' AND r.fixture=fixtures.id) report
-    FROM fixtures WHERE json_extract(state,'$.officeClub')=? OR json_extract(state,'$.awayClub')=? ORDER BY rowid DESC`);
+    FROM fixtures WHERE json_extract(state,'$.division') IS NULL AND
+    (json_extract(state,'$.officeClub')=? OR json_extract(state,'$.awayClub')=?) ORDER BY rowid DESC`);
   return (id,wallet)=>rows.all(id,id,id).flatMap(row=>{
     const visitor=row.away===id;
     const rival=row.away && club(visitor?row.home:row.away);

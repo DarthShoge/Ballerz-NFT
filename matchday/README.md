@@ -2,6 +2,18 @@
 
 Manager home uses the signed-in wallet to resume registration, select a club and review its squad, inbox, fixtures and wallet. The separate **Practice match** opens a demo where two managers take charge of Northbank Athletic and Eastport Rovers. Each club has 17 fictional players. Inspect their attributes, pick an XI, and decide where each player goes with and without the ball. Watch both halves on the live 2D pitch and make touchline decisions as the server plays the match.
 
+## Coast League playtest
+
+[Playtest #255](https://github.com/DarthShoge/Ballerz-NFT/issues/255) runs a private season for one manager on loopback. Set `BALLERZ_DIVISION_MANAGER` to the manager's **public** Solana address and `BALLERZ_DIVISION_DIR` to a private, persistent directory outside the checkout. Provision a dedicated low-balance Devnet test key as `payer.json` there. Never point this at a sponsor or personal wallet. Leave the fixture, loan operator and listing sponsor overrides unset. Start `node server.js` and visit `/division.html`. The optional `BALLERZ_PLAYTEST_CONTROLS=1` enables ten-minute jumps.
+
+1. Sign in, reserve an available name, register and select **Use free squad**. Choose **Play my league** or **Devnet league**.
+2. **Pick team** takes a snapshot of your active squad. Lock the XI in Match centre. The manager appears on the left for both legs. The league table and reports use the venue from the draw.
+3. Return to **League table** after full time. All five scores count once. Select any completed round to reopen the result. A live match continues while the server runs. The next round waits until you choose to play.
+
+The same directory, manager and signer resume the same season across restarts. Shut down the server before copying the entire directory for backup. Treat the backup as private. The local SQLite file holds the club, 90 fixtures, match state and receipts. Losing the file loses the save. This generated division is separate from the opening cup and the funded competition. It awards no BB or contractual minutes.
+
+The worker sends one signed Memo per draw or completed round to public Solana Devnet. It publishes only `ballerz:division:v1:` and the SHA-256 of the exact UTF-8 JSON under **Receipt data**. Round records include the previous hash. The signed bytes are persisted before broadcast. On interruption the worker checks the original signature and resends only those bytes while valid. If the signature expires without a confirmed outcome, pause publication and reconcile the stored signature on Devnet. Never delete a pending row to force another charge. Play can continue locally during an outage. A finalized memo verifies a commitment to the record, while simulation and storage remain local.
+
 ## Play with your club
 
 [Manager setup and navigation](https://github.com/DarthShoge/Ballerz-NFT/issues/223) follow the [club identity decision](../docs/adr/0014-club-identity-and-custody.md).

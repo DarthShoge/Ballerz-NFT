@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>League · Ballerz</title>
+  <link rel="stylesheet" href="/matchday.css">
+  <link rel="stylesheet" href="/division.css">
+  <script type="module" src="/division.js"></script>
+</head>
+<body>
+  <header class="mast"><div class="wrap mast-inner">
+    <a class="brand" href="/"><i class="brandmark" aria-hidden="true"></i>Ballerz<span>.</span></a>
+    <nav><a href="/">Manager home</a> <a href="/club.html">Club office</a></nav>
+  </div></header>
+  <main class="wrap division">
+    <p class="eyebrow">Season 1 · Single manager playtest</p>
+    <h1>Coast League</h1>
+    <p role="status" id="notice">Loading your season…</p>
+    <div id="season" hidden>
+      <section class="lead">
+        <div><strong id="stage"></strong><h2 id="opponent"></h2><p id="guide"></p></div>
+        <div id="actions"></div>
+      </section>
+      <div class="columns">
+        <section class="card">
+          <h2>League table</h2>
+          <table><thead><tr><th>#</th><th>Club</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr></thead>
+            <tbody id="table"></tbody></table>
+          <p>Three points for a win, one for a draw. Ties go to goal difference, goals scored and then draw order.</p>
+        </section>
+        <section class="card">
+          <label for="round">Fixtures &amp; results</label>
+          <select id="round"></select>
+          <div id="games"></div>
+          <h3>Solana Devnet</h3>
+          <div id="proof"></div>
+          <p>Saved on this computer. Only a hash of the draw and each round goes on chain. No BB payouts or wallet charges.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

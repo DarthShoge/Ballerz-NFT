@@ -13,6 +13,7 @@ import { ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_PROGRAM_ID, createTransferCheckedIns
 import { appearanceBatch, treasuryAddresses, fundTreasury } from '../src/devnet-settlement.js';
 import { approveFixture } from '../src/fixture-appearance.js';
 import { fixtureApi } from '../src/fixtures.js';
+import { divisionValidator } from './division-validator.mjs';
 import { openStore } from '../src/local-store.js';
 import { cancelCurrentListing, purchaseListing } from '../src/player-transfer.js';
 import { signTrial, setupTransferTrial, settleTrial, submitSigned } from '../scripts/transfer-trial.mjs';
@@ -107,6 +108,7 @@ test('matchday payouts against a fresh Solana validator', {timeout:1_140_000}, a
     fromPubkey:faucet.publicKey,toPubkey:payer.publicKey,lamports:2_000_000_000
   })),[faucet],{commitment:'finalized'});
   assert.equal(await rpc.getBalance(payer.publicKey,'finalized'),2_000_000_000);
+  await t.test('division memo finalizes once on the validator',()=>divisionValidator(rpc,payer));
   await fundTreasury(rpc,payer,accounts);
   async function balances() {
     return Promise.all([accounts.vault,...accounts.clubs].map(async key =>

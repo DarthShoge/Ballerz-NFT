@@ -9,7 +9,7 @@ import {requireClub as check} from './club-names.js';
 const counters=['minutes','goals','assists','saves','shots','chancesCreated','completedPasses','passes','regains'];
 const stats=['possession','shots','onTarget','xg','completedPasses','saves','corners','fouls'];
 const count=n=>Number.isSafeInteger(n) && n>=0;
-const kinds=['friendly','cup','league'];
+const kinds=['friendly','cup','league','division'];
 
 // Versioned incident and shot sequences share one fixture-local numbering.
 // Delivery to the two clubs cannot allocate a second award.
@@ -126,13 +126,14 @@ export function clubReports(db){
   const read=db.prepare('SELECT doc FROM office_reports WHERE club=? AND kind=? AND fixture=?');
   const recent=db.prepare('SELECT doc FROM office_reports WHERE club=? AND kind=? ORDER BY at DESC,rowid DESC LIMIT 5');
   // The caller owns the same immediate transaction as the first final result.
-  function record(fixture,kind,at,teams,plans,result,clubs){
+  function record(fixture,kind,at,teams,plans,result,clubs,visitor=false){
     if(!result?.engineVersion || (result.kind && !['abandoned','double-abandonment'].includes(result.kind)))return false;
     if(result.kind)check(validStoppage(result));
     for(const [side,id] of clubs.entries()){
       if(!id)continue;
       check(teams[side].id===id);
       const report=matchReport(fixture,kind,at,teams,plans,result,side);
+      if(kind==='division')report.away=visitor;
       insert.run(id,fixture,kind,at,JSON.stringify(report));
     }
     return true;
