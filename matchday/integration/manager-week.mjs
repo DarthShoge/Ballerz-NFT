@@ -11,6 +11,7 @@ import {Keypair} from '@solana/web3.js';
 import {ed25519} from '@noble/curves/ed25519';
 import {chromium} from 'playwright';
 import {walletLogin} from './wallet-login.mjs';
+import {serverEnv} from '../test-support/isolated-server.js';
 import {demoKey} from '../scripts/devnet-demo-key.mjs';
 import {rounds} from '../public/desk-model.js';
 
@@ -32,7 +33,7 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
     const delta=start+day*86400000+seconds*1000-Date.now();
     const code='const real=Date.now;Date.now=()=>real()+('+delta+');globalThis.fetch=async()=>{throw Error("offline")}';
     server=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(code),'server.js'],{
-      env:{...process.env,HOST:'127.0.0.1',PORT:'0',BALLERZ_DIVISION_DIR:dir,BALLERZ_DIVISION_MANAGER:wallet,
+      env:{...serverEnv(),BALLERZ_DIVISION_DIR:dir,BALLERZ_DIVISION_MANAGER:wallet,
         BALLERZ_COAST_RECRUITMENT:'1',BALLERZ_PLAYTEST_CONTROLS:'1'},stdio:['ignore','pipe','inherit']});
     stopped=once(server,'close');
     const [line]=await Promise.race([once(server.stdout,'data'),stopped.then(()=>{throw Error('Startup failed.');})]);
