@@ -90,7 +90,14 @@ export function coastRecovery(root,wallet,signer,clock=Date.now){
       const next=inspect(temp,wallet,signer,true);
       const slot=join(dest,next.season+'-'+new Date(now).getUTCDay()+'.sqlite');
       if(previous)follows(previous.record,next);
-      if(stat(slot))follows(inspect(slot,wallet,signer),next);
+      // Across a restart the most recent copy can have a different weekday.
+      // Check the fixed seven slots before accepting the first replacement.
+      if(!previous || previous.path!==slot || problem){
+        for(let weekday=0;weekday<7;weekday++){
+          const path=join(dest,next.season+'-'+weekday+'.sqlite');
+          if(stat(path))follows(inspect(path,wallet,signer),next);
+        }
+      }else if(stat(slot))follows(inspect(slot,wallet,signer),next);
       renameSync(temp,slot);
       temp=null;
       previous={path:slot,id:fingerprint(slot),record:next};
