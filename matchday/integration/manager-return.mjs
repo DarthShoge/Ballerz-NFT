@@ -10,6 +10,80 @@ import {squadPath,marketPath} from '../public/squad-links.js';
 import {marketTerms} from '../public/market-terms.js';
 import {clubPlaytest} from './club-playtest.mjs';
 
+test('free club · save a private comparison, leave, check the actual friendly and prepare the next XI',async t=>{
+  const {origin,manager,store,restart}=await clubPlaytest(t,undefined,{playtest:true});
+  const own=await manager('Loch Vale',390),rival=await manager('Stonebridge',1360);
+  const {page}=own;
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const reason='Start the reserve to see how he handles crosses';
+  const play=async()=>{
+    await page.goto(origin+'/matches.html#club='+own.id);
+    await button('Play club friendly').press('Enter');
+    await button('Compare starters').waitFor();
+    return new URL(page.url()).searchParams.get('fixture');
+  };
+  const save=async text=>{
+    await page.getByLabel('Private reason').fill(text);
+    const reply=page.waitForResponse(r=>r.url().includes('/api/selection?')&&r.request().method()==='POST');
+    await page.getByRole('button',{name:/^Save decision · /}).press('Enter');
+    const response=await reply;
+    assert.equal(response.status(),200);
+    await page.locator('.comparison-room').waitFor({state:'detached'});
+    return (await response.json()).note;
+  };
+  const fixture=await play(),url=page.url();
+  const read=id=>JSON.parse(store.read(id).state);
+  await button('Compare starters').press('Enter');
+  await page.locator('.comparison-room button').filter({hasText:/^Try /}).press('Enter');
+  const note=await save(reason);
+  assert.ok(!read(fixture).plans[0]);
+  const path='/api/selection?club='+own.id+'&fixture='+fixture;
+  for(const club of [own,rival]){
+    const result=await club.request(origin+path);
+    assert.equal(result.status,club===own?200:409);
+    assert.equal((await result.text()).includes(reason),club===own);
+  }
+  await page.reload();
+  await button('Compare starters').press('Enter');
+  await page.getByText(reason,{exact:true}).waitFor();
+  await button('Close').press('Enter');
+  await page.getByRole('button',{name:/Lock team sheet/}).press('Enter');
+  for(let i=0;i<24;i++){
+    const response=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/fast-forward'));
+    await page.locator('[data-action="fast-forward"]').click();
+    if((await (await response).json()).result)break;
+  }
+  await button('Selection review').waitFor();
+  const game=read(fixture);
+  assert.ok(game.result && game.plans[0].xi.includes(note.chosen));
+  assert.ok(!JSON.stringify(game).includes(reason));
+  await page.goto('about:blank');
+  await restart();
+  assert.equal((await own.request(origin+path)).status,401);
+  await page.goto(url);
+  await page.getByRole('button',{name:/Connect Solflare/}).click();
+  await button('Selection review').press('Enter');
+  const first=page.locator('.selection-evidence .evidence').first();
+  await first.getByText('Started',{exact:true}).waitFor();
+  const player=own.current().squad.players.find(p=>p.id===note.chosen);
+  assert.equal(await first.locator('h3').innerText(),player.name);
+  const line=own.current().form.find(g=>g.fixture===fixture).players.find(p=>p.id===note.chosen);
+  assert.ok((await first.innerText()).includes(line.minutes+' minutes'));
+  await button('Close').press('Enter');
+  const next=await play();
+  assert.notEqual(next,fixture);
+  await button('Compare starters').press('Enter');
+  await page.locator('.prior-note').getByText(reason,{exact:true}).waitFor();
+  assert.ok((await page.getByRole('link',{name:'View evidence'}).getAttribute('href')).includes(fixture));
+  await button('Keep '+player.name).press('Enter');
+  await button('Compare starters').press('Enter');
+  const follow=await save('Give him another chance after his first start');
+  assert.equal(follow.chosen,note.chosen);
+  assert.ok(!read(next).plans[0]);
+  assert.deepEqual(own.signed,[]);
+  assert.ok(own.current().squad.players.every(p=>!p.mint));
+});
+
 test('missed striker · a closed link gives only the buying club a read-only path back to cover',async t=>{
   const cleanup=[];
   const {ctx,seller,buyer,market,command}=tradingClubs({after:fn=>cleanup.push(fn)},{start:Date.now()-2*day-1000});
