@@ -76,6 +76,9 @@ export async function openSelection({model,plan,catalog,starter,alternative=null
   document.body.append(modal);
   modal.onclose=()=>{
     modal.remove();
+    // Native dialogs restore focus synchronously. Only repair lost focus
+    // when a redraw removed the trigger. Respect any newer keyboard choice.
+    if(document.activeElement!==document.body)return;
     (trigger.isConnected?trigger:document.querySelector('[data-action="comparison"]'))?.focus({preventScroll:true});
   };
   modal.showModal();
