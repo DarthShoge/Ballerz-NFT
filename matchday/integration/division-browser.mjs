@@ -106,6 +106,7 @@ for(const draft of [false,true])test('private division from registration through
     await page.getByText(/150,000 BB written off/).waitFor();
     await page.goto(origin);
     await button('Pick team').waitFor();
+    await page.getByText('Team sheet locks when you confirm the XI').waitFor();
     await screen('desk-mobile');
     await button('Menu').click();
     await link('Finances').click();
@@ -158,6 +159,7 @@ for(const draft of [false,true])test('private division from registration through
   await stop();
   page=await start();
   await page.goto(origin);
+  if(draft)await page.getByText('Team sheet locked · Match in progress').waitFor();
   await link('Open Devnet league').click();
   await link('Resume match').click();
   assert.equal(new URL(page.url()).searchParams.get('fixture'),id);
@@ -181,6 +183,11 @@ for(const draft of [false,true])test('private division from registration through
   if(draft){
     await page.goto(origin);
     await page.locator('.mark-W,.mark-D,.mark-L').first().waitFor();
+    await page.getByText('Since your last visit').waitFor();
+    assert.ok((await page.locator('.changes a').first().getAttribute('href')).includes(id));
+    const markers=await page.evaluate(()=>JSON.stringify(localStorage));
+    assert.doesNotMatch(markers,/Hazel Bay|Try more pace/);
+    assert.ok(!markers.includes(wallet));
     await page.setViewportSize({width:1400,height:1020});
     await screen('result');
     await page.locator('.rail .entry').first().click();

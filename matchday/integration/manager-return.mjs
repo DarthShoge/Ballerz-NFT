@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {chromium} from 'playwright';
+import {walletLogin} from './wallet-login.mjs';
+import {setup,activeClub,a,b,m,addr} from '../test-support/club-office.mjs';
+import {squadPath} from '../public/squad-links.js';
+
+test('manager home · selected appointment, deadlines, reload, stale links, revocation and wallet disconnect',async t=>{
+  const ctx=setup(t,Date.now());
+  const own=activeClub(ctx,a,'Gable Park'),other=activeClub(ctx,b,'Hill Lane');
+  ctx.act(b,'appoint',{role:'manager',wallet:addr(a)},other.id);
+  ctx.act(a,'join',{role:'manager'},other.id);
+  const server=spawn(process.execPath,['server.js'],{
+    env:{...process.env,HOST:'127.0.0.1',PORT:'0',FIXTURE_DB:ctx.file},stdio:['ignore','pipe','inherit']});
+  const done=once(server,'close');
+  let browser;
+  try{
+    const [line]=await Promise.race([once(server.stdout,'data'),done.then(()=>{throw Error('No server.');})]);
+    const url=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+    browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
+    const login=await walletLogin(url,a);
+    const page=await login.page(browser,{viewport:{width:390,height:844}});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.setDefaultTimeout(10000);
+    const current=club=>page.locator('#identity').filter({hasText:club.name}).waitFor();
+    const signIn=()=>page.getByText('Manager sign-in',{exact:true}).waitFor();
+    await page.goto(url);
+    await current(own);
+    await page.getByLabel('Current club').selectOption(other.id);
+    await current(other);
+    await page.getByRole('button',{name:'Brief',exact:true}).press('Enter');
+    await page.locator('#important').filter({hasText:/Team sheet locks/}).waitFor();
+    assert.ok(await page.locator('#messages').isVisible());
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await page.reload();
+    await current(other);
+    assert.equal(await page.locator('#view [aria-pressed=true]').innerText(),'Brief');
+    assert.equal(await page.locator('#changes').innerText(),'');
+    const player=other.squad.players[0];
+    const roster=url+squadPath(other.id,player.id);
+    await page.goto(roster);
+    await page.locator('#profile h2').filter({hasText:player.name}).waitFor();
+    await page.goto(url+squadPath(other.id,'departed'));
+    await page.getByText('Player unavailable').waitFor();
+    await page.goto(url+squadPath('expired',player.id));
+    await page.getByText(/No available squad/).waitFor();
+    assert.equal(await page.locator('#rows tr').count(),0);
+    await page.goto(url);
+    await current(other);
+    assert.equal(await page.locator('#team-nav a').first().getAttribute('href'),squadPath(other.id));
+    ctx.advance(5000);
+    ctx.act(b,'appoint',{role:'manager',wallet:''},other.id);
+    assert.equal((await login.request(url+'/api/office')).status,401);
+    await page.reload();
+    await signIn();
+    assert.equal(await page.locator('#dashboard').count(),0);
+    const newLogin=await walletLogin(url,a);
+    const fresh=await newLogin.page(browser);
+    await fresh.goto(roster);
+    await fresh.getByText(/No available squad/).waitFor();
+    assert.equal(await fresh.locator('#rows tr').count(),0);
+    await fresh.addInitScript(()=>{
+      window.solflare={on:(name,cb)=>{if(name==='disconnect')window.testDisconnect=cb;}};
+    });
+    await fresh.goto(url);
+    await fresh.locator('#identity').filter({hasText:own.name}).waitFor();
+    assert.equal(await fresh.getByLabel('Current club').count(),0);
+    await fresh.evaluate(()=>window.testDisconnect());
+    await fresh.getByText('Manager sign-in',{exact:true}).waitFor();
+    assert.equal((await newLogin.request(url+'/api/office')).status,401);
+    const newcomer=await (await walletLogin(url,m)).page(browser);
+    await newcomer.goto(url);
+    await newcomer.getByText('No new notices').waitFor();
+    assert.equal(await newcomer.locator('#important a').count(),0);
+    assert.deepEqual(errors,[]);
+  }finally{
+    await browser?.close();server.kill();await done;
+  }
+});

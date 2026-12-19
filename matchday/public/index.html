@@ -20,10 +20,17 @@
   </div></header>
   <main class="wrap home">
     <div class="home-top"><div class="eyebrow">Manager home</div>
-      <div id="switch"></div><button id="refresh" type="button">Refresh</button>
+      <div id="switch"></div>
+      <div id="view" role="group" aria-label="Briefing detail">
+        <button type="button" aria-pressed="false">Brief</button>
+        <button type="button" aria-pressed="true">Detailed</button>
+      </div>
+      <button id="refresh" type="button">Refresh</button>
     </div>
     <p role="status" id="status">Checking your club registration…</p>
     <div id="dashboard" hidden>
+      <div id="important" role="region" aria-label="Important notices"></div>
+      <div id="changes"></div>
       <section class="hero" aria-labelledby="identity">
         <div class="home-intro">
           <div id="role"></div>

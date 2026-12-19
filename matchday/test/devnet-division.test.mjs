@@ -43,6 +43,7 @@ for(const recruitment of [false,true])test('signed club plays 18 rounds, return 
     const open=async()=>(await call({season,round})).json();
     const {fixture}=await open();
     assert.ok(fixture);
+    assert.equal((await view()).sheetLocked,recruitment?false:undefined);
     assert.equal((await open()).fixture,fixture);
     let receivedAt=1711111111000+round*86400000;
     const match=async(path='',body)=>{
@@ -70,6 +71,10 @@ for(const recruitment of [false,true])test('signed club plays 18 rounds, return 
       division=store.division({wallet,payer,recruitment});
       assert.ok((await match()).live);
       assert.equal((await view()).fixture,fixture);
+      const live=await view();
+      assert.equal(live.sheetLocked,recruitment?true:undefined);
+      assert.ok(!JSON.stringify(live).includes('"plans"'));
+      assert.equal((await call(null,addr(b))).status,403);
     }
     division.settle();
     assert.equal((await view()).completed,round-1);
@@ -81,6 +86,7 @@ for(const recruitment of [false,true])test('signed club plays 18 rounds, return 
     division.settle();
     division.settle();
     const saved=await view();
+    assert.equal(saved.sheetLocked,undefined);
     assert.equal(saved.completed,round);
     assert.equal(saved.receipts.length,round+1);
     assert.ok(saved.table.every(r=>r.played===round && r.ready===0));

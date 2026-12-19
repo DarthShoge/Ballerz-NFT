@@ -3,6 +3,7 @@ import {ordinal,rounds} from './desk-model.js';
 import {squadPath,plannerPath} from './squad-links.js';
 import {friendlyPath} from './club-calendar.js';
 import {localTime} from './club-time.js';
+import {visit,briefing} from './manager-brief.js';
 
 const desk=document.getElementById('desk');
 const bb=n=>n.toLocaleString('en-GB')+' BB';
@@ -31,6 +32,10 @@ function item(name,note,href,symbol){
 function reports(full=false){
   const read=()=>{markSeen(m.news.map(n=>n.id));render();};
   const feed=section(full?'Inbox':'Squad news',full?button('Mark all read',read):link('All messages','/#inbox'));
+  if(full)feed.append(el('p','Read marks stay in this browser. They never approve an action or dismiss a deadline.'));
+  if(m.brief.friendly)feed.append(item(m.brief.friendly.label,'Match centre',m.brief.friendly.href,'Fixtures'));
+  if(m.club?.form?.[0]?.kind==='friendly' && m.brief.result)
+    feed.append(item(m.brief.result.label,'Last friendly · See who played',m.brief.result.href,'Result'));
   for(const n of m.news.slice(0,full?undefined:detailed?6:3)){
     const row=item(n.label,n.body,n.href,n.icon);
     if(full&&!isRead(n.id))row.querySelector('.copy').prepend(el('small','New','over'));
@@ -84,6 +89,7 @@ function fixture(){
     const {names,home,round}=m.next;
     box.append(group('pair',team(names[0],home),el('b','v'),team(names[1],!home)),
       group('fixture-note',el('span',home?'Home':'Away'),el('b','Round '+round+' of 18')));
+    if(m.lock)box.append(el('p',m.lock,'sheet-lock'));
   }else box.append(el('p','All 18 rounds played.'));
   return box;
 }
@@ -138,11 +144,27 @@ function finances(){
   claims.append(el('p','Test BB only. These players have no tradeable titles. Wages are separate from signing fees.'));
   return group('finance',summary,claims);
 }
+function briefingRows(primary){
+  const rows=[];
+  if(m.brief.deadlines.length){
+    const notices=group('due',...m.brief.deadlines.map(n=>link(n.label,n.href)));
+    notices.setAttribute('role','region');notices.setAttribute('aria-label','Important notices');
+    rows.push(notices);
+  }
+  if(primary && m.since && (m.brief.updates.length||detailed)){
+    const updates=group('changes',el('small','Since your last visit','over'));
+    for(const u of m.brief.updates)updates.append(link(u.label,u.href));
+    if(!m.brief.updates.length)updates.append(el('span','No new reports'));
+    if(detailed)updates.append(el('span',localTime(m.since)));
+    rows.push(updates);
+  }
+  return rows;
+}
 function render(){
   const page=location.hash==='#inbox'?'Inbox':location.hash==='#finances'&&m.ready?'Finances':'Manager’s desk';
   document.title=page+' · '+m.title+' · Ballerz';
   if(page!=='Manager’s desk'){
-    desk.replaceChildren(top(page,link('Back to desk','/')),page==='Inbox'?reports(true):finances());return;
+    desk.replaceChildren(top(page,link('Back to desk','/')),...briefingRows(false),page==='Inbox'?reports(true):finances());return;
   }
   const view=group('views');
   for(const mode of ['Brief','Detailed']){
@@ -154,11 +176,19 @@ function render(){
     b.setAttribute('aria-pressed',String((mode==='Detailed')===detailed));
     view.append(b);
   }
-  desk.replaceChildren(top(page,view),group('paper',lead(),rail()));
+  desk.replaceChildren(top(page,view),...briefingRows(true),group('paper',lead(),rail()));
+  if(!document.hidden)visit(m.scope,m.office.now,true);
 }
 initial.then(model=>{
-  m=model;render();
+  m=model;
+  m.since=visit(m.scope,m.office.now,false);
+  m.brief=briefing(m.office,m.club,m.since,m.work);
+  render();
+  const expires=Math.min(...[...m.brief.deadlines.map(d=>d.at),m.training?.end]
+    .filter(at=>at>m.office.now));
+  if(Number.isFinite(expires))setTimeout(()=>location.reload(),Math.min(2147483647,expires-m.office.now+300));
   addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)location.reload();});
   addEventListener('hashchange',()=>{render();scrollTo(0,0);});
 }).catch(()=>{
   desk.replaceChildren(el('h1','Your desk is unavailable'),link('Reload your club','/'),el('p',''),link('Open Devnet league','/division.html'));
