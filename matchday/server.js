@@ -169,11 +169,10 @@ const server = http.createServer(async (req, res) => {
       res.end(await response.text());
       return;
     }
-    let path=url.pathname==='/'?'/index.html':url.pathname;
+    let path=['/','/desk.html'].includes(url.pathname)?'/index.html':url.pathname;
     // Preserve match and invitation links issued before manager home.
     if(path==='/index.html' && url.searchParams.has('fixture'))path='/practice.html';
     if(recruitment && path==='/index.html')path='/desk.html';
-    if(!recruitment && path==='/desk.html')path='/index.html';
     if(!session && !entryAssets.has(path)){
       if(!path.endsWith('.html')){res.writeHead(401).end();return;}
       path='/sign-in.html';
