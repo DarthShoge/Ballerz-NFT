@@ -291,7 +291,14 @@ for(const draft of [false,true])test('private division from registration through
     await page.reload();
     await button('Compare starters').click();
     await page.getByText('Try more pace in behind').waitFor();
-    await page.locator('.comparison-room').press('Escape');
+    // Close enqueues a separate browser event. A fast keyboard user can move
+    // on to the next control before the comparison cleanup runs.
+    await page.locator('.comparison-room').evaluate(dialog=>{
+      dialog.close();
+      document.querySelector('[data-action="review-xi"]').focus();
+    });
+    await page.locator('.comparison-room').waitFor({state:'detached'});
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.action),'review-xi');
     await page.selectOption('#sheet-preset','wing');
     await button('Review your XI').press('Enter');
     assert.equal(await page.locator('.review-players div').count(),11);
