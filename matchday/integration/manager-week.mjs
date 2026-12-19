@@ -2,7 +2,7 @@
 // key and clock. Production contains no clock override or test login.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {constants,copyFileSync,mkdirSync,mkdtempSync,renameSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
@@ -16,7 +16,9 @@ import {demoKey} from '../scripts/devnet-demo-key.mjs';
 import {rounds} from '../public/desk-model.js';
 
 test('manager week · seven sign-ins, recurring training, all 18 rounds and a final return',async t=>{
-  const dir=mkdtempSync(join(tmpdir(),'manager-week-'));
+  const root=mkdtempSync(join(tmpdir(),'manager-week-'));
+  let dir=join(root,'original');
+  mkdirSync(dir,{mode:0o700});
   const key=Keypair.generate(),wallet=key.publicKey.toString();
   demoKey(dir,'payer');
   let server,stopped,browser,origin,client,page,club,roster,season,spent,trained,signatures=0;
@@ -25,11 +27,11 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
     if(page){await page.context().close();page=null;}
     if(server){server.kill();await stopped;server=null;}
   }
-  t.after(async()=>{await stop();await browser?.close();rmSync(dir,{recursive:true,force:true});});
+  t.after(async()=>{await stop();await browser?.close();rmSync(root,{recursive:true,force:true});});
   async function login(day,seconds=0){
     await stop();
     // Step the world across seven real-day boundaries. Each process starts
-    // from the same private directory. Match simulation still runs normally.
+    // from a private directory. Match simulation still runs normally.
     const delta=start+day*86400000+seconds*1000-Date.now();
     const code='const real=Date.now;Date.now=()=>real()+('+delta+');globalThis.fetch=async()=>{throw Error("offline")}';
     server=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(code),'server.js'],{
@@ -171,6 +173,29 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
   let n=0;
   for(const [day,target] of rounds.entries()){
     if(day>0)await login(day);
+    if(day===3){
+      // Rehearse day four with only a verified standalone checkpoint and
+      // the same disposable signer. Never launch both servers together.
+      const prior=await get('division'),cookie=client.cookie;
+      await checkSeason(n);
+      assert.equal(prior.recovery.round,n);
+      const weekday=new Date(prior.recovery.at).getUTCDay();
+      const checkpoint=join(dir,'recovery',season+'-'+weekday+'.sqlite');
+      await stop();
+      const fresh=join(root,'recovered');
+      mkdirSync(fresh,{mode:0o700});
+      copyFileSync(checkpoint,join(fresh,'recruitment.sqlite'),constants.COPYFILE_EXCL);
+      renameSync(join(dir,'payer.json'),join(fresh,'payer.json'));
+      dir=fresh;
+      await login(day,10);
+      assert.equal((await fetch(origin+'/api/office',{headers:{cookie}})).status,401);
+      const recovered=await get('division');
+      assert.deepEqual(recovered.record,prior.record);
+      assert.deepEqual(recovered.table,prior.table);
+      assert.deepEqual(recovered.receipts.map(r=>r.hash),prior.receipts.map(r=>r.hash));
+      await checkSeason(n);
+      t.diagnostic('Resumed round '+(n+1)+' from a standalone checkpoint with the same squad, table, appearances and receipts.');
+    }
     await login(day,1800);
     await checkSeason(n);
     const training=await get('training');
