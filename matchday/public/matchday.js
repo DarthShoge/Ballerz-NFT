@@ -433,7 +433,7 @@ function pitch(club,plan,editable,phase = "inPossession",preview = false) {
         <b>${esc(p.number)}</b><span>${esc(position)} · ${esc(p.name)}</span></button>`);
     const marker = editable ? "button" : "span";
     return `<${marker} class="footballer${editable ? ' editable' : ''}${p.position === 'GK' ? ' keeper' : ''}${editable && selectedRolePlayer === id ? ' selected-player' : ''}"
-      style="left:${left}%;bottom:${bottom}%" title="${esc(p.name)} · ${esc(role.label)}" data-pitch-player="${esc(id)}"
+      style="left:${left}%;bottom:${bottom}%" title="${esc(p.name)} · ${esc(model.result&&club===model.clubs[1-side()]?position:role.label)}" data-pitch-player="${esc(id)}"
       ${editable ? `type="button" data-pick="${esc(id)}" aria-controls="team-selection" aria-pressed="${selectedRolePlayer === id}" aria-label="Select ${esc(p.name)}, ${esc(position)}, ${esc(role.label)}"` : ''}>
       <span class="shirt">${esc(p.number)}</span><span class="surname">${esc(position)} · ${esc(p.name.split(" ").at(-1))}</span></${marker}>`;
   }).join('');
@@ -1254,6 +1254,7 @@ function updateLivePanel() {
 
   const viewTeam = live.teams[Number(get("live-ratings-team").value)];
   const playerRole = (player,phase) => {
+    if(viewTeam!==team)return 'Private';
     if (!viewTeam.formation || !Number.isInteger(player.slotIndex)) return '—';
     const slot = phaseSlot(tacticsCatalog, viewTeam.formation, viewTeam.defensiveFormation, player.slotIndex, phase);
     const choices = tacticsCatalog.roleOptions[slot.formation][slot.index][phase];
