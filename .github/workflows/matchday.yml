@@ -24,7 +24,7 @@ jobs:
       - run: node --test
       - run: node --test ../.github/security/review-gate.test.mjs
       - run: pnpm exec playwright install --with-deps chromium
-      - run: node --test integration/manager-return.mjs integration/manager-week.mjs
+      - run: node --test integration/wallet-browser.mjs integration/manager-return.mjs integration/manager-week.mjs
   payouts:
     name: Solana payout integration
     runs-on: ubuntu-24.04

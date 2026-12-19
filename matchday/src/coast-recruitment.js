@@ -55,6 +55,14 @@ export function recruitment(t,body,save){
       check(exact(a,['type','shape','picks']) && shapes.includes(a.shape) && validate(a.picks),
         'Choose 18 players within the budget and at most two cornerstones.');
       d.picks=a.picks;d.shape=a.shape;
+    }else if(a?.type==='shortlist'){
+      // Stable draw, zero-based indices. Never accept player attributes or
+      // a name as identity. A shortlisting request cannot change the picks.
+      check(exact(a,['type','pins']) && Array.isArray(a.pins) && a.pins.length<=18 &&
+        new Set(a.pins).size===a.pins.length &&
+        a.pins.every(index=>Number.isSafeInteger(index)&&index>=0&&index<162),
+        'Shortlist up to 18 players from this draw.');
+      d.pins=a.pins;
     }else if(a?.type==='badge'){
       check(exact(a,['type','badge']) && badges.includes(a.badge),'Choose a club badge.');
       d.badge=a.badge;
@@ -83,6 +91,7 @@ export function signDraft(t,params,now){
     recruitmentBB:cost,draftAttributes:attributes,...(cost && {grantClaimBB:cost})
   }));
   t.rolePlan={...plan(t,players),promises:[],savedAt:now};
+  delete d.pins;
   d.receipt={season:d.season,badge:expected.badge,offer:expected.offer,at:now,allowanceBB:budget,
     claims:t.roster.filter(p=>p.grantClaimBB).map(p=>({player:p.id,fundedBB:p.grantClaimBB})),
     spentBB:spent(d.picks),expiredBB:budget-spent(d.picks)};
