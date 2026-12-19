@@ -1,6 +1,7 @@
 import {advice,budget,choose,costs,highSlots,lineup as shapeLayout,money,poolFor as allocate,preset,spent,squad,tactics,tiers} from './recruitment-rules.js';
 import {signClubAction} from './club-workspace.js';
 import {portrait} from './player-art.js';
+import {explorePool} from './pool-browser.js';
 import {badges} from './recruitment-rules.js';
 import {crest,clubBadge} from './coast-badge.js';
 
@@ -59,7 +60,7 @@ async function commit(action,keep=true){
       else undo.pop();
     }
     ({state,params}=next);
-    tier=Math.floor(state.picks[slot]/3);
+    if(action.type!=='shortlist')tier=Math.floor(state.picks[slot]/3);
     $('save').textContent='Saved to your club';
     render();
     return true;
@@ -114,7 +115,9 @@ function render(){
   $('undo').disabled=!undo.length;
   $('xi').replaceChildren();$('bench').replaceChildren();
   function display(i,line){
-    const p=team[i],name=p.name.split(' ')[1],label=slots[i]+' · '+name;
+    const p=team[i],surname=p.name.split(' ')[1];
+    const name=team.some(q=>q!==p&&q.name.split(' ')[1]===surname)?p.name[0]+'. '+surname:surname;
+    const label=slots[i]+' · '+name;
     const b=line?shirt(p):el('button');
     if(line){
       b.append(el('b',label),el('em',p.role));
@@ -155,6 +158,8 @@ function render(){
   $('shortlist').replaceChildren(...options.map((p,j)=>{
     const selected=p.id===team[slot].id,next=choose(picks,slot,tier*3+j);
     const card=el('article','','card'+(selected?' selected':''));
+    card.tabIndex=-1;
+    if(state.pins?.includes(slot*9+tier*3+j))card.append(el('small','Shortlisted','pin'));
     card.append(portrait(p.id),el('div',p.role,'cap'),el('h3',p.name),el('div','Age '+p.age+' · '+['Upside','Balanced','Ready now'][p.stage],'age'),el('div','Potential / 1,000','future'),el('div',p.range.join('–'),'range'));
     for(const k of keys){
       const v=rate(p,k),best=Math.max(...options.map(other=>rate(other,k)));
@@ -181,6 +186,17 @@ function render(){
     'Figures show each skill out of 100 and the difference from '+p.name+'. Compare '+label(p.keys[0]).toLowerCase()+' and '+label(p.keys[1]).toLowerCase()+' before changing your pick.';
 }
 $('top').onclick=()=>$('pitch').scrollIntoView({block:'center'});
+const directory=explorePool($('directory'),{
+  read:()=>({pool:poolFor(state.swap),picks:state.picks,pins:state.pins??[],layout:lineup(state.shape)}),
+  save:pins=>commit({type:'shortlist',pins}),
+  inspect:(i,n)=>{
+    slot=i;tier=Math.floor(n/3);render();
+    const card=$('shortlist').children[n%3];
+    card.focus({preventScroll:true});
+    card.scrollIntoView({block:'center'});
+  }
+});
+$('browse').onclick=()=>{if(!busy)directory();};
 $('preset').onchange=e=>select(preset(e.target.value,state.shape));
 $('shape').onchange=e=>select(state.picks,e.target.value);
 $('undo').onclick=()=>{if(undo.length)commit({type:'select',...undo.at(-1)},false);};
