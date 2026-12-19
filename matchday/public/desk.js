@@ -4,6 +4,8 @@ import {squadPath,plannerPath} from './squad-links.js';
 import {friendlyPath} from './club-calendar.js';
 import {localTime} from './club-time.js';
 import {visit,briefing} from './manager-brief.js';
+import {clubForm,optionsFor} from './coast-form.js';
+import {compareLines} from './selection-review.js';
 
 const desk=document.getElementById('desk');
 const bb=n=>n.toLocaleString('en-GB')+' BB';
@@ -48,15 +50,56 @@ function reports(full=false){
   }
   return feed;
 }
+function compare(event){
+  const trigger=event.currentTarget;
+  const dialog=el('dialog','','desk-pair');
+  dialog.setAttribute('aria-labelledby','pair-title');
+  const title=el('h2',m.rival.scouting.question);
+  title.id='pair-title';
+  const close=button('Close',()=>dialog.close());
+  const pair=m.pair.map(x=>m.club.squad.players.find(p=>p.id===x.id));
+  const table=el('table'),head=el('tr');
+  head.append(el('th','Out of 100'),...pair.map(p=>el('th',p.name)));
+  table.append(head);
+  for(const [key,a,b] of [['Speciality',...pair.map(p=>p.profile)],...compareLines(pair,m.club.form.slice(0,5))]){
+    const row=el('tr');
+    row.append(el('th',key),el('td',a),el('td',b));table.append(row);
+  }
+  const actions=group('buttons');
+  if(m.pair[0].starter && m.pair[1].starter===false){
+    const hash='#'+new URLSearchParams({starter:pair[0].id,bench:pair[1].id});
+    actions.append(button('Compare on team sheet',e=>openMatch(e,hash),'solid'));
+  }
+  actions.append(link('Review saved XI',plannerPath(m.club.id,pair[0].id)));
+  dialog.append(group('row',el('small',m.tag,'over'),close),title,el('p',m.rival.scouting.tendency),table,
+    el('p','Minutes and ratings cover the last five club reports. A dash means no appearance was recorded. You lock the XI separately.'),actions);
+  dialog.onclose=()=>{dialog.remove();trigger.focus({preventScroll:true});};
+  desk.append(dialog);dialog.showModal();
+}
 function lead(){
   const action=m.ready && m.action==='Pick team'?button(m.action,openMatch,'solid'):link(m.action,m.href,'solid');
   action.append(icon('next'));
   const controls=group('buttons',action);
+  if(m.pair?.length===2 && !m.next.fixture)controls.append(button('Compare starters',compare));
   if(m.ready)controls.append(link('View squad',squadPath(m.club.id)));
   const art=el('figure','','ground');
   art.append(crest(),el('figcaption',m.club?m.title+' · Coast League':'Coast League · Season one'));
   const headline=group('headline',el('small',m.tag,'over'),el('h2',m.headline),el('p',m.summary),controls);
   const lead=group('lead',headline,art);
+  if(m.pair?.length===2 && !m.next.fixture){
+    const panel=section(m.rival.scouting.question,link('Tactics',plannerPath(m.club.id)));
+    panel.classList.add('duel');
+    panel.append(el('p',m.next.opponent+' · '+m.rival.scouting.tendency));
+    const pair=group('duel-pair');
+    for(const p of m.pair){
+      const a=link('',squadPath(m.club.id,p.id),'candidate');
+      a.append(el('small',p.profile+(p.starter===null?'':p.starter?' · Saved XI':' · Reserve'),'over'),el('b',p.name));
+      for(const r of p.readings)a.append(group('row',el('span',r.name),el('strong',r.value)));
+      pair.append(a);
+    }
+    panel.append(pair,el('small','Available options by combined skill · Out of 100'));
+    lead.append(panel);
+  }
   if(!m.ready){
     const steps=section('Your first week');
     steps.append(item(m.club?m.title+' registered':'Choose a club name','Club office · Confirm in Solflare','/club.html#registration','Desk'),
@@ -66,7 +109,7 @@ function lead(){
   }else lead.append(reports());
   return lead;
 }
-async function openMatch(event){
+async function openMatch(event,hash=''){
   const b=event.currentTarget;
   if(b.disabled)return;
   b.disabled=true;
@@ -75,7 +118,7 @@ async function openMatch(event){
       body:JSON.stringify({season:m.league.season,round:m.next.round})});
     if(!r.ok)throw Error();
     const {fixture}=await r.json();
-    location.assign(friendlyPath({id:fixture}));
+    location.assign(friendlyPath({id:fixture})+hash);
   }catch{
     const warning=el('p','Check your saved fixture before retrying. ');
     warning.setAttribute('role','alert');warning.append(link('Open league','/division.html'));
@@ -85,11 +128,18 @@ async function openMatch(event){
 function fixture(){
   const box=section(m.next?'Next fixture':'Season complete',link('Calendar','/division.html#calendar'));
   if(m.next){
-    const team=(name,home)=>group('badge-name',crest(home),el('b',name));
+    const team=(name,ours)=>group('badge-name',crest(ours?null:name),el('b',name));
     const {names,home,round}=m.next;
     box.append(group('pair',team(names[0],home),el('b','v'),team(names[1],!home)),
       group('fixture-note',el('span',home?'Home':'Away'),el('b','Round '+round+' of 18')));
     if(m.lock)box.append(el('p',m.lock,'sheet-lock'));
+    if(m.rival?.scouting){
+      const {style,tendency}=m.rival.scouting;
+      const line=m.rival.form.length?m.rival.form.map(g=>g.result).join(' '):'No league matches yet';
+      box.append(item(style+' · '+(m.completed?ordinal(m.rival.position):'Season opener'),line,
+        '/division.html#team-'+m.next.opponentId,'Fixtures'));
+      if(detailed)box.append(el('p',tendency));
+    }
   }else box.append(el('p','All 18 rounds played.'));
   return box;
 }
@@ -181,6 +231,10 @@ function render(){
 }
 initial.then(model=>{
   m=model;
+  if(m.next && !m.club?.frozen){
+    m.rival=clubForm(m.league,m.next.opponentId);
+    m.pair=optionsFor(m.club,m.rival?.scouting);
+  }
   m.since=visit(m.scope,m.office.now,false);
   m.brief=briefing(m.office,m.club,m.since,m.work);
   render();

@@ -1,3 +1,5 @@
+import {crest} from './coast-badge.js';
+export {crest};
 import {deskModel} from './desk-model.js';
 import {squadPath,plannerPath,marketPath} from './squad-links.js';
 import {preference} from './manager-context.js';
@@ -22,16 +24,6 @@ function path(svg,d,fill){
 export function icon(key){
   const svg=svgBox('0 0 24 24','coast-icon');
   path(svg,icons[key],'none');return svg;
-}
-export function crest(home=true){
-  const svg=svgBox('0 0 60 68','coast-badge');
-  path(svg,'M30 2 57 9v28Q54 55 30 66 6 55 3 37V9Z',home?'#facb64':'#8dc5f2');
-  path(svg,'M30 7 52 13v23Q50 51 30 60 10 51 8 36V13Z',home?'#164336':'#233d64');
-  if(home){
-    path(svg,'M12 21l18 15 18-15v9L30 46 12 30zm2 14 16 14 16-14q-2 11-16 19-14-8-16-19','#facb64');
-    path(svg,'M30 10l2 5 6 .3-5 4 2 6-5-4-5 4 2-6-5-4 6-.3z','#fff1c4');
-  }else path(svg,'M12 33 21 15l7 14 8-16 12 20zm0 4h36l-3 5H15zm6 9h24L30 55z','#c7e7ff');
-  return svg;
 }
 async function get(url){
   const r=await fetch(url);

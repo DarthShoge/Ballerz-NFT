@@ -62,7 +62,7 @@ function evidence(line,p){
 
 // A separate modal survives the normal one-second refresh of the match view.
 // All writes recheck the current roster, manager appointment and sheet lock.
-export async function openSelection({model,plan,catalog,starter,pitch,apply,valid,trigger}){
+export async function openSelection({model,plan,catalog,starter,alternative=null,pitch,apply,valid,trigger}){
   const club=model.clubs[model.side],fixture=model.id;
   const url='/api/selection?'+new URLSearchParams({club:club.id,fixture});
   const find=id=>club.squad.find(p=>p.id===id);
@@ -123,8 +123,12 @@ export async function openSelection({model,plan,catalog,starter,pitch,apply,vali
     }
     earlier.append(link('Seek cover',marketPath(club.id)));
   }
+  if(alternative!==null && (first?.id!==starter || !bench(first).some(p=>p.id===alternative))){
+    main.replaceChildren(node('p','The suggested pair no longer matches this team sheet. Close and choose two available players.'));
+    return;
+  }
   if(!first){main.replaceChildren(earlier,node('p','No eligible bench alternative in the same position.'));return;}
-  let other=bench(first).find(p=>p.id===note?.alternative)??bench(first)[0];
+  let other=bench(first).find(p=>p.id===(alternative??note?.alternative))??bench(first)[0];
   const pitchArea=group('phase-pitches'),role=group('phase-roles');
   const fields=group('selection-options'),numbers=group('comparison-stats');
   const reason=node('input');reason.maxLength=180;reason.placeholder='E.g. attack space behind the full-back';

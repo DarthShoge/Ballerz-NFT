@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {addResult,playTrial,summarize} from '../scripts/coast-study.mjs';
+import {addResult,playTrial,study,summarize} from '../scripts/coast-study.mjs';
 import {recruitedOpponent} from '../src/recruitment-pool.js';
 import {friendlyPlan,friendlySetup} from '../src/friendly-ratings.js';
 import {startLiveFixture,advanceLiveFixture} from '../src/live-fixture.js';
@@ -19,6 +19,17 @@ test('Coast study reproduces a live game with the same coach, substitutions, rol
   assert.deepEqual(study.score,state.result.score);
   assert.deepEqual(study.timeline,state.result.timeline);
   assert.ok(study.timeline.some(e=>e.type==='substitution'));
+});
+test('the matched control uses the same opening style and an equal number of matches per preset',()=>{
+  assert.throws(()=>study({runs:0}));
+  const sample=study({peers:true});
+  const all=sample.groups.all;
+  assert.equal(all.games+all.abandoned,108);
+  assert.deepEqual(sample.groups['opponent/balanced'],all);
+  for(const type of ['free','spread','finish','back']){
+    const group=sample.groups['template/'+type];
+    assert.equal(group.games+group.abandoned,27);
+  }
 });
 test('paired summaries preserve manager perspective and exclude abandoned matches from scoreless draws',()=>{
   const total={games:0,abandoned:0,blank:0,points:0,ballInPlaySeconds:0,score:[0,0],shots:[0,0],

@@ -32,7 +32,7 @@ export function deskModel(league,office,training){
     const home=g.sides[0]===seat,opponent=g.sides[Number(home)];
     const score=g.final?.score;
     const result=!g.final?null:!score?'–':score[0]===score[1]?'D':(score[0]>score[1])===home?'W':'L';
-    return {...g,home,opponent:name(opponent),names:g.sides.map(name),result,
+    return {...g,home,opponentId:opponent,opponent:name(opponent),names:g.sides.map(name),result,
       line:g.sides.map(name).join(' '+(score?.join('–')??(g.final?'abd.':'v'))+' ')};
   }).sort((a,b)=>a.round-b.round);
   const next=calendar[completed],last=calendar[completed-1];

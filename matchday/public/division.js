@@ -1,6 +1,8 @@
 import {friendlyPath} from './club-calendar.js';
 import {destination} from './manager-context.js';
 import {squadPath} from './squad-links.js';
+import {crest} from './coast-badge.js';
+import {clubForm} from './coast-form.js';
 
 const $=id=>document.getElementById(id);
 const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
@@ -9,6 +11,72 @@ const current=()=>Number($('round').value);
 const seat='manager';
 let saved,opening=false;
 const name=id=>id===seat?saved.club?.name??'Your club':saved.teams.find(t=>t.id===id).name;
+const badge=id=>crest(id===seat?null:name(id));
+const ourGame=world=>world.games.find(g=>g.round===world.completed+1 && g.sides.includes(seat));
+function teamLink(id){
+  const a=link(name(id),'#team-'+id);
+  a.prepend(badge(id));
+  return a;
+}
+function guide(focus=false){
+  if(!saved?.recruitment)return;
+  const panel=$('form-guide');
+  const fromHash=location.hash.startsWith('#team-');
+  const id=fromHash?location.hash.slice(6):ourGame(saved)?.sides.find(s=>s!==seat);
+  const club=id&&clubForm(saved,id);
+  panel.hidden=!club;
+  panel.replaceChildren();
+  if(!club)return;
+  const identity=el('div','');
+  const heading=el('h2',club.name);heading.id='form-name';
+  identity.append(el('small',fromHash?'Club report':'Next opponent'),heading,
+    el('p',club.played?club.points+' points · '+club.for+' scored · '+club.against+' conceded':'No league results yet'));
+  const review=el('div','');
+  if(club.scouting){
+    review.append(el('strong',club.scouting.style),el('p',club.scouting.tendency));
+    const last=club.lastMeeting;
+    if(last)review.append(link('Last meeting · Round '+last.round,'#round-'+last.round));
+  }else review.append(el('strong','Your fixtures'),link('View all 18 rounds','#schedule'));
+  const form=el('div','');
+  form.className='recent';
+  form.append(el('strong',club.form.length?'Recent results':'First fixture'));
+  for(const g of club.form.toReversed()){
+    const a=link(g.line,'#round-'+g.round);
+    a.prepend(el('b',g.result));
+    a.firstChild.className='mark-'+g.result;
+    form.append(a);
+  }
+  if(!club.form.length)form.append(link(club.games[0].line,'#round-1'));
+  panel.append(badge(id),identity,review,form);
+  if(focus && fromHash){
+    panel.focus({preventScroll:true});
+    panel.scrollIntoView({block:'nearest'});
+  }
+}
+function followLink(){
+  if(!saved?.recruitment)return;
+  guide(true);
+  const key=location.hash;
+  if(/^#round-([1-9]|1[0-8])$/.test(key)){
+    $('round').value=key.slice(7);
+    games();
+    $('round').focus();
+  }
+  if(key==='#schedule')$('season-list').open=true;
+  if(['#standings','#calendar','#schedule'].includes(key))$(key.slice(1)).scrollIntoView({block:'start'});
+}
+function calendar(){
+  const club=clubForm(saved,seat);
+  $('season-list').hidden=!club;
+  if(!club)return;
+  $('schedule').replaceChildren(...club.games.map(g=>{
+    const row=link(g.line,'#round-'+g.round);
+    row.prepend(el('b','R'+g.round),badge(g.opponentId));
+    if(g.round===saved.completed+1)row.setAttribute('aria-current','step');
+    return row;
+  }));
+}
+addEventListener('hashchange',followLink);
 function receipt(row){
   const line=el('div',row.round?'Round '+row.round+' · ':'Season draw · ');
   line.append(row.slot?Object.assign(link('Finalized ↗','https://explorer.solana.com/tx/'+row.signature+'?cluster=devnet'),
@@ -85,11 +153,16 @@ function render(data){
     const row=document.createElement('tr');
     if(t.club===seat)row.className='ours';
     row.append(...[i+1,name(t.club),t.played,t.won,t.drawn,t.lost,t.gd,t.points].map(v=>el('td',v)));
+    if(saved.recruitment)row.cells[1].replaceChildren(teamLink(t.club));
     return row;
   }));
   if(change)$('round').value=String(completed || 1);
   games();
   $('season').hidden=false;
+  if(saved.recruitment){
+    calendar();
+    if(change)followLink();else guide();
+  }
 }
 $('round').append(...Array.from({length:18},(_,i)=>new Option('Round '+(i+1),String(i+1))));
 $('round').onchange=games;

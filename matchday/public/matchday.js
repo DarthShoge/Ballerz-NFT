@@ -275,7 +275,12 @@ function startPolling() {
     finally {reading=false;}
   },2000);
 }
-function crest(i) {const c=model.clubs[i];return '<span class="crest '+(i?'away':'home')+'" aria-hidden="true">'+esc(c.shortName)+'</span>';}
+import {crest as shield} from './coast-badge.js';
+function crest(i) {
+  const c=model.clubs[i];
+  if(model.division && document.body.classList.contains('coast'))return shield(i?c.name:null).outerHTML;
+  return '<span class="crest '+(i?'away':'home')+'" aria-hidden="true">'+esc(c.shortName)+'</span>';
+}
 function button(action,label,style="primary") {return '<button type="button" class="'+style+'" data-action="'+action+'">'+label+'</button>';}
 function scoreboard() {
   const result=model.result, real=active(), schedule=model.schedule;
@@ -1647,7 +1652,12 @@ app.addEventListener("click",async event=>{
   if(!locked() && b.dataset.swap){replaceStarter(selectedRolePlayer,b.dataset.swap);return;}
   if(b.dataset.action==='comparison'){
     const initial=id,fingerprint=JSON.stringify(draft);
-    await openSelection({model,plan:structuredClone(draft),catalog:tacticsCatalog,starter:selectedRolePlayer,trigger:b,
+    const fragment=new URLSearchParams(location.hash.slice(1));
+    const suggested=model.division && key==='club' && fragment.has('starter');
+    const pair=suggested && fragment.has('bench') && fragment.size===2;
+    if(suggested)history.replaceState(null,'',location.pathname+location.search);
+    await openSelection({model,plan:structuredClone(draft),catalog:tacticsCatalog,
+      starter:suggested?fragment.get('starter'):selectedRolePlayer,alternative:suggested?(pair?fragment.get('bench'):''):null,trigger:b,
       valid:()=>id===initial && !locked() && JSON.stringify(draft)===fingerprint,
       apply:replaceStarter,pitch:(plan,phase,selected)=>{
         const template=document.createElement('template');
@@ -1701,6 +1711,8 @@ async function init() {
       if(!key){gate("Manager session needed","Reopen this fixture in the browser where you claimed your club, or use the away manager’s invite link.");return;}
       applyModel(await api(fixturePath(),{token:key}),true);startPolling();
       if(location.hash==='#selection' && model.result && key==='club')
+        app.querySelector('[data-action="comparison"]')?.click();
+      if(key==='club' && model.division && !locked() && location.hash.startsWith('#starter='))
         app.querySelector('[data-action="comparison"]')?.click();
       return;
     }

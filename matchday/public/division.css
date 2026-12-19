@@ -27,3 +27,37 @@
 #proof pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:140px;overflow:auto}
 @media(max-width:880px){.columns{grid-template-columns:1fr}.division .lead{align-items:stretch;flex-direction:column}.division table{font-size:13px}}
 @media(max-width:480px){.division :is(th,td){padding:10px 3px}.division :is(th,td):nth-child(2){width:35%}}
+.coast .division .lead{border-radius:3px;padding:24px 26px}
+.coast .division .lead h2{font-size:clamp(26px,3vw,42px);line-height:1.15}
+.coast .division .lead>div{min-width:0}
+#form-guide:not([hidden]){display:grid;grid-template-columns:auto 1.1fr 1fr 1fr;align-items:center;gap:20px;margin:20px 0;padding:15px 0;border-block:2px solid #183228;overflow-wrap:anywhere}
+#form-guide h2{font-size:26px;margin:3px 0}
+#form-guide small{font-size:11px;letter-spacing:.11em;text-transform:uppercase;font-weight:700;color:#65452a}
+#form-guide p,#form-guide a{font-size:14px;color:#41574f;line-height:1.45;margin:4px 0}
+#form-guide a{color:#194534;text-underline-offset:3px}
+#form-guide .recent{display:grid;gap:4px}
+#form-guide .recent a{display:flex;align-items:center;gap:8px;margin:0;text-decoration:none}
+#form-guide .recent a:hover,.division #table a:hover,#schedule a:hover{text-decoration:underline}
+.recent b{display:inline-block;width:21px;flex:none;padding:3px 0;border-radius:3px;background:#e6e6db;text-align:center;font-size:12px}
+.recent .mark-W{background:#d9ead5;color:#20543c}
+.recent .mark-L{background:#f4ddd0;color:#953c1a}
+#table a,#schedule a{display:flex;align-items:center;gap:8px;font-size:14px;color:#183228;text-decoration:none;font-weight:650}
+#table .coast-badge,#schedule .coast-badge{width:21px;height:25px}
+#season-list{padding:16px 0 0}
+#season-list summary{cursor:pointer;color:#1a5639;font-weight:700}
+#schedule a{padding:8px;border-bottom:1px solid #cdd2bf}
+#schedule b{width:32px;flex:none;font-size:12px}
+#schedule [aria-current]{background:#eef7c8}
+@media(max-width:1050px){
+ .coast .division .columns{grid-template-columns:1fr}
+ #form-guide:not([hidden]){grid-template-columns:auto 1fr 1fr;gap:14px}
+ #form-guide .recent{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+}
+@media(max-width:650px){
+ #form-guide:not([hidden]){grid-template-columns:auto 1fr;gap:14px}
+ #form-guide>div:nth-child(3){grid-column:1/-1}
+ #form-guide .recent{display:grid;gap:5px}
+ .coast .division .lead{padding:18px}
+ #table .coast-badge{width:16px;height:20px}
+ #table a{font-size:12px;gap:4px}
+}

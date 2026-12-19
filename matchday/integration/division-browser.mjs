@@ -113,7 +113,29 @@ for(const draft of [false,true])test('private division from registration through
     await page.goto(origin);
     await button('Pick team').waitFor();
     await page.getByText('Team sheet locks when you confirm the XI').waitFor();
+    assert.equal(await page.locator('.duel .candidate').count(),2);
     await screen('desk-mobile');
+    await button('Compare starters').press('Enter');
+    await page.locator('.desk-pair').waitFor();
+    assert.ok(await page.locator('.desk-pair').evaluate(d=>d.scrollWidth<=d.clientWidth));
+    assert.equal(await page.evaluate(()=>fetch('/api/division').then(r=>r.json()).then(d=>!!d.fixture)),false);
+    await page.locator('.desk-pair').press('Escape');
+    const clubReport=page.locator('.rail a[href^="/division.html#team-"]');
+    await clubReport.click();
+    await page.locator('#form-guide').filter({hasText:'Club report'}).waitFor();
+    assert.equal(await page.locator('#table .coast-badge').count(),10);
+    assert.equal(await page.locator('#table .coast-badge').evaluateAll(ns=>new Set(ns.map(n=>n.outerHTML)).size),10);
+    await screen('league-mobile');
+    await page.locator('#season-list summary').click();
+    assert.equal(await page.locator('#schedule a').count(),18);
+    await page.locator('#schedule a').last().click();
+    await page.waitForFunction(()=>document.getElementById('round').value==='18');
+    assert.equal(await page.locator('#games strong').allTextContents().then(arr=>arr.join('')),'vvvvv');
+    await page.locator('#table a').nth(4).click();
+    await page.setViewportSize({width:1400,height:1020});
+    await screen('league');
+    await page.setViewportSize({width:390,height:844});
+    await page.goto(origin);
     await button('Menu').click();
     await link('Finances').click();
     await page.getByText('Treasury claims',{exact:true}).waitFor();
@@ -144,11 +166,24 @@ for(const draft of [false,true])test('private division from registration through
     }
     await link('Desk').click();
   }else await link('Play my league').click();
-  await button('Pick team').click();
+  let suggested;
+  if(draft){
+    await button('Compare starters').click();
+    suggested=await page.locator('.desk-pair tr:first-child th:not(:first-child)').allTextContents();
+    await button('Compare on team sheet').click();
+  }else await button('Pick team').click();
   if(draft){
     await page.getByRole('button',{name:/Lock team sheet/}).waitFor();
     await page.getByText('Attributes 1–100').waitFor();
+    assert.equal(await page.locator('.board .coast-badge').count(),2);
+    await page.locator('.comparison-stats table').waitFor();
+    assert.deepEqual(await page.locator('.comparison-stats tr:first-child th:not(:first-child)').allTextContents(),suggested);
+    await page.locator('.comparison-room').press('Escape');
     await screen('match');
+    await page.goto(page.url()+'#starter=wrong&bench=expired');
+    await page.reload();
+    await page.getByText(/suggested pair no longer matches/).waitFor();
+    await page.locator('.comparison-room').press('Escape');
     await button('Compare starters').click();
     await page.locator('.comparison-stats table').waitFor();
     assert.equal(await page.locator('.shape-sample').count(),2);
@@ -202,7 +237,7 @@ for(const draft of [false,true])test('private division from registration through
     assert.ok(!markers.includes(wallet));
     await page.setViewportSize({width:1400,height:1020});
     await screen('result');
-    await page.locator('.rail .entry').first().click();
+    await page.locator('.rail .entry').filter({hasText:'Match report'}).first().click();
     assert.ok(page.url().includes(id));
     await link('Selection review').click();
     await page.getByText('Try more pace in behind').waitFor();
