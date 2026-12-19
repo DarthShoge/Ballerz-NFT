@@ -1,0 +1,56 @@
+body.coast{--paper:#f8f6ec;--ink:#162e25;--stroke:#cccfc2;--nav:#122f27;--lime:#d4f573;--rail:208px;--inset:clamp(22px,3vw,54px);margin:0;padding:0 0 0 var(--rail);background:var(--paper);color:var(--ink);font-variant-numeric:tabular-nums}
+.coast :focus-visible{outline:3px solid #bc531e;outline-offset:3px}
+.coast>header{display:none}
+.coast>main:not(#desk){width:calc(100% - var(--inset)*2);margin-inline:auto}
+.coast .team-nav{display:none}
+.coast>main h1,.coast>main h2,.coast>main h3{font-family:Georgia,'Times New Roman',serif;letter-spacing:-.04em}
+.coast>main h1{font-size:clamp(34px,3.4vw,52px);line-height:1.08}
+.coast>main :is(.card,section,button,input,select,.primary,.secondary){border-radius:4px}
+.coast>main .card{background:#fffdf6;box-shadow:none}
+#coast-side,.coast-bar{box-sizing:border-box;font:14px/1.4 'Segoe UI',Arial,sans-serif}
+#coast-side{position:fixed;inset:0 auto 0 0;z-index:10;width:var(--rail);padding:22px 14px 14px;background:var(--nav);display:flex;flex-direction:column;overflow:auto;color:#fffdf6}
+#coast-side *,.coast-bar *{box-sizing:border-box}
+#coast-side a,.coast-bar a{text-decoration:none;color:inherit}
+#coast-side a:hover,.coast-bar a:hover{text-decoration:underline;text-underline-offset:4px}
+.coast-brand,.coast-identity,.coast-logo,.coast-bar,.coast-next,#coast-nav a{display:flex;align-items:center}
+.coast-logo{font:bold italic 35px/1 'Segoe UI',Arial,sans-serif;letter-spacing:-2px;padding:0 9px}
+.coast-logo i{width:18px;height:21px;display:block;transform:skew(-15deg);background:repeating-linear-gradient(90deg,var(--lime) 0 4px,transparent 4px 7px);margin-right:9px}
+.coast-logo span{color:var(--lime)}
+.coast-menu{display:none}
+.coast-identity{border-block:1px solid #ffffff38;padding:17px 4px;gap:10px;margin:18px 0 2px;overflow-wrap:anywhere}
+.coast-identity span{display:block;color:#cedbd2;font-size:13px;margin-top:2px}
+.coast-badge{width:54px;height:62px;flex:none}
+.coast-identity .coast-badge{width:36px;height:42px}
+.coast-icon{flex:none;width:18px;height:18px;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#coast-nav{display:grid;gap:3px;padding-bottom:20px}
+#coast-nav small{color:#b9cdc5;font-size:11px;font-weight:bold;letter-spacing:.1em;text-transform:uppercase;padding:20px 12px 5px}
+#coast-nav a{gap:12px;padding:11px 12px;min-height:42px;border-radius:3px;font-weight:650}
+#coast-nav a:hover{background:#ffffff13}
+#coast-nav a[aria-current],.coast-bar .coast-next{background:var(--lime);color:var(--nav)}
+.coast-count{margin-left:auto;font-size:12px}
+#coast-side #wallet-session{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;border-top:1px solid #ffffff40;background:transparent;padding:13px 4px 5px;margin-top:auto;font-weight:500}
+#coast-side #division-link{flex-basis:100%;color:var(--lime)}
+#coast-side #wallet-session span:first-of-type{display:none}
+#coast-side #wallet-session button{padding:6px;font-size:12px}
+.coast-bar{min-height:65px;padding:10px var(--inset);gap:14px;border-bottom:1px solid var(--stroke)}
+.coast-bar .coast-next{margin-left:auto;gap:12px;padding:11px 15px;border-radius:3px;font-weight:bold}
+@media(max-width:1150px){body.coast{--rail:188px;--inset:22px}#coast-side{padding-inline:10px}#coast-nav a{gap:9px}}
+@media(max-width:980px){
+ body.coast{--rail:0px;--inset:18px}
+ #coast-side{position:relative;width:auto;display:grid;grid-template-columns:1fr auto;overflow:visible;padding:10px var(--inset)}
+ .coast-brand{display:contents}.coast-logo{padding:0;font-size:29px}
+ .coast-menu{display:block;background:transparent;color:white;border:1px solid #abc3b4;padding:8px 13px;border-radius:3px;cursor:pointer;font:600 14px system-ui}
+ #coast-side:not(.coast-open) :is(.coast-identity,#coast-nav,#wallet-session){display:none}
+ .coast-identity,#coast-nav,#coast-side #wallet-session{grid-column:1/-1}
+ #coast-nav{grid-template-columns:repeat(2,minmax(0,1fr));padding:8px 0}
+ #coast-nav small{grid-column:1/-1;padding-top:8px}
+ #coast-side #division-link{flex-basis:auto}
+ .coast-bar{min-height:48px;font-size:13px;gap:9px}
+ .coast-bar .coast-next{padding:8px 11px}
+}
+@media(max-width:570px){
+ body.coast{--inset:15px}
+ .coast-bar>b,.coast-bar>.coast-icon{display:none}
+ .coast-bar .coast-next{gap:4px}
+ #coast-nav a{font-size:13px;padding:10px 5px}
+}

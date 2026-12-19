@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 340" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#1c4d44"/><stop offset="1" stop-color="#87ba88"/>
+    </linearGradient>
+    <linearGradient id="grass" x2="0" y2="1">
+      <stop stop-color="#6ca563"/><stop offset="1" stop-color="#254e3e"/>
+    </linearGradient>
+    <pattern id="seats" width="15" height="8" patternUnits="userSpaceOnUse">
+      <path stroke="#76a98b" stroke-width="3" d="M1 1h4m4 4h4"/>
+    </pattern>
+    <pattern id="bulbs" width="10" height="10" patternUnits="userSpaceOnUse">
+      <rect width="7" height="7" rx="1.5" fill="#f4ffcf"/>
+    </pattern>
+    <g id="tower">
+      <path stroke="#123229" stroke-width="6" d="M25 26L15 172M38 26l10 146"/>
+      <path stroke="#123229" stroke-width="2" d="M23 44l18 26H22l21 27H19l26 32H17l29 30"/>
+      <rect width="70" height="40" x="-6" y="-7" rx="3" fill="#17372f"/>
+      <rect width="60" height="30" x="-1" y="-2" fill="url(#bulbs)"/>
+    </g>
+    <g id="flag"><path d="M0 30V0" stroke="#15382f" stroke-width="2"/><path d="M0 1q8 -4 19 1v11Q10 9 0 12" fill="#dbf276"/></g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h750v340H0z"/>
+  <circle cx="563" cy="131" r="69" fill="#e6f7a6"/>
+  <path d="M327 155l67-38 45 12 39-19 106 47 111-65 55 11v150H323" fill="#40786a"/>
+  <path d="M310 152L45 268h394L346 141m310-74L361 259h340l-30-190" fill="#fbffd2" opacity=".11"/>
+  <use href="#tower" transform="translate(312 89) scale(.63) rotate(-6)"/>
+  <use href="#tower" transform="translate(632 38) rotate(7)"/>
+  <use href="#flag" x="458" y="129"/><use href="#flag" x="497" y="125"/><use href="#flag" x="536" y="121"/>
+  <path d="M0 170h327l423-38v139H0" fill="#132f2a"/>
+  <path d="M319 188l431-37v92l-431-4" fill="url(#seats)"/>
+  <path d="M301 170l450-43M302 243l448 2" stroke="#a9d588" stroke-width="5"/>
+  <path d="M286 222l470-11" stroke="#15382d" stroke-width="12"/>
+  <path d="M451 180l-12 60m136-69 10 71m104-80 31 81" stroke="#12362b" stroke-width="10"/>
+  <path fill="url(#grass)" d="M0 247h750v93H0z"/>
+  <path fill="#d7f37a" opacity=".12" d="M380 247h44l-165 93H125zm88 0h44l12 93H392zm88 0h44l188 93H656z"/>
+  <path d="M205 340l255-87h234l56 25m-313-16h94l-12 15H394m118-24v-31h-75v31m190 62H301" stroke="#ecffdc" stroke-width="2.5" opacity=".85"/>
+  <path d="M681 340v-66" stroke="#fff" stroke-width="3"/>
+  <path d="M682 274q13-8 40 2l-5 27q-18-8-35-2" fill="#d7f37a"/>
+</svg>
