@@ -9,6 +9,7 @@ import {marketTerms} from './market-terms.js';
 import {localTime} from './club-time.js';
 import {signatureSkills,signingTier} from './recruit-profiles.js';
 import {coverDesk} from './cover-options.js';
+import {offerBudget} from './cover-budget.js';
 
 const $=id=>document.getElementById(id);
 const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
@@ -24,11 +25,13 @@ function facts(entries){
   return list;
 }
 async function refresh(context,restore){
+  const start=Date.now(),tick=performance.now();
   const {club,data,player}=context;
   const response=await fetch('/api/office/market?club='+encodeURIComponent(club.id),{cache:'no-store'});
   if(response.status===401)location.reload();
   if(!response.ok)throw Error('Check your access and refresh the market.');
   const market=await response.json();
+  const now=()=>market.now+Math.max(Date.now()-start,Math.ceil(performance.now()-tick));
   if(market.club!==club.id || market.wallet!==data.wallet || market.rev!==club.rev || market.squad!==club.squad.version)
     throw Error('Your club changed. Refresh to check the current squad.');
   const owner=club.role==='owner';
@@ -186,6 +189,7 @@ async function refresh(context,restore){
     if(!quoted)detail.append(facts([['Price',money(o.price)],['Annual wage',money(o.wages)],['Buyer total · full year',money(o.total)],
         ['Starter grant',money(terms.grant)],['Closes',localTime(Number(terms.until))]]),
       el('code',terms.mint),el('p','Listing and interest are non-binding. The final quote uses only the remaining wage year.','note'));
+    if(!own&&!quoted&&!o.selected)detail.append(offerBudget(club,market,o,data,localTime,now));
     if(o.selected)settlementPanel(detail,{club,wallet:data.wallet,offer:o,settlement:market.settlement});
     if(own){
       if(!quoted)detail.append(el('p','Independent sale estimate · Treasury '+money(o.estimate.recovered)+

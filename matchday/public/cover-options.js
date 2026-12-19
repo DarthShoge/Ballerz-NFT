@@ -54,7 +54,7 @@ export function coverDesk(box,club,selected){
       for(const s of p.skills)stat(s.name,s.score??'Unknown');
       stat('Scouted potential',p.range?.join('–')??'Unknown');
       stat('Original cost',bb(p.cost));
-      stat('Annual wage',bb(p.wage));
+      stat('Annual wage',p.wage===0?'Waived for trial':Number.isSafeInteger(p.wage)?bb(p.wage):'Unknown');
       article.append(stats,el('p',p.claim?'Treasury claim · '+bb(p.claim):'Club-bound'));
       if(!p.status){
         const actions=el('div','','cover-actions');

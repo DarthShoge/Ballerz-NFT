@@ -68,3 +68,6 @@
 .cover-actions{margin-top:auto}
 .cover-actions a,#cover summary{font-weight:700;cursor:pointer;padding:10px 0}
 #cover details{margin-top:8px}
+.cover-budget{border-block:1px solid var(--line);margin:14px 0;padding:10px 0}
+.cover-budget summary{cursor:pointer;font-weight:700;padding:6px 0}
+.cover-budget [role=status]{font-weight:700;font-variant-numeric:tabular-nums}

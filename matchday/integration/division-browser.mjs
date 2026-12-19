@@ -167,6 +167,8 @@ for(const draft of [false,true])test('private division from registration through
     await button('Menu').click();
     await link('Finances').click();
     await page.getByText('Treasury claims',{exact:true}).waitFor();
+    await page.getByText(/charges no wages for drafted players/).waitFor();
+    await page.getByText(/No spendable vault/).waitFor();
     await screen('finance-mobile');
     await link('Back to desk').click();
     await button('Detailed').click();

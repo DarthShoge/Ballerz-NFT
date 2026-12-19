@@ -757,6 +757,17 @@ async function negotiate({origin,seller,buyer,db,club,player}){
   await open(buyer);
   await buyer.locator('#detail h2').filter({hasText:player.name}).waitFor();
   await buyer.getByText('Buyer total').waitFor();
+  const writes=[];
+  const record=req=>{if(req.method()!=='GET')writes.push(req.method());};
+  buyer.on('request',record);
+  await buyer.getByText('Compare cover costs').click();
+  await buyer.getByLabel('Your wage share').selectOption('0');
+  await buyer.getByText(/rounded up · 0 BB/).waitFor();
+  await buyer.getByLabel('Example loan length').selectOption('13');
+  await buyer.getByLabel('Your wage share').selectOption('75');
+  await buyer.getByText(/Permanent · Price and annual reserve/).waitFor();
+  buyer.off('request',record);
+  assert.deepEqual(writes,[]);
   const debt=db.prepare("UPDATE wage_closings SET arrears=? WHERE club=?");
   debt.run('1',club);
   await click(buyer,'Sign purchase interest');

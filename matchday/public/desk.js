@@ -8,6 +8,7 @@ import {clubForm,optionsFor} from './coast-form.js';
 import {compareLines} from './selection-review.js';
 import {seasonBook} from './season-book.js';
 import {stages,suggestedDay} from './manager-week.js';
+import {wages,banLine} from './cover-budget.js';
 
 const desk=document.getElementById('desk');
 const bb=n=>n.toLocaleString('en-GB')+' BB';
@@ -196,7 +197,15 @@ function finances(){
   }
   if(!m.receipt.claims.length)claims.append(el('p','All recruits were free. No treasury claims.'));
   claims.append(el('p','Test BB only. These players have no tradeable titles. Wages are separate from signing fees.'));
-  return group('finance',summary,claims);
+  const payroll=section('Squad wages');
+  const total=wages(m.club.squad.players);
+  payroll.append(el('p',total===null?'Check outstanding wage records.':total===0?
+    'The Coast League charges no wages for drafted players. Your recruitment grant only covered their initial signing fees.':
+    bb(total)+' in listed annual wages for this squad.'),
+    el('p',banLine(m.club.squad.incoming,m.club.cash?.arrears)),
+    el('p','No spendable vault or wage reserve is issued for this trial. Future prizes and Devnet receipts are excluded.'),
+    el('small','Club records at '+localTime(m.office.now),'over'));
+  return group('finance',summary,payroll,claims);
 }
 function briefingRows(primary){
   const rows=[];
