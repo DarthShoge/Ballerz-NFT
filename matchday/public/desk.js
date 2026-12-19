@@ -7,6 +7,7 @@ import {visit,briefing} from './manager-brief.js';
 import {clubForm,optionsFor} from './coast-form.js';
 import {compareLines} from './selection-review.js';
 import {seasonBook} from './season-book.js';
+import {seasonUse} from './season-use.js';
 import {stages,suggestedDay} from './manager-week.js';
 import {wages,banLine} from './cover-budget.js';
 
@@ -191,10 +192,21 @@ function finances(){
   summary.append(group('ledger',...[[allowanceBB,'Startup allowance'],[spentBB,'Signed players'],[expiredBB,'Expired']].map(([n,label])=>
     group('',el('small',label,'over'),el('b',bb(n))))));
   const claims=section('Treasury claims');
+  const use=seasonUse(m);
+  const usage=use?.complete&&use.feesMatch?use:null;
+  if(usage){
+    const unused=usage.filters.get('unused')[1];
+    const held=unused.reduce((n,r)=>n+r.fee,0);
+    const line=unused.length?unused.length+(unused.length===1?' player is':' players are')+
+      ' still waiting for a league debut. Their signing fees total '+bb(held)+'.':'Every signing has played in the league.';
+    summary.append(el('p',line,'signing-review'),link('Compare fees and league minutes','/#season'));
+  }else if(m.completed)summary.append(link('Check the season record','/#season'));
   claims.append(el('p','On a sale the treasury recovers the funded cost first. Your club keeps the excess. A genuine independent sale clears any shortfall without debt or a ban. For connected clubs, the unpaid claim follows the player. A sale never replenishes the grant.'));
   for(const {player,fundedBB} of m.receipt.claims){
     const p=m.club.squad.players.find(p=>p.id===player);
-    if(p)claims.append(item(p.name,bb(fundedBB)+' · See resale examples',squadPath(m.club.id,p.id),'Finances'));
+    const form=usage?.rows.find(r=>r.player.id===player)?.form;
+    const line=!usage?'':!form?' · Awaiting league debut':' · '+form.starts+(form.starts===1?' start':' starts')+' · '+form.minutes+' min';
+    if(p)claims.append(item(p.name,bb(fundedBB)+line+' · See resale examples',squadPath(m.club.id,p.id),'Finances'));
   }
   if(!m.receipt.claims.length)claims.append(el('p','All recruits were free. No treasury claims.'));
   claims.append(el('p','Test BB only. These players have no tradeable titles. Wages are separate from signing fees.'));
