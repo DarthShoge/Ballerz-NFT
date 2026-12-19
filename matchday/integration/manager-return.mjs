@@ -4,6 +4,7 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {chromium} from 'playwright';
 import {walletLogin} from './wallet-login.mjs';
+import {serverEnv} from '../test-support/isolated-server.js';
 import {setup,activeClub,a,b,m,addr} from '../test-support/club-office.mjs';
 import {squadPath} from '../public/squad-links.js';
 
@@ -13,7 +14,7 @@ test('manager home · selected appointment, deadlines, reload, stale links, revo
   ctx.act(b,'appoint',{role:'manager',wallet:addr(a)},other.id);
   ctx.act(a,'join',{role:'manager'},other.id);
   const server=spawn(process.execPath,['server.js'],{
-    env:{...process.env,HOST:'127.0.0.1',PORT:'0',FIXTURE_DB:ctx.file},stdio:['ignore','pipe','inherit']});
+    env:{...serverEnv(),FIXTURE_DB:ctx.file},stdio:['ignore','pipe','inherit']});
   const done=once(server,'close');
   let browser;
   try{
