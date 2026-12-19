@@ -1,4 +1,5 @@
 import { animatePitch } from './live-pitch.js';
+import {compactSummary,mountReplay} from './match-moments.js';
 import {openSelection} from './selection-review.js';
 import { careerOutlook } from './career-outlook.js';
 import {phaseSlot, phases, roleEditor, starterSelector, targetValue, validRoles} from './role-selection.js';
@@ -54,6 +55,7 @@ let possessionExpanded = false;
 let kickoffDraft = null, serverClockObservedAt = 0;
 let livePitch = null, liveCursor = -1, liveTacticsDirty = false;
 let liveSelectedShot = null;
+let compact=window.matchMedia('(prefers-reduced-motion: reduce)').matches,stopReplay;
 let tacticsCatalog, selectedRolePlayer = null, shapePhase = "inPossession";
 let pendingRoles = {};
 let pendingPlayerInstructions = {};
@@ -988,6 +990,9 @@ function livePanel() {
   return `<div class="live-layout">
       <section class="live-pitch-card" aria-label="Live match">
         <div class="live-board">${sides[0]}<span id="live-clock"></span>${sides[1]}</div>
+        <div class="live-view"><button type="button" id="view-compact" aria-pressed="${compact}">Compact view</button>
+          <button type="button" id="view-pitch" aria-pressed="${!compact}">Watch pitch</button></div>
+        <div id="compact-summary" aria-live="polite"></div>
         <canvas id="live-pitch" role="img" aria-label="Animated pitch with numbered players and surnames. The ball carrier is highlighted in lime.">
           Follow the score and events in the match commentary.
         </canvas>
@@ -1133,10 +1138,25 @@ function updateLiveRoles(team, defensiveFormation) {
   if (control) document.getElementById(control)?.focus({preventScroll:true});
 }
 
+function setupPitch(){
+  livePitch?.close();
+  document.querySelector('.live-pitch-card').classList.toggle('compact',compact);
+  document.getElementById('view-compact').setAttribute('aria-pressed',String(compact));
+  document.getElementById('view-pitch').setAttribute('aria-pressed',String(!compact));
+  livePitch=compact?{update(){},close(){}}:animatePitch(document.getElementById('live-pitch'),pitchCommentator());
+}
+
 function updateLivePanel() {
   const live = model.live;
   livePitch.update(live.frames, live.teams, live.matchSpeed);
   const get = id => document.getElementById(id);
+  if(compact){
+    const summary=get('compact-summary'),lines=compactSummary(model);
+    if(summary.dataset.last!==JSON.stringify(lines)){
+      summary.dataset.last=JSON.stringify(lines);
+      summary.replaceChildren(...lines.map(textContent=>Object.assign(document.createElement('p'),{textContent})));
+    }
+  }
   const elapsed = (live.period - 1) * 45 * 60 + live.elapsed;
   const clock = Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2, "0");
   get("live-clock").textContent = live.phase === "half-time" ? "Half-time" : clock + (live.added ? " +" + live.added : "");
@@ -1305,7 +1325,7 @@ function reportPanel() {
     <section class="card report-stats"><h2>Match stats</h2>${honour}${matchStats(result.stats)}
       <h3>Manager’s report</h3><p class="analysis">${esc(result.analysis[side()])}</p>
     </section>
-    <section class="card report-timeline">${timeline}</section>
+    <section class="card report-timeline"><section id="match-moments" aria-label="Match replay"></section>${timeline}</section>
   </div>${performancePanel(result.performances)}`;
 }
 function focusedControl() {
@@ -1329,11 +1349,15 @@ function render() {
   if (possession) possessionExpanded = possession.open;
   livePitch?.close();
   livePitch = null;
+  stopReplay?.();
+  stopReplay=null;
   const watching = currentTab === "live" && model.live;
   app.innerHTML=heading()+inviteBox+scheduledFixtureForm()+(watching?"":scoreboard())+tabBar()+
     (watching?livePanel():currentTab==="opposition"?opponentPanel():currentTab==="report"&&model.result?appearancePanel()+reportPanel():teamPanel());
+  const replay=document.getElementById('match-moments');
+  if(replay)stopReplay=mountReplay(replay,model);
   if (watching) {
-    livePitch = animatePitch(document.getElementById("live-pitch"), pitchCommentator());
+    setupPitch();
     liveTacticsDirty = false;
     updateLivePanel();
   }
@@ -1612,6 +1636,12 @@ function replaceStarter(current,replacement){
 app.addEventListener("click",async event=>{
   const b=event.target.closest("button");
   if(!b || b.disabled || busy)return;
+  if((b.id==='view-compact'||b.id==='view-pitch')&&model.live){
+    compact=b.id==='view-compact';
+    setupPitch();
+    updateLivePanel();
+    return;
+  }
   if(b.dataset.tab){currentTab=b.dataset.tab;render();return;}
   if (b.dataset.livePanel) {
     for (const control of app.querySelectorAll("[data-live-panel]")) {

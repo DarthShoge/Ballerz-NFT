@@ -43,6 +43,9 @@ function view(id, state, side, time, after, playtest, includeTactics) {
     : state.plans[side]);
   const rosters=fixtureRosters(state);
   const live=liveFixtureView(state.live, after);
+  // A queued change is not a released match event. The other coach sees it
+  // only after it actually happens, including when reconnecting at half-time.
+  if(live)live.teams[1-side].pendingSubstitution=null;
   if (live) live.setPieces = takers(state.live.checkpoint.teams[side].setPieces,
     live.teams[side].players.filter(p => p.active));
   return {
@@ -52,6 +55,7 @@ function view(id, state, side, time, after, playtest, includeTactics) {
     computerAway: Boolean(state.computerAway),
     ...(state.division && {division:state.division}),
     ready: state.plans.map(Boolean), result: recordedMatchReport(state.result), teamSheetLocked,
+    ...(state.requests?.[side]?.length && {subRequests:state.requests[side]}),
     ...(state.appearanceReceipt ? {appearanceReceipt:state.appearanceReceipt} : {}),
     schedule: schedule ?? null, live,
     ...(state.registrations && {fixtureSuspensions:Object.entries(state.registrations)
@@ -237,8 +241,21 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
         if (await store.update(id, row.version, state,receivedAt)) return error('The match has finished.', 409);
         continue;
       }
+      const checkpoint=state.live.checkpoint;
+      const queued=checkpoint.teams[side].pendingSubstitution;
       const problem = orderTouchline(state.live, side, submitted);
       if (problem) return error(problem, 400);
+      if(!queued && submitted.kind==='substitution'){
+        // Preserve only validated IDs and the server's match clock. Keep this
+        // out of the simulation, shared events, awards and payout journal.
+        const {outgoingId,incomingId}=state.live.checkpoint.teams[side].pendingSubstitution;
+        const {second,period,periodStart,nominalEnd,timeline}=checkpoint;
+        state.requests??=[[],[]];
+        state.requests[side].push({outgoingId,incomingId,after:timeline.length,
+          second:Math.round(second*1000)/1000,period,
+          minute:Math.min(period*45,(period-1)*45+Math.max(1,Math.ceil((second-periodStart)/60))),
+          addedMinute:Math.max(0,Math.ceil((second-nominalEnd)/60))});
+      }
       if (await store.update(id, row.version, state)) return response(state, side);
       continue;
     }
