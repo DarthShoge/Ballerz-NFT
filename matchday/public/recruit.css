@@ -59,6 +59,15 @@ button:disabled{cursor:default;opacity:.56}
 #tiers .active{background:var(--ink);color:white}
 #tiers .active span{color:var(--bright)}
 #shortlist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+#incumbent{display:flex;align-items:center;gap:10px;font-size:13px;padding:10px 0 14px;flex-wrap:wrap}
+#incumbent div{display:grid;gap:3px;flex:1;min-width:140px}
+#incumbent>span{color:#18513e;font-weight:700;max-width:180px}
+#incumbent svg{width:51px;border-radius:4px}
+#shortlist .player-art{width:86px;max-width:100%;border-radius:3px;margin:0 auto 10px}
+#shortlist .stat b span{display:inline-block;font-size:11px;min-width:25px;text-align:right;margin-left:3px;font-variant-numeric:tabular-nums}
+#shortlist .up{color:#22623d}
+#shortlist .down{color:#a63b27}
+@media(max-width:600px){#incumbent>span{max-width:none;width:100%}#shortlist .player-art{width:68px}}
 .card{border:1px solid var(--line);border-radius:9px;overflow:hidden;padding:14px 12px;background:white;display:flex;flex-direction:column}
 .card.selected{border-color:#397353;box-shadow:inset 0 0 0 1px #397353;background:#f5faee}
 .card h3{letter-spacing:-.035em;font-size:19px;min-height:2.15em;margin:6px 0}

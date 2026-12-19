@@ -1,5 +1,6 @@
 import {advice,budget,choose,costs,highSlots,lineup as shapeLayout,money,poolFor as allocate,preset,spent,squad,tactics,tiers} from './recruitment-rules.js';
 import {signClubAction} from './club-workspace.js';
+import {portrait} from './player-art.js';
 
 const $=id=>document.getElementById(id);
 const el=(tag,text='',cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls});
@@ -126,14 +127,29 @@ function render(){
   }));
   const options=pool[slot][tier];
   const keys=[...new Set(options.flatMap(p=>p.keys.slice(0,2)))];
+  const current=team[slot];
+  const net=costs[tier]-current.cost,remaining=budget-spent(picks)-net;
+  const now=el('div');
+  now.append(el('strong',current.name+' · '+current.role),el('span','Your pick · '+money(current.cost)));
+  const summary=remaining<0?money(-remaining)+' short':
+    tier===2 && stars(picks)>=2 && current.cost!==costs[2]?'Both cornerstone places filled':
+    (net<0?'Return '+money(-net):net>0?'Spend '+money(net):'Same cost')+' · '+money(remaining)+' left';
+  $('incumbent').replaceChildren(portrait(current.id),now,el('span',summary));
   $('shortlist').replaceChildren(...options.map((p,j)=>{
     const selected=p.id===team[slot].id,next=choose(picks,slot,tier*3+j);
     const card=el('article','','card'+(selected?' selected':''));
-    card.append(el('div',p.role,'cap'),el('h3',p.name),el('div','Age '+p.age+' · '+['Upside','Balanced','Ready now'][p.stage],'age'),el('div','Potential / 1,000','future'),el('div',p.range.join('–'),'range'));
+    card.append(portrait(p.id),el('div',p.role,'cap'),el('h3',p.name),el('div','Age '+p.age+' · '+['Upside','Balanced','Ready now'][p.stage],'age'),el('div','Potential / 1,000','future'),el('div',p.range.join('–'),'range'));
     for(const k of keys){
       const v=rate(p,k),best=Math.max(...options.map(other=>rate(other,k)));
       const row=el('div',label(k),'stat');
-      row.append(el('b',v,v===best?'best':v<45?'low':''));card.append(row);
+      const delta=v-rate(current,k);
+      const value=el('b',v,v===best?'best':v<45?'low':'');
+      if(!selected){
+        const diff=el('span',delta>0?'+'+delta:delta<0?'−'+Math.abs(delta):'=',delta<0?'down':'up');
+        diff.title='Compared with '+current.name;
+        value.append(diff);
+      }
+      row.append(value);card.append(row);
     }
     const pick=el('button',selected?'Selected':!next?'Unavailable':'Draft '+p.name.split(' ')[1]);
     pick.disabled=!next||selected;
@@ -145,7 +161,7 @@ function render(){
   $('hint').textContent=tier===2&&stars(picks)>=2&&p.cost!==costs[2]?'Both cornerstone places are filled. Replace one with a cheaper player first.':
 
     available<costs[tier]?'You need '+money(costs[tier]-available)+' more. Choose a cheaper player elsewhere or change tier.':
-    p.name+' excels at '+label(p.keys[0]).toLowerCase()+' and '+label(p.keys[1]).toLowerCase()+'. Watch for weaker '+label(p.keys[2]).toLowerCase()+' and '+label(p.keys[3]).toLowerCase()+'.';
+    'Figures show each skill out of 100 and the difference from '+p.name+'. Compare '+label(p.keys[0]).toLowerCase()+' and '+label(p.keys[1]).toLowerCase()+' before changing your pick.';
 }
 $('top').onclick=()=>$('pitch').scrollIntoView({block:'center'});
 $('preset').onchange=e=>select(preset(e.target.value,state.shape));

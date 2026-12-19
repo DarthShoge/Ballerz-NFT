@@ -81,6 +81,14 @@ for(const draft of [false,true])test('private division from registration through
   if(draft){
     await page.waitForURL('**/recruit.html');
     await page.locator('#remaining').filter({hasText:'1,000,000 BB'}).waitFor();
+    await page.locator('#incumbent').filter({hasText:'900,000 BB left'}).waitFor();
+    assert.equal(await page.locator('#shortlist .player-art').count(),3);
+    assert.ok(await page.locator('.stat .up,.stat .down').count()>0);
+    const incumbent=await page.locator('#incumbent svg').innerHTML();
+    await page.locator('#tiers button').last().click();
+    assert.equal(await page.locator('#incumbent svg').innerHTML(),incumbent);
+    assert.match(await page.locator('#incumbent').innerText(),/700,000 BB left/);
+    await page.locator('#tiers button').nth(1).click();
     await screen('draft');
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await page.selectOption('#shape','4-2-3-1');
@@ -95,6 +103,7 @@ for(const draft of [false,true])test('private division from registration through
     await button('Exhibition report').waitFor();
     assert.ok(await page.isDisabled('#swap'));
     assert.equal(await page.inputValue('#shape'),'4-2-3-1');
+    const portrait=await page.locator('#incumbent svg').innerHTML();
     await page.click('#review');
     const name=await page.locator('#details table tr').nth(10).locator('td').nth(1).innerText();
     await page.click('#confirm');
@@ -106,6 +115,7 @@ for(const draft of [false,true])test('private division from registration through
     await page.getByLabel('Find a player').fill('');
     await page.getByText(name.replace(' ★',''),{exact:true}).first().click();
     await page.locator('#profile .signing').filter({hasText:'Cornerstone'}).waitFor();
+    assert.equal(await page.locator('#profile .player-art').innerHTML(),portrait);
     await screen('profile-mobile');
     await page.getByText('Treasury claim',{exact:true}).waitFor();
     await page.getByText('How much would my club keep on resale?').click();

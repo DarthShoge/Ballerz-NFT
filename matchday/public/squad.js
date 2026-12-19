@@ -4,6 +4,7 @@ import {preference,destination} from './manager-context.js';
 import {scoreFor} from './club-calendar.js';
 import {startFriendly} from './club-workspace.js';
 import {playerForm,formTable,formOptions} from './club-form.js';
+import {portrait} from './player-art.js';
 import {clubNavigation} from './club-navigation.js';
 import {signatureSkills,signingTier} from './recruit-profiles.js';
 import {marketPath,squadPath,trainingPath,linkedSquad,plannerPath} from './squad-links.js';
@@ -88,6 +89,7 @@ function showProfile(){
     return;
   }
   const labels={GK:'Goalkeeper',DF:'Defender',MF:'Midfielder',FW:'Forward'};
+  if(p.draftAttributes)box.append(portrait(p.id));
   box.append(el('small',labels[p.position]+' · Age '+p.age+' · '+matchStatus(p)),el('h2',p.name));
   if(p.draftAttributes){
     const hero=el('div','');hero.className='signing';
