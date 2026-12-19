@@ -22,6 +22,9 @@ export function clubMarket(db,club,starters,admission){
     CREATE INDEX IF NOT EXISTS offer_club ON market_offers(seller);
     CREATE INDEX IF NOT EXISTS interest_club ON market_interests(buyer);
     CREATE TABLE IF NOT EXISTS market_shortlist(club TEXT,player TEXT,PRIMARY KEY(club,player)) STRICT;
+    CREATE TABLE IF NOT EXISTS market_searches(
+      buyer TEXT NOT NULL,listing TEXT NOT NULL,role TEXT NOT NULL,name TEXT NOT NULL,at INTEGER NOT NULL,
+      PRIMARY KEY(buyer,listing)) STRICT;
     CREATE TABLE IF NOT EXISTS market_choices(listing TEXT PRIMARY KEY,interest TEXT NOT NULL,selection TEXT NOT NULL) STRICT;
     CREATE TABLE IF NOT EXISTS market_approvals(
       ref TEXT PRIMARY KEY,club TEXT NOT NULL,at INTEGER NOT NULL,proof TEXT NOT NULL) STRICT;`);
@@ -38,6 +41,7 @@ export function clubMarket(db,club,starters,admission){
     run('DELETE FROM market_interests WHERE interest=?',interest);
   }
   function freeze(id){
+    run('DELETE FROM market_searches WHERE buyer=?',id);
     for(const {listing} of all('SELECT listing FROM market_offers WHERE seller=?',id))remove(listing);
     for(const {interest} of all('SELECT interest FROM market_interests WHERE buyer=?',id))drop(interest);
     advance(id);
@@ -129,12 +133,21 @@ export function clubMarket(db,club,starters,admission){
         check(mine);remove(offer.listing);
       }else if(action==='marketWithdraw'){
         check(!mine && offer.interests.some(b=>b.interest===p.interest && b.buyer===current.id));
+        run('DELETE FROM market_searches WHERE buyer=? AND listing=?',current.id,offer.listing);
         drop(p.interest);
       }else{
         check(!offer.selected && termFields.every(k=>p[k]===offer.terms[k]),'Review current transfer terms.');
         if(action==='marketInterest'){
           check(offer.canRespond,'Check independent control and incoming eligibility.');
           run('INSERT INTO market_interests VALUES(?,?,?,?)',ref,offer.listing,current.id,me.group);
+          // An aid for the buying club only. Remember the public name and
+          // position from the verified offer, never a seller's shortlist or
+          // another bid. Bounded independently of the negotiation journal.
+          run('INSERT OR REPLACE INTO market_searches VALUES(?,?,?,?,?)',
+            current.id,offer.listing,offer.position,offer.terms.name,now);
+          run(`DELETE FROM market_searches WHERE buyer=? AND (at<=? OR rowid NOT IN
+            (SELECT rowid FROM market_searches WHERE buyer=? ORDER BY rowid DESC LIMIT 8))`,
+            current.id,now-7*day,current.id);
         }else{
           check(action==='marketSelect' && mine && offer.interests.some(b=>b.interest===p.interest &&
             b.buyer===p.buyer && b.buyerHandle===p.buyerHandle));
@@ -189,6 +202,7 @@ export function clubMarket(db,club,starters,admission){
   function register(job,receipt,now){
     starters.moves.register(job,receipt,now);
     const {listing,seller,buyer,terms}=job.deal;
+    run('DELETE FROM market_searches WHERE buyer=? AND listing=?',buyer.id,listing);
     remove(listing);
     for(const side of [seller,buyer]){
       advance(side.id);
@@ -198,5 +212,17 @@ export function clubMarket(db,club,starters,admission){
         run('INSERT INTO office_notices VALUES(?,?,?)',w,now,terms.name+text+'@'+other.handle+' for '+terms.price+' test BB.');
     }
   }
-  return {act,freeze,activity,deal,register,view:(c,now)=>desk(c,now).data};
+  function view(c,now){
+    const {data}=desk(c,now);
+    // Only after desk has reconciled expiry and eligibility. A transfer
+    // lock may temporarily hide a listing while the interest remains live.
+    const closed=all(`SELECT s.listing,s.name,s.role AS position FROM market_searches s
+      WHERE s.buyer=? AND s.at>? AND s.at<=?
+      AND NOT EXISTS(SELECT 1 FROM market_interests i WHERE i.buyer=s.buyer AND i.listing=s.listing)
+      AND NOT EXISTS(SELECT 1 FROM transfer_locks l WHERE l.club=s.buyer AND l.listing=s.listing)
+      ORDER BY s.rowid DESC LIMIT 8`,c.id,now-7*day,now);
+    if(closed.length)data.closed=closed.map(({listing,name,position})=>({listing,name,position}));
+    return data;
+  }
+  return {act,freeze,activity,deal,register,view};
 }

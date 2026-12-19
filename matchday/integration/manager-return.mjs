@@ -5,8 +5,58 @@ import {once} from 'node:events';
 import {chromium} from 'playwright';
 import {walletLogin} from './wallet-login.mjs';
 import {serverEnv} from '../test-support/isolated-server.js';
-import {setup,activeClub,a,b,m,addr} from '../test-support/club-office.mjs';
-import {squadPath} from '../public/squad-links.js';
+import {setup,activeClub,a,b,m,addr,tradingClubs,day} from '../test-support/club-office.mjs';
+import {squadPath,marketPath} from '../public/squad-links.js';
+import {marketTerms} from '../public/market-terms.js';
+import {clubPlaytest} from './club-playtest.mjs';
+
+test('missed striker · a closed link gives only the buying club a read-only path back to cover',async t=>{
+  const cleanup=[];
+  const {ctx,seller,buyer,market,command}=tradingClubs({after:fn=>cleanup.push(fn)},{start:Date.now()-2*day-1000});
+  try{
+    const {origin,browser}=await clubPlaytest(t,ctx.file);
+    const target=ctx.find(a,seller.id).squad.players.find(p=>p.position==='FW');
+    const terms=marketTerms(target,seller,145000,market().now+day);
+    command(a,'marketList',terms);
+    const listing=market(b).listings[0].listing;
+    const path=origin+marketPath(buyer.id,null,listing);
+    const login=await walletLogin(origin,b);
+    const page=await login.page(browser,{viewport:{width:390,height:844}});
+    const unexpected=[];
+    page.setDefaultTimeout(10000);
+    page.on('pageerror',e=>unexpected.push(e.message));
+    page.on('request',r=>{if(r.method()!=='GET')unexpected.push(r.method());});
+    await page.goto(path);
+    await page.getByText('Compare cover costs').click();
+    await page.getByLabel('Your wage share').selectOption('0');
+    await page.getByText(/rounded up · 0 BB/).waitFor();
+    await page.getByLabel('Example loan length').selectOption('13');
+    await page.getByLabel('Your wage share').selectOption('75');
+    await page.getByText(/Permanent · Price and annual reserve/).waitFor();
+    command(b,'marketInterest',{listing,...terms});
+    command(a,'marketCancel',{listing});
+    // Even a new listing for the same player must not inherit the old link.
+    command(a,'marketList',{...terms,price:'165000'});
+    const version=market(b).version;
+    await page.reload();
+    const panel=page.locator('#lost-targets');
+    await panel.getByText(target.name+' · FW · Interest ended',{exact:true}).waitFor();
+    assert.equal(await page.locator('#market-search').isVisible(),false);
+    assert.equal(await page.getByText('Sign purchase interest').count(),0);
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await panel.getByRole('button',{name:/My squad · FW/}).press('Enter');
+    assert.equal(await page.inputValue('#position'),'FW');
+    assert.ok((await page.locator('#results button').allTextContents()).every(text=>text.includes('FW')));
+    assert.ok(await page.locator('#results button').count()>0);
+    await panel.getByRole('button',{name:/Other clubs · FW/}).press('Enter');
+    await page.locator('#detail').filter({hasText:'165,000 BB'}).waitFor();
+    assert.equal(market(b).version,version);
+    assert.deepEqual(unexpected,[]);
+    const other=await walletLogin(origin,a);
+    assert.equal((await other.request(origin+'/api/office/market?club='+buyer.id)).status,403);
+    assert.equal(market().closed,undefined);
+  }finally{t.after(()=>{for(const fn of cleanup)fn();});}
+});
 
 test('manager home · selected appointment, deadlines, reload, stale links, revocation and wallet disconnect',async t=>{
   const ctx=setup(t,Date.now());

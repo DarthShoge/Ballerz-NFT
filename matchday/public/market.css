@@ -42,6 +42,11 @@
  #views button{padding:10px}
  #results button{font-size:14px}
 }
+#market-search[hidden],#views[hidden],#lost-targets[hidden]{display:none}
+#lost-targets{margin-block:14px}
+#lost-targets details{border-top:1px solid #d3d8cb;padding-block:10px}
+#lost-targets summary{cursor:pointer;font-weight:700}
+#lost-targets button{white-space:normal}
 
 .trade-review{border:1px solid #b6c9b6;background:#f5f9ed;border-radius:12px;padding:16px;margin:18px 0;overflow-wrap:anywhere}
 #detail .trade-review h3{margin:0 0 6px}

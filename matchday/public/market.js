@@ -54,8 +54,12 @@ async function refresh(context,restore){
   let tab=restore?.tab??requested;
   const params=new URLSearchParams(location.hash.slice(1));
   const target=params.get('listing');
+  const closed=coast?[]:market.closed??[];
+  const missed=closed.find(r=>r.listing===target);
+  const past=market.settlement.history.find(h=>h.listing===target);
+  const absent=!restore && params.has('listing') && !targets.some(o=>o.id===target);
   if(!restore && params.has('listing') && (player || !params.has('club') || params.getAll('listing').length!==1 ||
-      (!targets.some(o=>o.id===target) && !market.settlement.history.some(h=>h.listing===target))))throw Error('This listing is no longer available. Open the transfer market from Manager home.');
+      (absent&&!past&&!missed)))throw Error('This listing is no longer available. Open the transfer market from Manager home.');
   let selected=restore?.id??player?.id??target;
   let compared=restore?.compared??player?.id;
   let busy=false;
@@ -82,7 +86,7 @@ async function refresh(context,restore){
     tab='Players';
     coverDesk($('cover'),club,player);
   }
-  for(const a of coast?[]:market.settlement.approvals){
+  for(const a of coast||absent?[]:market.settlement.approvals){
     const listing=listings.find(o=>o.listing===a.listing);
     if(!listing?.selected)continue;
     const seller=listing.terms.seller===club.id;
@@ -94,7 +98,34 @@ async function refresh(context,restore){
       panel?.focus({preventScroll:true});
     }));
   }
-  if(!coast)transferHistory($('transfer-log'),club,market.settlement.history);
+  if(!coast)transferHistory($('transfer-log'),club,absent?(past?[past]:[]):market.settlement.history);
+  const lost=$('lost-targets');
+  lost.replaceChildren();
+  lost.hidden=!closed.length;
+  if(closed.length){
+    lost.append(el('h2','Still looking for cover?'),
+      el('p','Recent searches with no active interest. Check the position again before choosing a replacement. No new offer or transfer has been made here.'));
+    for(const entry of absent?(missed?[missed]:[]):closed){
+      const row=el('details');
+      row.open=absent;
+      row.append(el('summary',entry.name+' · '+entry.position+' · Interest ended'),
+        el('p','The previous request is closed. A destination is unknown without a registered transfer.'));
+      const links=[];
+      for(const [key,name] of [['Players','My squad'],['Shortlist','Shortlist'],['Recruitment','Recruitment pool'],['Listings','Other clubs']]){
+        const rows=groups[key].list.filter(p=>!p.closed && p.position===entry.position);
+        if(!rows.length)continue;
+        links.push(button(name+' · '+entry.position+' ('+rows.length+')',()=>{
+          // Opening an alternative is always a new review. Do not carry a
+          // reference, price, consent or selection over from a missed target.
+          $('views').hidden=$('market-search').hidden=false;
+          switchTo(key,entry.position);
+          $('position').focus();
+        }));
+      }
+      row.append(bar(...links));lost.append(row);
+    }
+    if(absent&&!missed)lost.hidden=true;
+  }
   $('content').hidden=false;
   async function sign(action,params,success){
     if(busy)return;
@@ -297,7 +328,14 @@ async function refresh(context,restore){
   }));
   $('filters').onsubmit=e=>e.preventDefault();
   $('search').oninput=$('position').onchange=redraw;
-  redraw();
+  // A stale deep link must never select a different live offer by default.
+  $('views').hidden=$('market-search').hidden=absent;
+  if(absent){
+    detail.replaceChildren();
+    $('results').replaceChildren();
+    $('eligibility').replaceChildren(el('strong',missed?'Previous interest ended':'See transfer activity'),
+      link('Open the current market',marketPath(club.id)));
+  }else redraw();
 }
 $('refresh').onclick=()=>location.reload();
 addEventListener('hashchange',()=>location.reload());

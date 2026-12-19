@@ -720,6 +720,54 @@ test('both owners bind exact terms, cannot settle a transfer by negotiation and 
   assert.deepEqual(market().listings,[]);
 });
 
+test('a closed search follows the authorized buyer and position without naming a destination',t=>{
+  const {ctx,seller,buyer,market,player,terms,list,command}=tradingClubs(t);
+  const listing=list();
+  assert.throws(()=>command(b,'marketInterest',{listing,...terms,position:'FW'}));
+  assert.equal(market(b).closed,undefined);
+  command(b,'marketInterest',{listing,...terms});
+  assert.equal(market(b).closed,undefined);
+  const interest=market(b).listings[0].interests[0].interest;
+  command(b,'marketWithdraw',{listing,interest});
+  command(a,'marketCancel',{listing});
+  assert.equal(market(b).closed,undefined);
+  const active=list();
+  command(b,'marketInterest',{listing:active,...terms});
+  ctx.advance(day);
+  const expected=[{listing:active,name:player.name,position:player.position}];
+  assert.deepEqual(market(b).closed,expected);
+  const snapshot=market(b).version;
+  ctx.restart();
+  assert.deepEqual(market(b).closed,expected);
+  assert.equal(market(b).version,snapshot);
+  assert.equal(market(a).closed,undefined);
+  assert.throws(()=>ctx.office.transfers(addr(a),buyer.id));
+  assert.throws(()=>ctx.office.transfers(addr(b),seller.id));
+  ctx.act(b,'appoint',{role:'manager',wallet:addr(m)},buyer.id);
+  ctx.act(m,'join',{role:'manager'},buyer.id);
+  assert.deepEqual(ctx.office.transfers(addr(m),buyer.id).closed,expected);
+  ctx.act(b,'appoint',{role:'manager',wallet:''},buyer.id);
+  assert.throws(()=>ctx.office.transfers(addr(m),buyer.id));
+  ctx.advance(6*day);
+  assert.equal(market(b).closed,undefined);
+});
+
+test('searches remain bounded across repeated cancellations and clear at a handover',t=>{
+  const {ctx,buyer,market,terms,list,command}=tradingClubs(t);
+  const records=[];
+  for(let i=0;i<10;i++){
+    const listing=list();
+    command(b,'marketInterest',{listing,...terms});
+    command(a,'marketCancel',{listing});
+    records.unshift(listing);
+  }
+  assert.deepEqual(market(b).closed.map(r=>r.listing),records.slice(0,8));
+  ctx.act(b,'handover',{wallet:addr(m)},buyer.id);
+  assert.throws(()=>market(b));
+  ctx.act(b,'challenge',{},buyer.id);
+  assert.equal(market(b).closed,undefined);
+});
+
 test('live market rechecks connected clubs, wages, delivery, registration, retirement and pending control',t=>{
   const {ctx,seller,buyer,market,player,terms,list,command,update}=tradingClubs(t);
   const {act,office}=ctx;
