@@ -12,7 +12,7 @@ export function touchlineBrief(model){
     against>=target+3?'Check the space in front of your defence. Who can cover it?':
     !shots?'No shots yet. Check whether the striker has a passing option nearby.':
     !target?'Nothing on target yet. Review where the shots are coming from.':
-    shots>=5&&Number(xg.toFixed(2))*100<shots*9-1e-8?'Your shots average under 0.09 xG. Look at the shot map before changing the front line.':
+    shots>=5&&Math.round(Number(xg.toFixed(2))*100)<shots*9?'Your shots average under 0.09 xG. Look at the shot map before changing the front line.':
     xg>=theirXg+.6?'You are creating the higher total xG. Check who is getting the chances.':
     'Check the shot map and the match-ups before your next change.';
   const tired=enough&&!team.pendingSubstitution&&team.windows<3&&team.substitutions<5?
