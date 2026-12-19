@@ -40,7 +40,8 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
     origin=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
     assert.equal((await fetch(origin+'/api/office')).status,401);
     client=await walletLogin(origin,key);
-    page=await client.page(browser,{viewport:day%2?{width:390,height:844}:{width:1280,height:900}});
+    page=await client.page(browser,{viewport:day%2?{width:390,height:844}:{width:1280,height:900},
+      timezoneId:['Europe/London','Asia/Tokyo','America/Los_Angeles'][day%3]});
     page.setDefaultTimeout(20000);
     page.on('pageerror',e=>issues.push(e.message));
     await page.exposeFunction('approveTest',bytes=>{
@@ -64,6 +65,61 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
     return response.json();
   }
   const button=name=>page.getByRole('button',{name,exact:true});
+  async function interruptedKickoff(day,round){
+    // Two separate browser sessions reach the same unopened fixture. Lose
+    // the winning reply, attempt a different tactic, then power off mid-game.
+    const second=await walletLogin(origin,key);
+    const tab=await second.page(browser,{viewport:{width:390,height:844},timezoneId:'Pacific/Auckland'});
+    tab.setDefaultTimeout(15000);
+    tab.on('pageerror',e=>issues.push(e.message));
+    await tab.goto(origin);
+    await tab.getByRole('button',{name:'Pick team',exact:true}).waitFor();
+    await Promise.all([button('Pick team').click(),tab.getByRole('button',{name:'Pick team',exact:true}).click()]);
+    const lock=p=>p.getByRole('button',{name:/Lock team sheet/});
+    await Promise.all([lock(page).waitFor(),lock(tab).waitFor()]);
+    const fixture=new URL(page.url()).searchParams.get('fixture');
+    assert.ok(fixture);
+    assert.equal(new URL(tab.url()).searchParams.get('fixture'),fixture);
+    const path='/api/fixtures/'+fixture;
+    let submitted;
+    await page.route(origin+path+'/ready',async route=>{
+      submitted=route.request().postDataJSON();
+      const reply=await route.fetch();
+      assert.equal(reply.status(),200);
+      await route.abort('failed');
+    });
+    const dropped=page.waitForEvent('requestfailed',{predicate:req=>req.url()===origin+path+'/ready'});
+    await lock(page).click();
+    await dropped;
+    const headers={Authorization:'Bearer club','Content-Type':'application/json'};
+    const post=(login,url,body)=>login.request(origin+url,{method:'POST',headers,body:JSON.stringify(body)});
+    const conflict={...submitted,tactic:submitted.tactic==='wing'?'press':'wing'};
+    assert.equal((await post(second,path+'/ready',conflict)).status,409);
+    assert.equal((await post(client,path+'/ready',submitted)).status,200);
+    const read=await second.request(origin+path,{headers});
+    assert.equal(read.status,200);
+    const state=await read.json();
+    assert.ok(state.live && state.teamSheetLocked);
+    assert.equal(state.plans[0].tactic,submitted.tactic);
+    assert.equal(state.plans[1],null);
+    await tab.context().close();
+    const stale=client.cookie;
+    await login(day,5400);
+    assert.equal((await fetch(origin+path,{headers:{...headers,cookie:stale}})).status,401);
+    const after=await get('division');
+    assert.equal(after.completed,round);
+    assert.equal(after.games.find(g=>g.fixture===fixture).round,round);
+    assert.equal((await post(client,'/api/division',{season,round})).status,409);
+    const record=await client.request(origin+path,{headers});
+    const finished=await record.json();
+    assert.ok(finished.result && finished.clubReport && !finished.live);
+    assert.equal(finished.plans[0].tactic,submitted.tactic);
+    assert.equal(after.receipts.filter(r=>r.round===round).length,1);
+    const squad=(await get('office')).clubs.find(c=>c.id===club);
+    assert.equal(squad.form.filter(g=>g.fixture===fixture).length,1);
+    assert.equal((await get('division')).receipts.length,round+1);
+    t.diagnostic('Two sessions, lost kickoff reply, rejected conflicting plan, offline full time and a single league receipt.');
+  }
   const checkSeason=async n=>{
     const league=await get('division');
     assert.equal(league.season,season);
@@ -141,6 +197,11 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
     }
     assert.ok(await page.locator('.coast-bar').innerText().then(txt=>txt.includes('Day '+(day+1)+' ')));
     while(n<target){
+      if(n===4){
+        await interruptedKickoff(day,n+1);
+        await checkSeason(++n);
+        continue;
+      }
       await button('Pick team').click();
       await page.getByRole('button',{name:/Lock team sheet/}).click();
       for(let i=0;i<24;i++){
