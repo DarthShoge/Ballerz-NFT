@@ -90,6 +90,12 @@ for(const draft of [false,true])test('private division from registration through
     assert.equal(await page.locator('#incumbent svg').innerHTML(),incumbent);
     assert.match(await page.locator('#incumbent').innerText(),/700,000 BB left/);
     await page.locator('#tiers button').nth(1).click();
+    await page.locator('#colours summary').click();
+    assert.equal(await page.locator('#badge-options button').count(),6);
+    await button('Red sails').click();
+    await page.locator('#badge-name').filter({hasText:'Red sails'}).waitFor();
+    await screen('badges');
+    await page.locator('#colours summary').click();
     await screen('draft');
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await page.selectOption('#shape','4-2-3-1');
@@ -102,6 +108,7 @@ for(const draft of [false,true])test('private division from registration through
     await page.locator('#report h3').waitFor();
     await page.reload();
     await button('Exhibition report').waitFor();
+    await page.locator('#badge-name').filter({hasText:'Red sails'}).waitFor();
     assert.ok(await page.isDisabled('#swap'));
     assert.equal(await page.inputValue('#shape'),'4-2-3-1');
     const portrait=await page.locator('#incumbent svg').innerHTML();
@@ -116,6 +123,7 @@ for(const draft of [false,true])test('private division from registration through
     await page.getByLabel('Find a player').fill('');
     await page.getByText(name.replace(' ★',''),{exact:true}).first().click();
     await page.locator('#profile .signing').filter({hasText:'Cornerstone'}).waitFor();
+    await page.locator('#coast-side [data-club-badge="Red sails"]').waitFor({state:'attached'});
     assert.equal(await page.locator('#profile .player-art').innerHTML(),portrait);
     await screen('profile-mobile');
     await page.getByText('Treasury claim',{exact:true}).waitFor();
@@ -219,6 +227,7 @@ for(const draft of [false,true])test('private division from registration through
   page=await start();
   await page.goto(origin);
   if(draft)await page.getByText('Team sheet locked · Match in progress').waitFor();
+  if(draft)await page.locator('.ground [data-club-badge="Red sails"]').waitFor();
   await link('Open Devnet league').click();
   await link('Resume match').click();
   assert.equal(new URL(page.url()).searchParams.get('fixture'),id);

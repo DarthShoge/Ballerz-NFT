@@ -1,6 +1,8 @@
 import {advice,budget,choose,costs,highSlots,lineup as shapeLayout,money,poolFor as allocate,preset,spent,squad,tactics,tiers} from './recruitment-rules.js';
 import {signClubAction} from './club-workspace.js';
 import {portrait} from './player-art.js';
+import {badges} from './recruitment-rules.js';
+import {crest,clubBadge} from './coast-badge.js';
 
 const $=id=>document.getElementById(id);
 const el=(tag,text='',cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls});
@@ -79,7 +81,22 @@ function shirt(p){
   return player;
 }
 
+for(const badge of badges){
+  const b=el('button',badge);
+  const svg=crest(null,badge);
+  svg.removeAttribute('data-club-badge');
+  b.prepend(svg);
+  b.onclick=async()=>{
+    if(params.badge===badge)return;
+    if(await commit({type:'badge',badge}))b.focus({preventScroll:true});
+  };
+  $('badge-options').append(b);
+}
 function render(){
+  clubBadge(params.badge);
+  $('badge-preview').replaceChildren(crest());
+  $('badge-name').textContent=params.badge;
+  for(const [i,b] of Array.from($('badge-options').children).entries())b.setAttribute('aria-pressed',String(params.badge===badges[i]));
   const {shape,picks,swap,game}=state;
   const {lines,xi,bench,slots}=lineup(shape);
   const pool=poolFor(swap),team=squad(pool,picks);
@@ -235,7 +252,7 @@ $('review').onclick=()=>{
     table.append(row);
   }
   $('summaryTitle').textContent=club.name;
-  $('details').replaceChildren(el('p',shape+' · '+stars(picks)+' / 2 cornerstones'),table,
+  $('details').replaceChildren(el('p',params.badge+' · '+shape+' · '+stars(picks)+' / 2 cornerstones'),table,
     el('h3','Total · '+money(spent(picks))),el('p',money(budget-spent(picks))+' expires. No wallet funds are spent.'),
     el('p',(swap?'Swap used':'Swap unused')+' · '+(game?'Exhibition played':'Exhibition unused')),
     el('p','On resale the treasury recovers each paid player’s cost first. You keep the excess. Independent sales clear any shortfall without debt. With connected clubs the unpaid claim follows the player.'),

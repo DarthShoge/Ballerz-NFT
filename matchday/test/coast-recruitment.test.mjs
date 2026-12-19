@@ -94,6 +94,28 @@ test('draft cannot be reset, overdrawn, edited by another session or activated t
   assert.equal((await api()).status,409);
 });
 
+test('the season badge is a fixed design in the signed offer, separate from the pool, forecast and cost',async t=>{
+  const {ctx,api,id,read}=league(t);
+  const initial=await read(),version=initial.params.version;
+  const change=badge=>({club:id,version,action:{type:'badge',badge}});
+  for(const bad of ['constructor','<svg onload=alert()>','Alder Town',null,['Blue moon']]){
+    assert.equal((await api(change(bad))).status,409);
+  }
+  assert.equal((await api(change('Blue moon'),addr(b))).status,403);
+  assert.equal((await api(change('Blue moon'))).status,200);
+  const after=await read();
+  assert.deepEqual(after.pool,initial.pool);
+  assert.deepEqual(after.state.picks,initial.state.picks);
+  assert.equal(after.params.spendBB,initial.params.spendBB);
+  assert.equal(after.params.badge,'Blue moon');
+  assert.notEqual(after.params.offer,initial.params.offer);
+  assert.equal((await api(change('Red sails'))).status,409);
+  assert.throws(()=>ctx.act(a,'squadDraft',{...after.params,badge:'Red sails'},id));
+  ctx.act(a,'squadDraft',after.params,id);
+  ctx.restart();
+  assert.equal(ctx.find(a,id).squad.recruitment.badge,'Blue moon');
+});
+
 test('owner signs exact offer once, grants stay with paid recruits and cannot issue sale authority',async t=>{
   const {ctx,api,id,team,wallet,read}=league(t);
   const picks=preset('finish','4-2-3-1');

@@ -1,4 +1,4 @@
-import {crest} from './coast-badge.js';
+import {crest,clubBadge} from './coast-badge.js';
 export {crest};
 import {deskModel} from './desk-model.js';
 import {squadPath,plannerPath,marketPath} from './squad-links.js';
@@ -103,6 +103,8 @@ export async function loadDesk(){
   const training=league.club?.active?await get('/api/training').catch(()=>null):null;
   if(training && (training.wallet!==wallet || training.epoch!==office.epoch))throw Error('Sign in again.');
   const model=deskModel(league,office,training);
+  if(!model.club?.squad?.recruitment?.pending || location.pathname!=='/recruit.html')
+    clubBadge(model.club?.squad?.recruitment?.badge);
   if(model.club)preference(wallet).set(model.club.id);
   const scope=await visitScope(office,model.club,league.season);
   key=scope?'ballerz.read.'+scope:null;

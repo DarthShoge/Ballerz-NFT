@@ -6,7 +6,7 @@ import {formationSlots} from './match-formations.js';
 import {defaultPlan,matchTeams} from './football.js';
 import {simulateMatch} from './match-engine.js';
 import {draw,recruitedOpponent} from './recruitment-pool.js';
-import {budget,lineup,poolFor,preset,shapes,spent,squad,tactics,validate,validSwap} from '../public/recruitment-rules.js';
+import {badges,budget,lineup,poolFor,preset,shapes,spent,squad,tactics,validate,validSwap} from '../public/recruitment-rules.js';
 
 const exact=(o,keys)=>o && Object.getPrototypeOf(o)===Object.prototype &&
   Object.keys(o).length===keys.length && keys.every(k=>Object.hasOwn(o,k));
@@ -27,9 +27,11 @@ function plan(t,team,tactic='balanced'){
 // This order is recomputed under the office write lock when Solflare approves it.
 function terms(t,pool){
   const {season,shape,picks}=t.recruitment,players=selected(t,pool);
-  return {version:String(t.version),season,formation:shape,spendBB:String(spent(picks)),
+  const badge=t.recruitment.badge??badges[0];
+  check(badges.includes(badge));
+  return {version:String(t.version),season,badge,formation:shape,spendBB:String(spent(picks)),
     unusedBB:String(budget-spent(picks)),players:players.map(p=>p.name+' '+p.cost+' BB').join(', '),
-    offer:digest('draft-v1',season,t.id,shape,players)};
+    offer:digest('draft-v2',season,t.id,badge,shape,players)};
 }
 function exhibition(t,players,tactic){
   const home={id:t.id,name:'Home',friendlyMovement:2,squad:players};
@@ -53,6 +55,9 @@ export function recruitment(t,body,save){
       check(exact(a,['type','shape','picks']) && shapes.includes(a.shape) && validate(a.picks),
         'Choose 18 players within the budget and at most two cornerstones.');
       d.picks=a.picks;d.shape=a.shape;
+    }else if(a?.type==='badge'){
+      check(exact(a,['type','badge']) && badges.includes(a.badge),'Choose a club badge.');
+      d.badge=a.badge;
     }else if(a?.type==='swap'){
       check(!d.swap && exact(a,['type','pair']) && validSwap(pool,a.pair),'Choose one available potential swap.');
       d.swap=a.pair;
@@ -78,7 +83,7 @@ export function signDraft(t,params,now){
     recruitmentBB:cost,draftAttributes:attributes,...(cost && {grantClaimBB:cost})
   }));
   t.rolePlan={...plan(t,players),promises:[],savedAt:now};
-  d.receipt={season:d.season,offer:expected.offer,at:now,allowanceBB:budget,
+  d.receipt={season:d.season,badge:expected.badge,offer:expected.offer,at:now,allowanceBB:budget,
     claims:t.roster.filter(p=>p.grantClaimBB).map(p=>({player:p.id,fundedBB:p.grantClaimBB})),
     spentBB:spent(d.picks),expiredBB:budget-spent(d.picks)};
   t.active=true;

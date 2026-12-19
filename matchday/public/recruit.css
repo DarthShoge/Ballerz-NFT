@@ -59,6 +59,13 @@ button:disabled{cursor:default;opacity:.56}
 #tiers .active{background:var(--ink);color:white}
 #tiers .active span{color:var(--bright)}
 #shortlist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+#colours{margin:10px 0 16px;border-block:1px solid var(--line);font-size:14px}
+#colours summary{padding:8px 0;cursor:pointer}
+#badge-preview svg{width:27px;vertical-align:middle;margin-right:10px}
+#badge-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:8px}
+#badge-options button{display:grid;justify-items:center;gap:7px;font-size:13px;padding:10px}
+#badge-options button[aria-pressed=true]{background:#193a31;color:#e2fc99;outline:2px solid #193a31}
+#badge-options svg{width:52px}
 #incumbent{display:flex;align-items:center;gap:10px;font-size:13px;padding:10px 0 14px;flex-wrap:wrap}
 #incumbent div{display:grid;gap:3px;flex:1;min-width:140px}
 #incumbent>span{color:#18513e;font-weight:700;max-width:180px}

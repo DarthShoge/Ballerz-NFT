@@ -25,7 +25,7 @@ const fields={
   friendlyInvite:['opponent','handle','revision'],
   friendlyAccept:['opponent','handle','revision','ticket'],friendlyDismiss:['opponent','handle','revision','ticket'],
   squadPlan:['version','formation','tactic','xi','promises'],
-  squadDraft:['version','season','formation','spendBB','unusedBB','players','offer'],
+  squadDraft:['version','season','badge','formation','spendBB','unusedBB','players','offer'],
   scout:['mint'],squadTactics:['version','fixture','xi','formation','tactic'],
   qualifierSheet:['version','fixture','xi','tactic'],squadFree:['version','offer'],squadSheet:['version','fixture','xi'],squadPromote:['version','player'],
   squadKeep:['version','round'],squadBid:['version','round','option','out','terms'],
