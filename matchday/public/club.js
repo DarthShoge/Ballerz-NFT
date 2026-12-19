@@ -107,6 +107,7 @@ function sign(c,action,params={}){
         const home=el('a','Go to manager home');home.href='/';
         status.append(' '+owner.name+(c?' renamed. ':' registered. '),home);
         if(!c){
+          if(owner.squad?.recruitment?.pending){location.assign('/recruit.html');return;}
           history.replaceState(null,'','#squad-'+owner.id);
           focusSection('squad-'+owner.id);
         }else status.scrollIntoView({block:'center'});
@@ -248,14 +249,14 @@ function panel(c){
     }
     else if(owner){
       const progress=el('div',steps(2),el('strong',c.name+' is registered'),
-        p('Your permanent club ID is saved. Choose the free squad to open your role planner, market and matches.'));
+        p(c.squad.recruitment?'Recruit your 18 players to open the league.':'Your permanent club ID is saved. Choose the free squad to open your role planner, market and matches.'));
       progress.className='club-progress';
       squad.prepend(progress);
     }
     box.append(squad);
   }
   if(owner && !c.frozen)box.append(founderPanel(c,data.founderStats,{el,p,button,details,date,sign}));
-  if(c.matches){
+  if(c.matches && !c.squad?.recruitment?.pending){
     const wallet=walletPanel(c);
     wallet.id='wallet-'+c.id;box.append(wallet);
     if(c.cash){

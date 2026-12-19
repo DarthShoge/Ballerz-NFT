@@ -7,11 +7,12 @@ import {openStore} from '../src/local-store.js';
 import {receiptQueue,enqueue} from '../src/division-receipts.js';
 import {fixtureApi} from '../src/fixtures.js';
 import {a,b,addr,setup,origin} from '../test-support/club-office.mjs';
+import {preset} from '../public/recruitment-rules.js';
 
-test('signed free club plays all 18 rounds, including return legs, restarts and stale tabs',async t=>{
+for(const recruitment of [false,true])test('signed club plays 18 rounds, return legs, restarts and stale tabs · draft '+recruitment,async t=>{
   const ctx=setup(t);
   const wallet=addr(a),payer=Keypair.generate();
-  let store=openStore(ctx.file),division=store.division({wallet,payer});
+  let store=openStore(ctx.file),division=store.division({wallet,payer,recruitment});
   ctx.track({close:()=>store.close()});
   const call=(body,key=wallet)=>division.api(new Request(origin+'/api/division',
     body?{method:'POST',body:JSON.stringify(body)}:{}),{wallet:key,epoch:ctx.office.version(key)});
@@ -24,7 +25,14 @@ test('signed free club plays all 18 rounds, including return legs, restarts and 
   assert.equal((await call({season,round:1})).status,409);
   const {id,squad}=ctx.register(a,'Hazel Shore');
   assert.equal((await call({season,round:1})).status,409);
-  ctx.act(a,'squadFree',{version:squad.version,offer:squad.free},id);
+  let draftXI;
+  if(recruitment){
+    const draft=async body=>(await division.api(new Request(origin+'/api/division/draft',
+      body?{method:'POST',body:JSON.stringify(body)}:{}),{wallet,epoch:ctx.office.version(wallet)})).json();
+    const {params}=await draft({club:id,version:squad.version,action:{type:'select',shape:'4-3-3',picks:preset('finish','4-3-3')}});
+    ctx.act(a,'squadDraft',params,id);
+    draftXI=ctx.find(a,id).squad.rolePlan.xi;
+  }else ctx.act(a,'squadFree',{version:squad.version,offer:squad.free},id);
   assert.equal((await call({season,round:1,score:[9,0]})).status,409);
   assert.equal((await call({season,round:2})).status,409);
   assert.equal((await call({season:'other',round:1})).status,409);
@@ -47,6 +55,11 @@ test('signed free club plays all 18 rounds, including return legs, restarts and 
     };
     assert.equal((await ctx.fixture(b,'/'+fixture)).status,403);
     let model=await match();
+    if(recruitment){
+      assert.deepEqual(model.defaults[0].xi,draftXI);
+      assert.equal(model.defaults[0].formation,'4-3-3');
+      assert.deepEqual(model.clubs[0].squad.map(p=>p.name),ctx.find(a,id).squad.players.map(p=>p.name));
+    }
     assert.equal(model.clubs[0].name,'Hazel Shore');
     const game=start.games.find(g=>g.round===round && g.sides.includes('manager'));
     assert.ok(game.sides.includes(model.clubs[1].id));
@@ -54,7 +67,7 @@ test('signed free club plays all 18 rounds, including return legs, restarts and 
     if(round===1){
       store.close();
       store=openStore(ctx.file);
-      division=store.division({wallet,payer});
+      division=store.division({wallet,payer,recruitment});
       assert.ok((await match()).live);
       assert.equal((await view()).fixture,fixture);
     }

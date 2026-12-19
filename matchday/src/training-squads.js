@@ -35,6 +35,7 @@ export function squads(db,market,week){
       if(!mint)continue;
       add('office:'+c.id,c.name,[c.owner,c.manager].filter(Boolean),{
         club:row.payroll??c.id,mint,starter:p,player:p.id,name:p.name,position:p.position,
+        ...(p.draftAttributes && {attributes:p.draftAttributes}),
         inTransit:mint===moving?.mint,authority:digest(['starter',c.id,c.owner,mint,...(p.arrival?[p.arrival]:[])]),injury:t.absence[p.id]==='injury'
       });
     }

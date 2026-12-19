@@ -108,7 +108,7 @@ async function refresh(context,restore){
   }
   function ownState(p){
     return p.offer?(p.offer.selected?'Buyer chosen':p.offer.interests.length?'Interest received':'Listed'):
-      p.kind==='club-bound'?'Club-bound':p.unavailable || (eligible.includes(p.id)?'Available to list':'Checks pending');
+      p.grantClaimBB?'Startup grant':p.kind==='club-bound'?'Club-bound':p.unavailable || (eligible.includes(p.id)?'Available to list':'Checks pending');
   }
   function describe(p){
     if(p.closed)return ['Unavailable','Remove'];
@@ -212,6 +212,7 @@ async function refresh(context,restore){
           detail.append(el('p','Draft role · '+role.role+' · '+windowText(role),'note'));
       }
       if(p.offer)showOffer(p.offer,true);
+      else if(p.grantClaimBB)detail.append(el('p','Treasury first claim · '+money(p.grantClaimBB)+'. Review resale examples in the player profile. Demo players have no tradeable title.','estimate'));
       else if(p.kind==='club-bound')detail.append(el('p','This player belongs to the club and cannot be sold or loaned.','estimate'),
         bar(button('Compare recruitment options',()=>{compared=p.id;switchTo('Recruitment',p.position);})));
       else if(!eligible.includes(p.id))detail.append(el('p',p.unavailable??'Check admission, title delivery, payroll and availability.'));

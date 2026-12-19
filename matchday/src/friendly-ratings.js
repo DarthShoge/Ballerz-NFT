@@ -23,7 +23,8 @@ export function friendlyAttributes(p) {
   for (const [key, value] of Object.entries(template.attributes)) {
     const rate = creation.has(key) ? 1 : prevention.has(key) ? 4 : 3;
     const points = (p.profile === key ? 2 : 0) + Math.trunc((p.skillGains?.[key] ?? 0) / 1000);
-    const milli = value * 750 + (p.ability - 200) * rate + points * 1000;
+    const initial=p.draftAttributes?p.draftAttributes[key]*1000:value*750;
+    const milli = initial + (p.ability - 200) * rate + points * 1000;
     attributes[key] = p.kind === 'stand-in' ? 1 : Math.max(1, Math.min(20, milli / 1000));
   }
   return attributes;

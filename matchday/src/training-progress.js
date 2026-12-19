@@ -29,7 +29,14 @@ export function trainingProgress(db){
     }
     const beforeAbility=reading.ability;
     const carry=prior.get(mint)?.carry??0;
-    const room=Math.max(0,((prospect?.ceiling??1000)-beforeAbility)*1000-carry);
+    let ceiling=prospect?.ceiling??1000;
+    if(p.starter?.draftAttributes){
+      const limit=db.prepare('SELECT ceiling FROM coast_development WHERE player=?').get(mint);
+      if(!limit || limit.ceiling<p.starter.range[0] || limit.ceiling>p.starter.range[1])
+        throw Error('Missing or inconsistent drafted development limit.');
+      ceiling=limit.ceiling;
+    }
+    const room=Math.max(0,(ceiling-beforeAbility)*1000-carry);
     const gain=Math.min(room,row?120*weight/100:360);
     const ability=beforeAbility+Math.floor((carry+gain)/1000);
     const result={session:event,mint,weight,beforeAbility,ability};

@@ -9,6 +9,7 @@ import {matchTeams} from './football.js';
 import {simulateMatch} from './match-engine.js';
 import {sql} from './store.js';
 import {enqueue,receiptQueue} from './division-receipts.js';
+import {recruitedOpponent} from './recruitment-pool.js';
 
 const names=['Alder Town','Beacon Vale','Carrick City','Dale Wanderers','Elmbridge',
   'Fenwick Albion','Grove Athletic','Harbour Vale','Ivybridge United'];
@@ -23,6 +24,10 @@ function generate(){
 }
 function bot(world,id){
   const team=world.teams.find(t=>t.id===id);
+  if(world.recruitment){
+    const squad=recruitedOpponent(id,world.teams.indexOf(team));
+    return {team:{...team,squad},ratings:Object.fromEntries(squad.map(p=>[p.id,p.attributes]))};
+  }
   const players=clubStock(team.id);
   return {team:{...team,squad:players.map(matchPlayer)},ratings:rateSquad(players)};
 }
@@ -37,7 +42,7 @@ function simulate(world,game){
 }
 const mine=(world,round)=>world.games.find(g=>g.round===round && g.sides.includes(seat));
 
-export function devnetDivision(db,office,{wallet,payer,rpc}){
+export function devnetDivision(db,office,{wallet,payer,rpc,recruitment=false}){
   const signer=payer.publicKey.toBase58();
   check(new PublicKey(wallet).toBase58()===wallet && wallet!==signer);
   const receipts=receiptQueue(db,payer,rpc);
@@ -55,13 +60,17 @@ export function devnetDivision(db,office,{wallet,payer,rpc}){
   const save=world=>db.prepare('UPDATE division_save SET doc=? WHERE id=1').run(JSON.stringify(world));
   atomic(()=>{
     const row=db.prepare('SELECT wallet,signer FROM division_save WHERE id=1').get();
-    if(row){check(row.wallet===wallet && row.signer===signer);return;}
+    if(row){check(row.wallet===wallet && row.signer===signer && !!read().recruitment===recruitment);return;}
     check(!db.prepare('SELECT 1 FROM office_clubs UNION ALL SELECT 1 FROM office_holds UNION ALL SELECT 1 FROM fixtures').get(),
       'Use an empty playtest database.');
     const world=generate();
+    if(recruitment){
+      world.recruitment=true;
+      db.prepare('INSERT INTO coast_intake VALUES (1,?)').run(world.season);
+    }
     db.prepare('INSERT INTO division_save VALUES(1,?,?,?)').run(wallet,signer,JSON.stringify(world));
     const {season,teams,order,games}=world;
-    enqueue(db,0,{season,teams,order,games});
+    enqueue(db,0,{season,teams,order,games,...(recruitment && {rules:'coast-draft-v1'})});
   });
 
   function manager(world){
@@ -91,6 +100,7 @@ export function devnetDivision(db,office,{wallet,payer,rpc}){
       const id=randomUUID();
       const {selection,ratings,...squad}=office.starters.friendly(club.id,id);
       check(squad.active);
+      if(recruitment)check(office.starters.ensure(club.id).recruitment?.receipt?.season===season);
       const other=bot(world,game.sides.find(x=>x!==seat));
       // Match centre keeps the manager on the left. The draw owns venue and score order.
       const state={division:{round,visitor:game.sides[1]===seat},officeClub:club.id,
@@ -135,6 +145,17 @@ export function devnetDivision(db,office,{wallet,payer,rpc}){
   async function api(request,session){
     if(session.wallet!==wallet)return new Response(null,{status:403});
     try{
+      if(new URL(request.url).pathname==='/api/division/draft'){
+        if(!recruitment)return new Response(null,{status:404});
+        if(!['GET','POST'].includes(request.method))return new Response(null,{status:405});
+        const body=request.method==='POST'?await request.json().catch(()=>null):undefined;
+        return Response.json(atomic(()=>{
+          const world=read(),club=manager(world);
+          check(session.epoch===office.version(wallet) && club && !club.frozen && !club.active &&
+            !world.club && !world.completed && body!==null,'Register a new club or return to your league.');
+          return office.starters.draft(club.id,body);
+        }));
+      }
       if(request.method==='GET')return Response.json(view());
       if(request.method!=='POST')return new Response(null,{status:405});
       const body=await request.json().catch(()=>null);

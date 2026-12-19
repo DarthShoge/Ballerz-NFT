@@ -4,6 +4,20 @@ Manager home uses the signed-in wallet to resume registration, select a club and
 
 ## Coast League playtest
 
+### Fresh recruitment season
+
+The 19 December pilot extends [S08-01 to S08-04](../docs/studio/backlog.md#s08) and [startup grant recovery](../docs/studio/founder-rules.md#grant-loss). Set `BALLERZ_COAST_RECRUITMENT=1` alongside the division settings below. This opens a separate `recruitment.sqlite` in the same private directory. Leave this setting off to return to the original `division.sqlite`. Use different loopback ports for simultaneous play. Each season has its own draw and round receipts. No new payer is required.
+
+Register an available club name in Solflare. Choose a formation and recruit from 18 fixed shortlists with three options at each of three prices. The pilot allowance is 1,000,000 restricted test BB. Standard players are free and permanently club-bound. Specialists cost 100,000 BB and cornerstones cost 300,000 BB with a two-player cap. The nine opponents use the same budget. Picks save as you go. One optional swap exchanges forecast bands and one optional pre-season match tests the team before signing. Undo changes selections only.
+
+Review the roster and sign once. The server verifies the exact selection and spend, closes the allowance, records the per-player treasury claims and privately sets each development ceiling. One game week passes per real day. The first league fixture waits for your team sheet. Your saved formation and squad also appear in Role planner, Training and Match centre.
+
+These are demo registrations. No transferable BB, tradeable title or wage escrow is issued. The separate funded founder programme is unchanged. A paid recruit's profile shows the existing settlement calculation for independent and connected sales. The treasury recovers first. Independent shortfalls are written off without debt or a ban. Connected shortfalls travel with the player. No sale replenishes the grant. Wages remain separate and suspected collusion requires review and appeal. These illustrations cannot authorise a transfer.
+
+Run `node --test test/coast-recruitment.test.mjs test/devnet-division.test.mjs` and `node --test integration/division-browser.mjs` with Playwright Chromium installed. The browser suite uses disposable accounts and blocks public RPC traffic.
+
+### Division setup
+
 [Playtest #255](https://github.com/DarthShoge/Ballerz-NFT/issues/255) runs a private season for one manager on loopback. Set `BALLERZ_DIVISION_MANAGER` to the manager's **public** Solana address and `BALLERZ_DIVISION_DIR` to a private, persistent directory outside the checkout. Provision a dedicated low-balance Devnet test key as `payer.json` there. Never point this at a sponsor or personal wallet. Leave the fixture, loan operator and listing sponsor overrides unset. Start `node server.js` and visit `/division.html`. The optional `BALLERZ_PLAYTEST_CONTROLS=1` enables ten-minute jumps.
 
 1. Sign in, reserve an available name, register and select **Use free squad**. Choose **Play my league** or **Devnet league**.
