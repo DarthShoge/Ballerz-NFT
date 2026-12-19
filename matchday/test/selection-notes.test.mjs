@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {openStore} from '../src/local-store.js';
 import {fixtureApi} from '../src/fixtures.js';
 import {a,b,m,addr,setup,origin,activeClub} from '../test-support/club-office.mjs';
-import {compareLines,roleBrief,carryDecision} from '../public/selection-review.js';
+import {compareLines,roleBrief,carryDecision,savedSelection} from '../public/selection-review.js';
 
 async function trial(t){
   const ctx=setup(t);
@@ -27,6 +27,25 @@ async function trial(t){
   const body={version,revision,chosen,alternative,reason:'Try a quicker forward',plan:{xi,formation,tactic,defensiveFormation:null}};
   return {ctx,id,club,other,create,call,match,body,model};
 }
+test('recover only the saved XI and preset for this open fixture with all eleven still available',async t=>{
+  const {call,body,model}=await trial(t);
+  const data=await (await call(body)).json();
+  const saved=savedSelection(data,model,model);
+  assert.deepEqual(saved,body.plan);
+  assert.notEqual(saved.xi,data.note.plan.xi);
+  data.note.plan.markingTargets={};
+  assert.deepEqual(savedSelection(data,model,model),body.plan);
+  for(const change of [{club:'other'},{fixture:'other'},{finished:true},{locked:true},
+    {available:data.available.filter(p=>p!==body.chosen)},{note:null}]){
+    assert.equal(savedSelection({...data,...change},model,model),null);
+  }
+  for(const change of [{xi:Array(11).fill(body.chosen)},{tactic:'unknown'},{formation:'other'},
+    {defensiveFormation:'other'}]){
+    const note={...data.note,plan:{...body.plan,...change}};
+    assert.equal(savedSelection({...data,note},model,model),null);
+  }
+  assert.equal(savedSelection(data,{...model,teamSheetLocked:true},model),null);
+});
 test('the current planning draft follows the registered player to selection and training only for their own club',async t=>{
   const {ctx,call,body,club,match,model}=await trial(t);
   const {formation,tactic,xi}=body.plan;

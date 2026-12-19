@@ -711,10 +711,11 @@ function teamPanel() {
     <div class="pitch-wrap"><div class="shape-switch" role="group" aria-label="Show formation">${switcher}</div>
     ${previewControls()}${pitch(club,draft,true,shapePhase,preview)}
     ${preview ? '<div class="preview-status"><small id="preview-status" role="status"></small><button type="button" class="plain" id="preview-retry" data-action="retry-preview" hidden>Retry preview</button></div>' : ''}</div></section>`;
+  const undo=beforeCopy && !locked() && beforeCopy.after===JSON.stringify(draft)?
+    button('undo-copy',beforeCopy.restored?'Undo restore':'Undo copy','secondary'):'';
   const review=model.division && key==='club' && !locked()?
     '<div class="sheet-tools">'+button('review-xi','Review your XI','secondary')+
-    (beforeCopy && beforeCopy.after===JSON.stringify(draft)?button('undo-copy','Undo copy','secondary'):'')+
-    '<span class="hint">Round '+esc(model.division.round)+' · Draft only'+(model.division.round>1?' · Compare with your last league starters':'')+'</span></div>':'';
+    undo+'<span class="hint">Round '+esc(model.division.round)+' · Draft only'+(model.division.round>1?' · Compare with your last league starters':'')+'</span></div>':undo;
   return review+`<div class="layout team-sheet"><div class="selection-column">${lineup}${playerSelection(club,players,current)}${roster(club,draft)}</div>
     ${tacticsCard()}</div>`;
 }
@@ -1733,7 +1734,7 @@ app.addEventListener("click",async event=>{
   if(b.dataset.action==='undo-copy'&&beforeCopy&&!locked()&&JSON.stringify(draft)===beforeCopy.after){
     draft=beforeCopy.prior;beforeCopy=null;selectedRolePlayer=null;previewState.key=null;
     persistDraft();render();
-    app.querySelector('[data-action="review-xi"]')?.focus();
+    (app.querySelector('[data-action="review-xi"]')??app.querySelector('[data-action="comparison"]'))?.focus();
     toast('Original draft restored.');
     return;
   }
@@ -1746,6 +1747,16 @@ app.addEventListener("click",async event=>{
     await openSelection({model,plan:structuredClone(draft),catalog:tacticsCatalog,
       starter:suggested?fragment.get('starter'):selectedRolePlayer,alternative:suggested?(pair?fragment.get('bench'):''):null,trigger:b,
       valid:()=>id===initial && !locked() && JSON.stringify(draft)===fingerprint,
+      restore:plan=>{
+        if(id!==initial||locked()||JSON.stringify(draft)!==fingerprint)return;
+        const prior=structuredClone(draft);
+        draft=clonePlan(plan);
+        beforeCopy={prior,after:JSON.stringify(draft),restored:true};
+        selectedRolePlayer=null;previewState.key=null;
+        persistDraft();render();
+        app.querySelector('[data-action="undo-copy"]')?.focus();
+        toast('Saved XI restored to your draft. Check individual instructions before kickoff.');
+      },
       apply:replaceStarter,pitch:(plan,phase,selected)=>{
         const template=document.createElement('template');
         template.innerHTML=pitch(model.clubs[side()],plan,false,phase);

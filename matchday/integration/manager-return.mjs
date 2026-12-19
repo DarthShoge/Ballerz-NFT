@@ -43,10 +43,37 @@ test('free club · save a private comparison, leave, check the actual friendly a
     assert.equal(result.status,club===own?200:409);
     assert.equal((await result.text()).includes(reason),club===own);
   }
+  // Simulate returning without browser-local edits. The server-held XI is
+  // available only after reviewing it and does not sign or lock a sheet.
+  await page.evaluate(()=>localStorage.clear());
   await page.reload();
   await button('Compare starters').press('Enter');
   await page.getByText(reason,{exact:true}).waitFor();
-  await button('Close').press('Enter');
+  // A save from a different tab after opening review must invalidate the
+  // preview even if the same players are still eligible.
+  const current=await (await own.request(origin+path)).json();
+  const {version,revision}=current;
+  const {chosen,alternative,plan}=note;
+  const revised=reason+' today';
+  assert.equal((await own.request(origin+path,{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({version,revision,chosen,alternative,plan,reason:revised})})).status,200);
+  await page.locator('.recover-sheet summary').press('Enter');
+  await button('Restore saved XI').press('Enter');
+  await button('Reload match').waitFor();
+  assert.equal(await button('Undo restore').count(),0);
+  await button('Reload match').press('Enter');
+  await button('Compare starters').press('Enter');
+  await page.getByText(revised,{exact:true}).waitFor();
+  for(let i=0;i<2;i++){
+    await page.locator('.recover-sheet summary').press('Enter');
+    await button('Restore saved XI').press('Enter');
+    await button('Undo restore').waitFor();
+    assert.ok(!read(fixture).plans[0]);
+    if(!i){
+      await button('Undo restore').press('Enter');
+      await button('Compare starters').press('Enter');
+    }
+  }
   await page.getByRole('button',{name:/Lock team sheet/}).press('Enter');
   for(let i=0;i<24;i++){
     const response=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/fast-forward'));
@@ -73,7 +100,7 @@ test('free club · save a private comparison, leave, check the actual friendly a
   const next=await play();
   assert.notEqual(next,fixture);
   await button('Compare starters').press('Enter');
-  await page.locator('.prior-note').getByText(reason,{exact:true}).waitFor();
+  await page.locator('.prior-note').getByText(revised,{exact:true}).waitFor();
   assert.ok((await page.getByRole('link',{name:'View evidence'}).getAttribute('href')).includes(fixture));
   await button('Keep '+player.name).press('Enter');
   await button('Compare starters').press('Enter');

@@ -35,6 +35,22 @@ export function carryDecision(plan,player,pair,available){
   return plan.xi.includes(out)?{out,player}:null;
 }
 
+// Only the XI, shapes and preset were saved with this fixture's comparison.
+// Check the live note again before replacing a local draft on another device.
+export function savedSelection(data,model,catalog){
+  const club=model.clubs[model.side],plan=data.note?.plan;
+  if(!plan || data.club!==club.id || data.fixture!==model.id || data.locked || data.finished ||
+    model.teamSheetLocked || model.live || model.result || !Array.isArray(data.available) ||
+    !Array.isArray(plan.xi)||plan.xi.length!==11||new Set(plan.xi).size!==11 ||
+    !Object.hasOwn(catalog.formations,plan.formation)||!Object.hasOwn(model.tactics,plan.tactic) ||
+    (plan.defensiveFormation!==null && plan.defensiveFormation!=='same' &&
+      !Object.hasOwn(catalog.formations,plan.defensiveFormation)))return null;
+  const players=plan.xi.map(id=>club.squad.find(p=>p.id===id));
+  if(players.some(p=>!p||p.cover||p.unavailable||!data.available.includes(p.id))||
+    !Object.entries(catalog.formations[plan.formation]).every(([pos,n])=>players.filter(p=>p.position===pos).length===n))return null;
+  return {xi:[...plan.xi],formation:plan.formation,defensiveFormation:plan.defensiveFormation,tactic:plan.tactic};
+}
+
 const node=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
 function group(cls,...children){
   const div=node('div','',cls);div.append(...children);return div;
@@ -63,7 +79,7 @@ function evidence(line,p){
 // A separate modal survives the normal one-second refresh of the match view.
 // All writes recheck the current roster, manager appointment and sheet lock.
 import {roleDraft} from './role-outlook.js';
-export async function openSelection({model,plan,catalog,starter,alternative=null,pitch,apply,valid,trigger}){
+export async function openSelection({model,plan,catalog,starter,alternative=null,pitch,apply,restore,valid,trigger}){
   const club=model.clubs[model.side],fixture=model.id;
   const url='/api/selection?'+new URLSearchParams({club:club.id,fixture});
   const find=id=>club.squad.find(p=>p.id===id);
@@ -126,6 +142,33 @@ export async function openSelection({model,plan,catalog,starter,alternative=null
       else earlier.append(node('span',(p?.name??'Former player')+' unavailable for this swap.'));
     }
     earlier.append(link('Seek cover',marketPath(club.id)));
+    if(note){
+      const saved=savedSelection(data,model,catalog);
+      if(!saved)earlier.append(node('p','Check availability. This XI cannot be restored.'));
+      else if(saved.xi.some((id,i)=>id!==plan.xi[i]) || saved.formation!==plan.formation ||
+        (saved.defensiveFormation??'same')!==(plan.defensiveFormation??'same') || saved.tactic!==plan.tactic){
+        const details=node('details','','recover-sheet');
+        const defending=!saved.defensiveFormation||saved.defensiveFormation==='same'?saved.formation:saved.defensiveFormation;
+        details.append(node('summary','Review saved XI · '+saved.formation),
+          node('p',saved.xi.map(id=>find(id).name).join(', ')),
+          node('p',defending+' defending · '+model.tactics[saved.tactic].label+
+            '. Restoring resets custom instructions, roles and set pieces. You can undo before editing.'),
+          button('Restore saved XI',async()=>{
+            main.inert=true;
+            try{
+              const latest=await request();
+              if(!modal.open)return;
+              const fresh=savedSelection(latest,model,catalog);
+              if(!valid()||!fresh||latest.revision!==data.revision||latest.version!==data.version||
+                JSON.stringify(fresh)!==JSON.stringify(saved))return retry();
+              modal.close();
+              restore(fresh);
+            }catch{if(modal.open)retry();}
+            finally{main.inert=false;}
+          }));
+        earlier.append(details);
+      }
+    }
   }
   if(alternative!==null && (first?.id!==starter || !bench(first).some(p=>p.id===alternative))){
     main.replaceChildren(node('p','The suggested pair no longer matches this team sheet. Close and choose two available players.'));
@@ -198,7 +241,7 @@ export async function openSelection({model,plan,catalog,starter,alternative=null
     pitchArea.classList.toggle('single',view!=='both');
     for(const control of controls.children)control.setAttribute('aria-pressed',String(view===control.value));
     swap.textContent='Try '+other.name;save.textContent='Save decision · '+first.name;
-    status.textContent='This saves a private note and updates your draft only. Lock the team sheet separately.';
+    status.textContent='Save your private note, XI, shapes and style preset. Custom instructions stay in this browser. Lock the sheet separately.';
   }
   for(const [value,label] of [['both','Both shapes'],...Object.entries(phases)]){
     const b=button(label,()=>{view=value;draw();});b.value=value;controls.append(b);
