@@ -10,6 +10,46 @@ import {squadPath,marketPath} from '../public/squad-links.js';
 import {marketTerms} from '../public/market-terms.js';
 import {clubPlaytest} from './club-playtest.mjs';
 
+test('offline observer · a break never counts as admin or returning, and a privacy problem stops timing',async t=>{
+  const browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:640},offline:true});
+  const problems=[];
+  page.on('pageerror',e=>problems.push(e.message));
+  page.on('request',r=>{if(!r.url().startsWith('file:'))problems.push(r.url());});
+  await page.addInitScript(()=>{
+    let ms=0;
+    Object.defineProperty(performance,'now',{value:()=>ms});
+    window.advance=n=>{ms+=n;};
+  });
+  await page.goto(new URL('../../docs/studio/coast-session.html',import.meta.url).href);
+  const use=name=>page.getByRole('button',{name,exact:true}).press('Enter');
+  const advance=ms=>page.evaluate(n=>window.advance(n),ms);
+  const summary=()=>page.locator('#summary').innerText();
+  assert.match(await summary(),/Return unscored/);
+  await use('Time admin');
+  await advance(600000);
+  await use('Pause');
+  await advance(1000000);
+  await use('Time return');
+  await advance(120000);
+  for(const id of ['explained','alone','next'])await page.check('#'+id);
+  await use('Pause');
+  assert.match(await summary(),/Admin 10:00 within time · Return 02:00 within time/);
+  assert.match(await summary(),/Return target met/);
+  await use('Time return');
+  await advance(1000);
+  await use('Pause');
+  assert.match(await summary(),/Return target missed/);
+  await use('Time admin');
+  await page.getByLabel('Wrong club').check();
+  assert.match(await summary(),/Stopped for review/);
+  assert.equal(await page.locator('#phase').innerText(),'Paused');
+  assert.ok(await page.getByRole('button',{name:'Time admin'}).isDisabled());
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.deepEqual(problems,[]);
+});
+
 test('free club · save a private comparison, leave, check the actual friendly and prepare the next XI',async t=>{
   const {origin,manager,store,restart}=await clubPlaytest(t,undefined,{playtest:true});
   const own=await manager('Loch Vale',390),rival=await manager('Stonebridge',1360);
