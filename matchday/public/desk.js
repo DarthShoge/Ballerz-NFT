@@ -7,7 +7,9 @@ import {visit,briefing} from './manager-brief.js';
 import {clubForm,optionsFor} from './coast-form.js';
 import {compareLines} from './selection-review.js';
 import {seasonBook} from './season-book.js';
+import {seasonUse} from './season-use.js';
 import {stages,suggestedDay} from './manager-week.js';
+import {wages,banLine} from './cover-budget.js';
 
 const desk=document.getElementById('desk');
 const bb=n=>n.toLocaleString('en-GB')+' BB';
@@ -83,6 +85,7 @@ function lead(){
   action.append(icon('next'));
   const controls=group('buttons',action);
   if(m.pair?.length===2 && !m.next.fixture)controls.append(button('Compare starters',compare));
+  if(m.feature)controls.append(link('View '+m.feature.name,squadPath(m.club.id,m.feature.id)));
   if(m.ready)controls.append(link('View squad',squadPath(m.club.id)));
   const art=el('figure','','ground');
   art.append(crest(),el('figcaption',m.club?m.title+' · Coast League':'Coast League · Season one'));
@@ -189,14 +192,33 @@ function finances(){
   summary.append(group('ledger',...[[allowanceBB,'Startup allowance'],[spentBB,'Signed players'],[expiredBB,'Expired']].map(([n,label])=>
     group('',el('small',label,'over'),el('b',bb(n))))));
   const claims=section('Treasury claims');
+  const use=seasonUse(m);
+  const usage=use?.complete&&use.feesMatch?use:null;
+  if(usage){
+    const unused=usage.filters.get('unused')[1];
+    const held=unused.reduce((n,r)=>n+r.fee,0);
+    const line=unused.length?unused.length+(unused.length===1?' player is':' players are')+
+      ' still waiting for a league debut. Their signing fees total '+bb(held)+'.':'Every signing has played in the league.';
+    summary.append(el('p',line,'signing-review'),link('Compare fees and league minutes','/#season'));
+  }else if(m.completed)summary.append(link('Check the season record','/#season'));
   claims.append(el('p','On a sale the treasury recovers the funded cost first. Your club keeps the excess. A genuine independent sale clears any shortfall without debt or a ban. For connected clubs, the unpaid claim follows the player. A sale never replenishes the grant.'));
   for(const {player,fundedBB} of m.receipt.claims){
     const p=m.club.squad.players.find(p=>p.id===player);
-    if(p)claims.append(item(p.name,bb(fundedBB)+' · See resale examples',squadPath(m.club.id,p.id),'Finances'));
+    const form=usage?.rows.find(r=>r.player.id===player)?.form;
+    const line=!usage?'':!form?' · Awaiting league debut':' · '+form.starts+(form.starts===1?' start':' starts')+' · '+form.minutes+' min';
+    if(p)claims.append(item(p.name,bb(fundedBB)+line+' · See resale examples',squadPath(m.club.id,p.id),'Finances'));
   }
   if(!m.receipt.claims.length)claims.append(el('p','All recruits were free. No treasury claims.'));
   claims.append(el('p','Test BB only. These players have no tradeable titles. Wages are separate from signing fees.'));
-  return group('finance',summary,claims);
+  const payroll=section('Squad wages');
+  const total=wages(m.club.squad.players);
+  payroll.append(el('p',total===null?'Check outstanding wage records.':total===0?
+    'The Coast League charges no wages for drafted players. Your recruitment grant only covered their initial signing fees.':
+    bb(total)+' in listed annual wages for this squad.'),
+    el('p',banLine(m.club.squad.incoming,m.club.cash?.arrears)),
+    el('p','No spendable vault or wage reserve is issued for this trial. Future prizes and Devnet receipts are excluded.'),
+    el('small','Club records at '+localTime(m.office.now),'over'));
+  return group('finance',summary,payroll,claims);
 }
 function briefingRows(primary){
   const rows=[];

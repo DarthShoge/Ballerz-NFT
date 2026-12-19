@@ -2,7 +2,7 @@
 // key and clock. Production contains no clock override or test login.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {constants,copyFileSync,mkdirSync,mkdtempSync,renameSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
@@ -15,8 +15,16 @@ import {serverEnv} from '../test-support/isolated-server.js';
 import {demoKey} from '../scripts/devnet-demo-key.mjs';
 import {rounds} from '../public/desk-model.js';
 
-test('manager week · seven sign-ins, recurring training, all 18 rounds and a final return',async t=>{
-  const dir=mkdtempSync(join(tmpdir(),'manager-week-'));
+// The regular CI journey stays short. Before a longer playtest run all twelve
+// full seasons with BALLERZ_EXTENDED_WEEKS=1. Each has a fresh test wallet,
+// recovery directory and season, with public RPC disabled.
+const matrix=process.env.BALLERZ_EXTENDED_WEEKS==='1'?
+  ['4-4-2','4-3-3','4-2-3-1'].flatMap(shape=>['free','finish','back','spread'].map(kind=>[shape,kind])):
+  [['4-3-3','spread']];
+for(const [shape,kind] of matrix)test('manager week · '+shape+' · '+kind+' · all 18 rounds and a final return',async t=>{
+  const root=mkdtempSync(join(tmpdir(),'manager-week-'));
+  let dir=join(root,'original');
+  mkdirSync(dir,{mode:0o700});
   const key=Keypair.generate(),wallet=key.publicKey.toString();
   demoKey(dir,'payer');
   let server,stopped,browser,origin,client,page,club,roster,season,spent,trained,signatures=0;
@@ -25,11 +33,11 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
     if(page){await page.context().close();page=null;}
     if(server){server.kill();await stopped;server=null;}
   }
-  t.after(async()=>{await stop();await browser?.close();rmSync(dir,{recursive:true,force:true});});
+  t.after(async()=>{await stop();await browser?.close();rmSync(root,{recursive:true,force:true});});
   async function login(day,seconds=0){
     await stop();
     // Step the world across seven real-day boundaries. Each process starts
-    // from the same private directory. Match simulation still runs normally.
+    // from a private directory. Match simulation still runs normally.
     const delta=start+day*86400000+seconds*1000-Date.now();
     const code='const real=Date.now;Date.now=()=>real()+('+delta+');globalThis.fetch=async()=>{throw Error("offline")}';
     server=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(code),'server.js'],{
@@ -40,7 +48,8 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
     origin=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
     assert.equal((await fetch(origin+'/api/office')).status,401);
     client=await walletLogin(origin,key);
-    page=await client.page(browser,{viewport:day%2?{width:390,height:844}:{width:1280,height:900}});
+    page=await client.page(browser,{viewport:day%2?{width:390,height:844}:{width:1280,height:900},
+      timezoneId:['Europe/London','Asia/Tokyo','America/Los_Angeles'][day%3]});
     page.setDefaultTimeout(20000);
     page.on('pageerror',e=>issues.push(e.message));
     await page.exposeFunction('approveTest',bytes=>{
@@ -64,6 +73,61 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
     return response.json();
   }
   const button=name=>page.getByRole('button',{name,exact:true});
+  async function interruptedKickoff(day,round){
+    // Two separate browser sessions reach the same unopened fixture. Lose
+    // the winning reply, attempt a different tactic, then power off mid-game.
+    const second=await walletLogin(origin,key);
+    const tab=await second.page(browser,{viewport:{width:390,height:844},timezoneId:'Pacific/Auckland'});
+    tab.setDefaultTimeout(15000);
+    tab.on('pageerror',e=>issues.push(e.message));
+    await tab.goto(origin);
+    await tab.getByRole('button',{name:'Pick team',exact:true}).waitFor();
+    await Promise.all([button('Pick team').click(),tab.getByRole('button',{name:'Pick team',exact:true}).click()]);
+    const lock=p=>p.getByRole('button',{name:/Lock team sheet/});
+    await Promise.all([lock(page).waitFor(),lock(tab).waitFor()]);
+    const fixture=new URL(page.url()).searchParams.get('fixture');
+    assert.ok(fixture);
+    assert.equal(new URL(tab.url()).searchParams.get('fixture'),fixture);
+    const path='/api/fixtures/'+fixture;
+    let submitted;
+    await page.route(origin+path+'/ready',async route=>{
+      submitted=route.request().postDataJSON();
+      const reply=await route.fetch();
+      assert.equal(reply.status(),200);
+      await route.abort('failed');
+    });
+    const dropped=page.waitForEvent('requestfailed',{predicate:req=>req.url()===origin+path+'/ready'});
+    await lock(page).click();
+    await dropped;
+    const headers={Authorization:'Bearer club','Content-Type':'application/json'};
+    const post=(login,url,body)=>login.request(origin+url,{method:'POST',headers,body:JSON.stringify(body)});
+    const conflict={...submitted,tactic:submitted.tactic==='wing'?'press':'wing'};
+    assert.equal((await post(second,path+'/ready',conflict)).status,409);
+    assert.equal((await post(client,path+'/ready',submitted)).status,200);
+    const read=await second.request(origin+path,{headers});
+    assert.equal(read.status,200);
+    const state=await read.json();
+    assert.ok(state.live && state.teamSheetLocked);
+    assert.equal(state.plans[0].tactic,submitted.tactic);
+    assert.equal(state.plans[1],null);
+    await tab.context().close();
+    const stale=client.cookie;
+    await login(day,5400);
+    assert.equal((await fetch(origin+path,{headers:{...headers,cookie:stale}})).status,401);
+    const after=await get('division');
+    assert.equal(after.completed,round);
+    assert.equal(after.games.find(g=>g.fixture===fixture).round,round);
+    assert.equal((await post(client,'/api/division',{season,round})).status,409);
+    const record=await client.request(origin+path,{headers});
+    const finished=await record.json();
+    assert.ok(finished.result && finished.clubReport && !finished.live);
+    assert.equal(finished.plans[0].tactic,submitted.tactic);
+    assert.equal(after.receipts.filter(r=>r.round===round).length,1);
+    const squad=(await get('office')).clubs.find(c=>c.id===club);
+    assert.equal(squad.form.filter(g=>g.fixture===fixture).length,1);
+    assert.equal((await get('division')).receipts.length,round+1);
+    t.diagnostic('Two sessions, lost kickoff reply, rejected conflicting plan, offline full time and a single league receipt.');
+  }
   const checkSeason=async n=>{
     const league=await get('division');
     assert.equal(league.season,season);
@@ -80,6 +144,7 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
     const team=(await get('office')).clubs.find(c=>c.id===club).squad;
     assert.deepEqual(team.players.map(p=>p.id),roster);
     assert.equal(team.recruitment.spentBB,spent);
+    assert.equal(team.recruitment.expiredBB,1000000-spent);
     assert.equal(team.recruitment.claims.reduce((v,c)=>v+c.fundedBB,0),spent);
     assert.ok(!JSON.stringify(team).includes('"ceiling"'));
   };
@@ -89,10 +154,11 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
   await page.getByLabel('Club name',{exact:true}).fill('Windmill Park');
   await button('Reserve name').click();await button('Register club').click();
   await page.waitForURL('**/recruit.html');
-  await page.selectOption('#shape','4-3-3');
-  await page.locator('#shapeName').filter({hasText:'4-3-3'}).waitFor();
-  await page.selectOption('#preset','spread');
-  await page.locator('#remaining').filter({hasText:/^0 BB/}).waitFor();
+  await page.locator('#shapeName').filter({hasText:/^4-/}).waitFor();
+  if(await page.inputValue('#shape')!==shape)await page.selectOption('#shape',shape);
+  await page.locator('#shapeName').filter({hasText:shape}).waitFor();
+  if(await page.inputValue('#preset')!==kind)await page.selectOption('#preset',kind);
+  await page.locator('#remaining').filter({hasText:kind==='free'?/^1,000,000 BB$/:/^0 BB$/}).waitFor();
   const picks=(await get('division/draft')).params;
   await login(0,30);
   assert.deepEqual((await get('division/draft')).params,picks);
@@ -104,7 +170,9 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
   roster=registered.squad.players.map(p=>p.id);
   season=(await get('division')).season;
   spent=registered.squad.recruitment.spentBB;
-  assert.equal(spent,1000000);
+  assert.equal(spent,kind==='free'?0:1000000);
+  assert.equal(registered.squad.rolePlan.formation,shape);
+  assert.equal(registered.squad.recruitment.claims.length,kind==='free'?0:kind==='spread'?10:6);
   await page.goto(origin+'/weekly.html');
   await page.check('#repeat');
   trained=await page.inputValue('#player');
@@ -115,6 +183,29 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
   let n=0;
   for(const [day,target] of rounds.entries()){
     if(day>0)await login(day);
+    if(day===3){
+      // Rehearse day four with only a verified standalone checkpoint and
+      // the same disposable signer. Never launch both servers together.
+      const prior=await get('division'),cookie=client.cookie;
+      await checkSeason(n);
+      assert.equal(prior.recovery.round,n);
+      const weekday=new Date(prior.recovery.at).getUTCDay();
+      const checkpoint=join(dir,'recovery',season+'-'+weekday+'.sqlite');
+      await stop();
+      const fresh=join(root,'recovered');
+      mkdirSync(fresh,{mode:0o700});
+      copyFileSync(checkpoint,join(fresh,'recruitment.sqlite'),constants.COPYFILE_EXCL);
+      renameSync(join(dir,'payer.json'),join(fresh,'payer.json'));
+      dir=fresh;
+      await login(day,10);
+      assert.equal((await fetch(origin+'/api/office',{headers:{cookie}})).status,401);
+      const recovered=await get('division');
+      assert.deepEqual(recovered.record,prior.record);
+      assert.deepEqual(recovered.table,prior.table);
+      assert.deepEqual(recovered.receipts.map(r=>r.hash),prior.receipts.map(r=>r.hash));
+      await checkSeason(n);
+      t.diagnostic('Resumed round '+(n+1)+' from a standalone checkpoint with the same squad, table, appearances and receipts.');
+    }
     await login(day,1800);
     await checkSeason(n);
     const training=await get('training');
@@ -141,6 +232,11 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
     }
     assert.ok(await page.locator('.coast-bar').innerText().then(txt=>txt.includes('Day '+(day+1)+' ')));
     while(n<target){
+      if(n===4){
+        await interruptedKickoff(day,n+1);
+        await checkSeason(++n);
+        continue;
+      }
       await button('Pick team').click();
       await page.getByRole('button',{name:/Lock team sheet/}).click();
       for(let i=0;i<24;i++){
@@ -155,6 +251,7 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
       await page.locator('#stage').filter({hasText:n===18?'Final standings':'Round '+(n+1)+' of 18'}).waitFor();
       await page.goto(origin);
       await page.locator('.desk-title').waitFor();
+      assert.doesNotMatch(await page.locator('main').innerText(),/undefined|\bNaN\b/);
     }
     await checkSeason(n);
     t.diagnostic('Day '+(day+1)+', '+n+' rounds, '+(n+1)+' distinct pending receipts, 18 trained');

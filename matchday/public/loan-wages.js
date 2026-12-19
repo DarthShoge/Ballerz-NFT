@@ -1,6 +1,7 @@
 import { connectLoanWallet } from './loan-wallet.js';
 import { wageStatementMessage } from './wage-statement-message.js';
 import { careerOutlook } from './career-outlook.js';
+import {sourceBalance} from './cover-budget.js';
 
 const el=id=>document.getElementById(id);
 const time=ms=>new Date(ms).toISOString().slice(0,16).replace('T',' ')+' UTC';
@@ -44,7 +45,7 @@ el('lookup').onsubmit=async event=>{
     el('yearly').hidden=!result.wageEstimates?.length;
     const incoming=result.incomingTransfers;
     if (incoming.status==='banned')
-      el('incoming').textContent='Incoming transfers blocked · '+BigInt(incoming.overdueBB).toLocaleString()+' test BB in overdue wages across all years.';
+      el('incoming').textContent='Incoming transfers blocked · '+BigInt(incoming.overdueBB).toLocaleString()+' test BB in overdue wages across all years. Partial repayment leaves the ban in place. Incoming transfers reopen after all overdue wages clear and completed years reconcile.';
     else if (incoming.status==='eligible') el('incoming').textContent='Incoming transfers clear of wage arrears.';
     else el('incoming').textContent='Incoming transfers awaiting wage reconciliation.';
     for (const reserve of result.reserves) {
@@ -53,6 +54,8 @@ el('lookup').onsubmit=async event=>{
         const bb=value=>BigInt(value).toLocaleString()+' test BB';
         li.textContent=reserve.name+' · '+(row.source==='club'?'Club funds':'Wage bursary')+' · Funded '+bb(row.funded)+
           ' · Remitted '+bb(row.remitted)+' · Refunded '+bb(row.refunded);
+        const balance=sourceBalance(row);
+        li.textContent+=balance===null?' · Reconcile reserve':' · Remaining in reserve '+bb(balance)+' (restricted)';
         el('sources').append(li);
       }
     }

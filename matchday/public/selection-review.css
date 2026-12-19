@@ -1,6 +1,9 @@
 .comparison-room{color:#162e25;background:#f8f6ec;border:1px solid #aab7a5;border-radius:5px;width:min(1350px,96vw);max-width:96vw;max-height:94dvh;padding:0;overscroll-behavior:contain}
 .comparison-room::backdrop{background:#071e18b8}
 .selection-heading,.selection-options,.prior-note{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.recover-sheet{flex-basis:100%;border-top:1px solid #b5c2af;padding:9px 0}
+.recover-sheet summary{cursor:pointer;font-weight:650;color:#204f3c}
+.recover-sheet p{max-width:70ch;margin:8px 0}
 .selection-heading{padding:14px 22px;position:sticky;top:0;z-index:4;background:#122f27;color:white;justify-content:space-between}
 .comparison-room :is(h2,h3){font-family:Georgia,serif;line-height:1.12;letter-spacing:-.03em;margin:0}
 .selection-heading h2{font-size:clamp(23px,2.2vw,32px)}

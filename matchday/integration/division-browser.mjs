@@ -233,6 +233,8 @@ for(const draft of [false,true])test('private division from registration through
     await button('Menu').click();
     await link('Finances').click();
     await page.getByText('Treasury claims',{exact:true}).waitFor();
+    await page.getByText(/charges no wages for drafted players/).waitFor();
+    await page.getByText(/No spendable vault/).waitFor();
     await screen('finance-mobile');
     await link('Back to desk').click();
     await button('Detailed').click();
@@ -255,7 +257,29 @@ for(const draft of [false,true])test('private division from registration through
         await page.locator('#basis').filter({hasText:'/100 across'}).waitFor();
       }
       if(url==='weekly')await page.locator('#summary').filter({hasText:'100%'}).waitFor();
-      if(url==='market')await page.locator('#detail').filter({hasText:'/ 100'}).waitFor();
+      if(url==='market'){
+        await page.locator('#detail').filter({hasText:'/ 100'}).waitFor();
+        const panel=page.locator('#cover');
+        const posts=[];
+        const log=r=>{if(r.method()==='POST')posts.push(r.url());};
+        page.on('request',log);
+        await panel.getByLabel('Position').selectOption('FW');
+        assert.equal(await panel.locator('article').count(),4);
+        await panel.getByLabel('Speciality').press('End');
+        await panel.locator('dt').filter({hasText:'Work rate'}).first().waitFor();
+        await panel.getByLabel('Position').selectOption('GK');
+        assert.equal(await panel.locator('article').count(),2);
+        assert.equal(await page.locator('#outside-market').isVisible(),false);
+        await page.locator('#search').fill('nobody has this name');
+        await page.getByText('No players found').waitFor();
+        assert.equal(await page.locator('#detail button').count(),0);
+        await page.locator('#search').fill('');
+        await page.setViewportSize({width:390,height:844});
+        await screen('cover-mobile');
+        await page.setViewportSize({width:1440,height:960});
+        page.off('request',log);
+        assert.deepEqual(posts,[]);
+      }
       await screen(url);
     }
     await link('Desk').click();
@@ -395,6 +419,26 @@ for(const draft of [false,true])test('private division from registration through
     await stats.getByRole('button',{name:'Sort by goals'}).press('Enter');
     assert.equal(await stats.locator('tbody tr').count(),18);
     assert.match(await stats.locator('[aria-sort]').innerText(),/^G/);
+    const filter=page.locator('.season-filter select');
+    await filter.selectOption('bench');
+    assert.equal(await stats.locator('tbody tr').count(),7);
+    await filter.selectOption('free');
+    await page.locator('.season-filter [role=status]').filter({hasText:/· 0 BB spent/}).waitFor();
+    await filter.selectOption('paid');
+    await page.locator('.season-filter [role=status]').filter({hasText:/1,000,000 BB spent/}).waitFor();
+    await filter.selectOption('all');
+    const byFee=stats.getByRole('button',{name:'Sort by signing fee'});
+    await byFee.press('Enter');
+    assert.equal(await stats.locator('[aria-sort]').getAttribute('aria-sort'),'descending');
+    assert.notEqual(await stats.locator('tbody tr:first-child td:nth-child(10)').innerText(),'0');
+    await byFee.press('Enter');
+    assert.equal(await stats.locator('[aria-sort]').getAttribute('aria-sort'),'ascending');
+    assert.equal(await stats.locator('tbody tr:first-child td:nth-child(10)').innerText(),'0');
+    await page.getByRole('link',{name:'Review budget'}).click();
+    await page.locator('.signing-review').waitFor();
+    await screen('spending');
+    await page.getByRole('link',{name:'Compare fees and league minutes'}).click();
+    await stats.waitFor();
     await screen('season');
     await page.setViewportSize({width:390,height:844});
     await stats.locator('summary').first().click();

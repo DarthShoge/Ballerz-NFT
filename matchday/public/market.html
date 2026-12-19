@@ -23,9 +23,11 @@
         <div><h2 id="headline">Club activity</h2><p id="activity"></p></div>
         <div id="eligibility"></div>
       </section>
+      <section id="cover" hidden aria-label="Internal cover"></section>
+      <section id="lost-targets" class="home-card" hidden aria-label="Previous searches"></section>
       <section id="transfer-log" class="home-card" hidden aria-label="Transfer activity"></section>
       <div id="views" role="group" aria-label="Market views"></div>
-      <div class="exchange">
+      <div class="exchange" id="market-search">
         <section class="home-card" aria-labelledby="heading">
           <h2 id="heading"></h2>
           <p id="hint"></p>
@@ -41,8 +43,8 @@
         </section>
         <section id="detail" aria-label="Player details" tabindex="-1" class="home-card"></section>
       </div>
-      <p class="disclosure">Local playtest · Listings and interest do not move funds. Settlement requires both owners, a verified local validator and a separate fee sponsor. Only test BB and test titles are supported.</p>
-      <p><a href="/listings.html?wallet=solflare">Open the separate Devnet trial winger</a></p>
+      <div id="outside-market"><p class="disclosure">Local playtest · Listings and interest do not move funds. Settlement requires both owners, a verified local validator and a separate fee sponsor. Only test BB and test titles are supported.</p>
+      <p><a href="/listings.html?wallet=solflare">Open the separate Devnet trial winger</a></p></div>
     </div>
   </main>
   <script src="/vendor/solana.js"></script><script type="module" src="/market.js"></script>

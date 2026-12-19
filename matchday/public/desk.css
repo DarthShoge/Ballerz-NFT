@@ -52,6 +52,10 @@ body{font:15px/1.45 'Segoe UI',Arial,sans-serif}
 .season-star a{display:block;font-size:12px}
 .season-star a:first-of-type{font:bold 23px/1.3 Georgia,serif;margin:3px 0;color:#142f28}
 .season-table{overflow-x:auto;max-width:100%;padding-bottom:6px}
+.season-filter{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;margin:10px 0 14px;font-weight:600;font-size:14px}
+.season-filter select{font:inherit;color:inherit;padding:9px;border:1px solid #879b8f;background:#fffef8;border-radius:3px}
+.season-filter a{margin-left:auto}
+.season-table thead th button{white-space:nowrap;padding-block:8px}
 .season-table table{min-width:775px;border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 .season-table :is(th,td){text-align:right;padding:9px;border-top:1px solid #ccd3c6;font-size:14px}
 .season-table th:first-child{text-align:left;position:sticky;left:0;background:#f8f7ed;width:150px}

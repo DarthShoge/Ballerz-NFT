@@ -185,6 +185,7 @@ export function weeklyTraining(db,clock=Date.now){
         const players=[...team.players.values()].map(p=>({
           mint:p.mint,...(p.starter && {playerId:p.player}),name:p.name,position:p.position,proof:p.proof,skills:p.skills,
           ...(p.starter?.draftAttributes && {speciality:p.starter.profile}),
+          ...(p.starter && p.roleDraft && {roleDraft:p.roleDraft}),
           remaining:load.remaining(p.mint,week),absence:p.absence,ability:progress.ability(p.mint,now)??p.starter?.ability??null
         }));
         const plans=db.prepare('SELECT id,terms FROM training_plans WHERE team=? AND active=1 ORDER BY rowid').all(id)

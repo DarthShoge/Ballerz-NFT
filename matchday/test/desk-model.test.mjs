@@ -33,7 +33,7 @@ test('only the matching registered club and season can populate the desk',()=>{
 });
 test('form follows venue, office report and match recovery point to the right fixture',()=>{
   const {league,club,office}=state(2);
-  club.form=[{kind:'division',fixture:'fixture1',players:[{playerOfTheMatch:true,name:'Ari',minutes:90,id:'a'}]}];
+  club.form=[{kind:'division',fixture:'fixture1',players:[{playerOfTheMatch:true,minutes:90,id:'a'}]}];
   club.squad.players.push({id:'a',name:'Ari',unavailable:'Injured'});
   const model=deskModel(league,office,{teams:[{id:'office:different'}]});
   assert.deepEqual(model.calendar.slice(0,2).map(g=>g.result),['W','L']);
@@ -53,4 +53,51 @@ test('full season preserves access to every report without a nineteenth round',(
   assert.equal(model.next,undefined);
   assert.equal(model.action,'View final table');
   assert.equal(model.news.filter(n=>n.icon==='Fixtures').length,18);
+});
+
+test('a league substitute earns a selection question from the actual away score, even after a friendly',()=>{
+  const {league,office,club}=state(1);
+  const performance={id:'a',started:false,minutes:21,goals:1,assists:0,playerOfTheMatch:true};
+  const report={kind:'division',fixture:'fixture0',away:true,score:[2,0],players:[performance]};
+  club.form=[{...report,kind:'friendly',players:[{id:'wrong'}]},report];
+  club.squad.players=[{id:'a',name:'Anya West'}];
+  league.record={through:1,missing:[],players:[{id:'a',goals:1,assists:0,firstGoal:1}]};
+  const desk=()=>deskModel(league,office);
+  assert.equal(desk().headline,'A start for Anya West?');
+  assert.equal(desk().action,'Pick team');
+  assert.match(desk().summary,/once in 21 minutes/);
+  assert.equal(desk().feature.id,'a');
+  assert.match(desk().news[0].label,/Anya West named/);
+  performance.started=true;
+  assert.match(desk().summary,/first Coast League goal/);
+  Object.assign(performance,{goals:2});league.record.players[0].goals=2;
+  assert.match(desk().summary,/put 2 past/);
+  Object.assign(performance,{goals:0,assists:2});league.record.players[0].assists=2;
+  assert.match(desk().summary,/set up 2 goals/);
+  for(const patch of [{away:false},{kind:'friendly'},{score:[0,2]},{fixture:'other'},{ruling:'abandoned'},{players:[performance,performance]}]){
+    club.form=[{...report,...patch}];assert.equal(desk().feature,undefined);
+  }
+  club.form=[report];
+  league.record.missing=[1];
+  assert.equal(desk().feature,undefined);
+  league.record.missing=[];
+  league.games[1].fixture='next';
+  assert.equal(desk().action,'Resume match');
+  assert.equal(desk().feature,undefined);
+  club.squad.players=[];
+  assert.ok(!JSON.stringify(desk().news).includes('undefined'));
+});
+test('selection questions count goals from the correct end and ignore awarded scores',()=>{
+  const {league,office,club}=state(2);
+  league.record={through:2,missing:[],players:[]};
+  const last=league.games[1];
+  club.form=[{fixture:last.fixture,kind:'division',away:false,score:last.final.score,players:[]}];
+  const headline=()=>deskModel(league,office).headline;
+  league.games[0].final.score=[2,0];
+  assert.match(headline(),/break the drought/);
+  league.games[0].final.kind='abandoned';
+  assert.doesNotMatch(headline(),/break the drought/);
+  league.games[0].final={score:[0,2]};
+  last.final.score=club.form[0].score=[2,0];
+  assert.match(headline(),/back line/);
 });

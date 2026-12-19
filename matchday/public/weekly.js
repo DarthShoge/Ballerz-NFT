@@ -4,6 +4,7 @@ import {preference,trainingTeam} from './manager-context.js';
 import {weekMessage} from './week-message.js';
 import {linkedTraining,squadPath,trainingPath,plannerPath,matchesPath} from './squad-links.js';
 import {skillLabel as skill,bookingPreview,progress,reportLine} from './training-review.js';
+import {roleDraft} from './role-outlook.js';
 
 const $=id=>document.getElementById(id);
 const node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
@@ -39,7 +40,7 @@ function update(){
     .map(q=>[q.mint,playerLabel(q)])]);
   const b=selected('backup');
   $('condition').textContent=[p.ability===null?'Unassessed':'Ability '+p.ability+' / 1,000',
-    p.absence?'Unavailable · '+p.absence:'Available for training'].join(' · ');
+    p.absence?'Unavailable · '+p.absence:'Available for training',roleDraft(p.roleDraft)].filter(Boolean).join(' · ');
   $('other').hidden=!b;
   choices('alternative',(b?.skills??[]).map(s=>[s,skill(s)]));
   const {preview,block}=bookingPreview({team:current(),primary:p,backup:b,skill:$('skill').value,

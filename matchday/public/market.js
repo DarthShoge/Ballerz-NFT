@@ -8,6 +8,8 @@ import {marketPath,squadPath,plannerPath} from './squad-links.js';
 import {marketTerms} from './market-terms.js';
 import {localTime} from './club-time.js';
 import {signatureSkills,signingTier} from './recruit-profiles.js';
+import {coverDesk} from './cover-options.js';
+import {offerBudget} from './cover-budget.js';
 
 const $=id=>document.getElementById(id);
 const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
@@ -23,11 +25,13 @@ function facts(entries){
   return list;
 }
 async function refresh(context,restore){
+  const start=Date.now(),tick=performance.now();
   const {club,data,player}=context;
   const response=await fetch('/api/office/market?club='+encodeURIComponent(club.id),{cache:'no-store'});
   if(response.status===401)location.reload();
   if(!response.ok)throw Error('Check your access and refresh the market.');
   const market=await response.json();
+  const now=()=>market.now+Math.max(Date.now()-start,Math.ceil(performance.now()-tick));
   if(market.club!==club.id || market.wallet!==data.wallet || market.rev!==club.rev || market.squad!==club.squad.version)
     throw Error('Your club changed. Refresh to check the current squad.');
   const owner=club.role==='owner';
@@ -37,7 +41,8 @@ async function refresh(context,restore){
   const external=listings.filter(o=>o.terms.seller!==club.id);
   const options=pool.filter(p=>market.options.includes(p.id));
   const trackedOptions=tracked.map(id=>options.find(p=>p.id===id)??{id,name:'Option closed',closed:true});
-  const roster=players.map(p=>({...p,own:true,offer:own.find(o=>o.terms.player===p.id)}));
+  const coast=!!club.squad.recruitment?.season;
+  const roster=players.map(p=>({...p,own:true,offer:!coast&&own.find(o=>o.terms.player===p.id)}));
   const targets=external.map(o=>({...o,id:o.listing,name:o.terms.name,wage:o.wages,offer:o}));
   const groups={
     Players:{list:roster,title:'My squad',hint:'Select a player to check their title, wage and transfer status.'},
@@ -49,8 +54,12 @@ async function refresh(context,restore){
   let tab=restore?.tab??requested;
   const params=new URLSearchParams(location.hash.slice(1));
   const target=params.get('listing');
+  const closed=coast?[]:market.closed??[];
+  const missed=closed.find(r=>r.listing===target);
+  const past=market.settlement.history.find(h=>h.listing===target);
+  const absent=!restore && params.has('listing') && !targets.some(o=>o.id===target);
   if(!restore && params.has('listing') && (player || !params.has('club') || params.getAll('listing').length!==1 ||
-      (!targets.some(o=>o.id===target) && !market.settlement.history.some(h=>h.listing===target))))throw Error('This listing is no longer available. Open the transfer market from Manager home.');
+      (absent&&!past&&!missed)))throw Error('This listing is no longer available. Open the transfer market from Manager home.');
   let selected=restore?.id??player?.id??target;
   let compared=restore?.compared??player?.id;
   let busy=false;
@@ -64,7 +73,20 @@ async function refresh(context,restore){
   $('eligibility').replaceChildren(el('strong',market.blocked?'Incoming checks':'Open for interest'),
     el('p',market.blocked??'Transfer checks are repeated before a buyer is selected.'));
   if(!owner)$('eligibility').append(el('p','You can edit the shortlist. Only the owner can approve terms.'));
-  for(const a of market.settlement.approvals){
+  if(coast){
+    if(target)throw Error('This listing does not belong to the Coast League. Open Recruitment from your desk.');
+    document.title='Squad cover · Ballerz';
+    document.querySelector('h1').textContent='Squad cover';
+    $('activity').textContent=players.length+' registered · '+money(club.squad.recruitment.spentBB)+' recruitment cost';
+    $('eligibility').replaceChildren(el('strong','Internal options only'),
+      el('p','Compare your signed players. No new fees, bids or changes to a locked team sheet.'));
+    $('outside-market').hidden=true;
+    for(const key of ['Listings','Recruitment','Shortlist'])delete groups[key];
+    groups.Players.hint='Select a player to see their recruitment cost, transfer status and development options.';
+    tab='Players';
+    coverDesk($('cover'),club,player);
+  }
+  for(const a of coast||absent?[]:market.settlement.approvals){
     const listing=listings.find(o=>o.listing===a.listing);
     if(!listing?.selected)continue;
     const seller=listing.terms.seller===club.id;
@@ -76,7 +98,34 @@ async function refresh(context,restore){
       panel?.focus({preventScroll:true});
     }));
   }
-  transferHistory($('transfer-log'),club,market.settlement.history);
+  if(!coast)transferHistory($('transfer-log'),club,absent?(past?[past]:[]):market.settlement.history);
+  const lost=$('lost-targets');
+  lost.replaceChildren();
+  lost.hidden=!closed.length;
+  if(closed.length){
+    lost.append(el('h2','Still looking for cover?'),
+      el('p','Recent searches with no active interest. Check the position again before choosing a replacement. No new offer or transfer has been made here.'));
+    for(const entry of absent?(missed?[missed]:[]):closed){
+      const row=el('details');
+      row.open=absent;
+      row.append(el('summary',entry.name+' · '+entry.position+' · Interest ended'),
+        el('p','The previous request is closed. A destination is unknown without a registered transfer.'));
+      const links=[];
+      for(const [key,name] of [['Players','My squad'],['Shortlist','Shortlist'],['Recruitment','Recruitment pool'],['Listings','Other clubs']]){
+        const rows=groups[key].list.filter(p=>!p.closed && p.position===entry.position);
+        if(!rows.length)continue;
+        links.push(button(name+' · '+entry.position+' ('+rows.length+')',()=>{
+          // Opening an alternative is always a new review. Do not carry a
+          // reference, price, consent or selection over from a missed target.
+          $('views').hidden=$('market-search').hidden=false;
+          switchTo(key,entry.position);
+          $('position').focus();
+        }));
+      }
+      row.append(bar(...links));lost.append(row);
+    }
+    if(absent&&!missed)lost.hidden=true;
+  }
   $('content').hidden=false;
   async function sign(action,params,success){
     if(busy)return;
@@ -171,6 +220,7 @@ async function refresh(context,restore){
     if(!quoted)detail.append(facts([['Price',money(o.price)],['Annual wage',money(o.wages)],['Buyer total · full year',money(o.total)],
         ['Starter grant',money(terms.grant)],['Closes',localTime(Number(terms.until))]]),
       el('code',terms.mint),el('p','Listing and interest are non-binding. The final quote uses only the remaining wage year.','note'));
+    if(!own&&!quoted&&!o.selected)detail.append(offerBudget(club,market,o,data,localTime,now));
     if(o.selected)settlementPanel(detail,{club,wallet:data.wallet,offer:o,settlement:market.settlement});
     if(own){
       if(!quoted)detail.append(el('p','Independent sale estimate · Treasury '+money(o.estimate.recovered)+
@@ -194,6 +244,7 @@ async function refresh(context,restore){
     detail.replaceChildren();
     if(!p){
       detail.append(el('h2','No players found'),el('p','Try another view or clear the filters.'));
+      if(coast)return;
       if(!options.length)detail.append(bar(link('Check recruitment',destination(club,'recruit'))));
       else detail.append(bar(button('Explore recruitment',()=>switchTo('Recruitment'))));
       return;
@@ -218,6 +269,7 @@ async function refresh(context,restore){
       }
       if(p.offer)showOffer(p.offer,true);
       else if(p.grantClaimBB)detail.append(el('p','Treasury first claim · '+money(p.grantClaimBB)+'. Review resale examples in the player profile. Demo players have no tradeable title.','estimate'));
+      else if(coast)detail.append(el('p','Club-bound · No transfer or loan. Compare alternatives above.','estimate'));
       else if(p.kind==='club-bound')detail.append(el('p','This player belongs to the club and cannot be sold or loaned.','estimate'),
         bar(button('Compare recruitment options',()=>{compared=p.id;switchTo('Recruitment',p.position);})));
       else if(!eligible.includes(p.id))detail.append(el('p',p.unavailable??'Check admission, title delivery, payroll and availability.'));
@@ -276,7 +328,14 @@ async function refresh(context,restore){
   }));
   $('filters').onsubmit=e=>e.preventDefault();
   $('search').oninput=$('position').onchange=redraw;
-  redraw();
+  // A stale deep link must never select a different live offer by default.
+  $('views').hidden=$('market-search').hidden=absent;
+  if(absent){
+    detail.replaceChildren();
+    $('results').replaceChildren();
+    $('eligibility').replaceChildren(el('strong',missed?'Previous interest ended':'See transfer activity'),
+      link('Open the current market',marketPath(club.id)));
+  }else redraw();
 }
 $('refresh').onclick=()=>location.reload();
 addEventListener('hashchange',()=>location.reload());

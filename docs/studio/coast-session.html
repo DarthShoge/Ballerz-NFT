@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; connect-src 'none'">
+<title>Ballerz · Manager playtest observer</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#122d25;background:#f8f6ed;font:16px/1.5 system-ui,sans-serif}
+header{background:#112f26;color:white;border-bottom:4px solid #ccf465;padding:12px 5%;display:flex;align-items:center;gap:20px}
+header b{font:italic 900 26px Arial,sans-serif;letter-spacing:-1px}
+header span,small{font:bold 11px/1.6 system-ui;letter-spacing:.12em;text-transform:uppercase}
+main{max-width:900px;margin:auto;padding:28px 5%}
+h1,h2{font:bold 28px/1 Georgia,serif;letter-spacing:-.04em;margin:.5em 0}
+h1{font-size:clamp(36px,7vw,60px);border-bottom:4px double;padding-bottom:14px}
+p{margin:.6em 0}
+section,fieldset{border:0;border-top:2px solid;margin:22px 0;padding:12px 0 0;min-width:0}
+legend{padding:0 12px 0 0;font:bold 23px Georgia,serif}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
+label{display:flex;align-items:center;gap:8px}
+select{display:block;max-width:100%;width:100%;font-size:16px;border:1px solid #90a094;color:inherit;padding:10px;background:#fffdf7}
+.grid.config label{display:block;font-weight:700}
+input{width:19px;height:19px;flex-shrink:0;accent-color:#225b45}
+button{padding:12px 16px;font:bold 15px system-ui;cursor:pointer;border:0;background:#173c30;color:white;border-radius:3px}
+button[aria-pressed=true]{background:#cdf372;color:#122d25}
+:focus-visible{outline:3px solid #aa3b19;outline-offset:3px}
+.clock{background:#e9ecdc;padding:16px}
+.clock b{display:block;font:bold 34px/1.2 ui-monospace,monospace}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#phase{font-weight:700}
+#issue,#warning{color:#922c15;font-weight:700}
+#summary{font:600 15px/1.6 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;background:white;border-left:4px solid #345c49;padding:16px}
+@media print{button,details,.actions,#warning{display:none}main{padding:0}fieldset,section{margin:12px 0}body{font-size:13px}}
+</style>
+<header><b>Ballerz.</b><span>Coast League &nbsp; / &nbsp; Observer</span></header>
+<main>
+<small>Manager research · #238 and #244</small>
+<h1>Can they pick up where they left off?</h1>
+<p>Use a separate tab for each person. This sheet runs offline. It has no access to the game or wallet. Copy the anonymous summary before closing or reloading.</p>
+<details><summary>How to run the session</summary>
+<p><b>Free squad.</b> Ask the manager to compare two players, save a private choice and play a first-team friendly. Ask them to leave, then return and explain what happened to the chosen player. Ask them to prepare the next XI without locking it. Use another controlled club to check privacy separately.</p>
+<p><b>Competitive week.</b> Use the previous result to choose cover, plan training with a backup and prepare the next sheet. Ask what changed during the match and who should play next. In the controlled two-club case include a closed striker listing, an absence and a private promise. Record unavailable steps as gaps. A Coast season alone cannot demonstrate a funded transfer.</p>
+<p>Use five different people for the free-squad trial, including keyboard and narrow screens. The proposed return target is four of five unaided within two minutes. Compare Brief and Detailed separately for the competitive week. Record slower sessions too.</p>
+</details>
+<section class="grid config">
+<label>Case<select id="scenario"><option>Free squad</option><option>Coast season</option><option>Controlled two-club week</option></select></label>
+<label>Desk<select id="desk"><option>Brief</option><option>Detailed</option></select></label>
+<label>Access<select id="access"><option>Owner</option><option>Appointed manager</option></select></label>
+<label><input id="keyboard" type="checkbox">Keyboard only</label>
+<label><input id="narrow" type="checkbox">Narrow screen</label>
+</section>
+<section>
+<h2>Time the decisions</h2>
+<p>Start at the desk. Pause during live play and breaks. Start the return timer when the desk reopens. Stop once the manager explains the last choice and prepares the next XI, or gives up.</p>
+<div class="grid">
+<div class="clock"><small>Routine admin · 10 min</small><b id="admin">00:00</b></div>
+<div class="clock"><small>Return · 2 min</small><b id="back">00:00</b></div>
+</div>
+<div class="actions">
+<button data-mode="admin">Time admin</button><button data-mode="back">Time return</button><button data-mode="paused" aria-pressed="true">Pause</button>
+</div>
+<p id="phase" role="status">Ready to start</p>
+</section>
+<fieldset><legend>What happened?</legend>
+<div class="grid">
+<label><input type="checkbox" id="explained">Explained the result</label>
+<label><input type="checkbox" id="next">Prepared the next XI</label>
+<label><input type="checkbox" id="alone">Without help</label>
+</div></fieldset>
+<fieldset><legend>Problems observed</legend>
+<div class="grid" id="errors">
+<label><input type="checkbox">Wrong turn</label>
+<label><input type="checkbox">Inaccessible control</label>
+<label><input type="checkbox">Lost context</label>
+<label><input type="checkbox">Unavailable step</label>
+<label><input type="checkbox" class="block">Wrong club</label>
+<label><input type="checkbox" class="block">Private data visible</label>
+<label><input type="checkbox" class="block">Lost draft</label>
+<label><input type="checkbox" class="block">Unexpected approval</label>
+<label><input type="checkbox" class="block">Accidental commitment</label>
+</div>
+<p id="issue" role="alert"></p>
+</fieldset>
+<section>
+<h2>Session record</h2>
+<p>Keep the task and symptom in your notes. Omit names, wallet details and private messages. Pause the timers before saving.</p>
+<p id="warning" role="status"></p>
+<pre id="summary"></pre>
+<button id="print">Print record</button>
+</section>
+</main>
+<script>
+'use strict';
+const get=id=>document.getElementById(id);
+const clocks={admin:0,back:0};
+const modes={admin:'Timing routine admin',back:'Timing return',paused:'Paused'};
+let mode='paused',last=performance.now();
+const fmt=ms=>[Math.floor(ms/60000),Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':');
+function tick(){
+  const now=performance.now();
+  if(mode!=='paused')clocks[mode]+=Math.max(0,now-last);
+  last=now;
+  get('admin').textContent=fmt(clocks.admin);
+  get('back').textContent=fmt(clocks.back);
+}
+function refresh(){
+  tick();
+  const failed=document.querySelector('#errors .block:checked');
+  if(failed&&mode!=='paused')setMode('paused');
+  get('issue').textContent=failed?'Stop the session. Do not approve anything. Record the steps privately and retest the fix.':'';
+  for(const b of document.querySelectorAll('[data-mode]'))b.disabled=!!failed&&b.dataset.mode!=='paused';
+  get('print').disabled=mode!=='paused';
+  get('warning').textContent=mode!=='paused'?'Timing in progress. Pause before recording.':'';
+  const field=id=>get(id).value;
+  const yes=id=>get(id).checked;
+  const flags=[...document.querySelectorAll('#errors :checked')].map(box=>box.parentElement.textContent.trim());
+  const passed=yes('alone')&&yes('explained')&&yes('next');
+  const time=(id,limit)=>clocks[id]===0?'untimed':fmt(clocks[id])+(clocks[id]<=limit?' within time':' over time');
+  get('summary').textContent=[
+    [field('scenario'),field('desk'),field('access'),yes('keyboard')?'keyboard':'',yes('narrow')?'narrow':''].filter(Boolean).join(' · '),
+    'Admin '+time('admin',600000)+' · Return '+time('back',120000),
+    'Explained '+(yes('explained')?'yes':'no')+' · Next XI '+(yes('next')?'yes':'no')+' · Unaided '+(yes('alone')?'yes':'no'),
+    'Problems · '+(flags.join(', ')||'None recorded'),
+    failed?'Stopped for review':mode!=='paused'||!clocks.back?'Return unscored':
+      passed&&clocks.back<=120000?'Return target met':'Return target missed'
+  ].join('\n');
+}
+function setMode(next){
+  tick();
+  mode=next;
+  for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+  get('phase').textContent=modes[mode];
+}
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{setMode(b.dataset.mode);refresh();};
+get('print').onclick=()=>window.print();
+document.addEventListener('change',refresh);
+setInterval(()=>{if(mode!=='paused')refresh();},250);
+refresh();
+</script>
+</html>
