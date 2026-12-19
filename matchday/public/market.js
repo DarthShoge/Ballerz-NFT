@@ -7,6 +7,7 @@ import {clubNavigation} from './club-navigation.js';
 import {marketPath,squadPath,plannerPath} from './squad-links.js';
 import {marketTerms} from './market-terms.js';
 import {localTime} from './club-time.js';
+import {signatureSkills,signingTier} from './recruit-profiles.js';
 
 const $=id=>document.getElementById(id);
 const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
@@ -202,6 +203,10 @@ async function refresh(context,restore){
       detail.append(el('p',p.position+' · Age '+p.age+' · Ability '+p.ability+' · '+money(p.wage)+' / year'));
     }
     if(p.own){
+      if(p.draftAttributes){
+        detail.append(el('p',signingTier(p.recruitmentBB)+' · '+p.profile),
+          facts(signatureSkills(p).map(s=>[s.label,s.score+' / 100'])));
+      }
       detail.append(bar(link('Player profile',squadPath(club.id,p.id)),link('Plan role',plannerPath(club.id,p.id))));
       detail.append(playerForm(club,p.id));
       const plan=club.squad.rolePlan;
@@ -250,7 +255,7 @@ async function refresh(context,restore){
       row.setAttribute('aria-pressed',String(current===p));
       const [note,cost]=describe(p);
       const name=el('span',p.name),label=el('span',note);
-      name.append(el('small',p.closed?p.id:p.position+' · '+p.ability+' ability'));
+      name.append(el('small',p.closed?p.id:p.position+' · '+(p.draftAttributes?p.profile:p.ability+' ability')));
       label.append(el('small',cost));
       row.append(name,label);results.append(row);
     }

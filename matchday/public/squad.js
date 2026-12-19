@@ -5,6 +5,7 @@ import {scoreFor} from './club-calendar.js';
 import {startFriendly} from './club-workspace.js';
 import {playerForm,formTable,formOptions} from './club-form.js';
 import {clubNavigation} from './club-navigation.js';
+import {signatureSkills,signingTier} from './recruit-profiles.js';
 import {marketPath,squadPath,trainingPath,linkedSquad,plannerPath} from './squad-links.js';
 
 const $=id=>document.getElementById(id);
@@ -29,13 +30,15 @@ function list(){
   const body=$('rows'),query=$('search').value.trim().toLowerCase(),pos=$('position').value;
   body.replaceChildren();
   const kind=$('form-view').value;
-  const headers=kind?['Pos','Player','Apps','Min','Avg rating']:['Pos','Player','Age','Ability','Matchday'];
+  const drafted=!!club.squad.recruitment?.season;
+  const headers=kind?['Pos','Player','Apps','Min','Avg rating']:['Pos','Player','Age',drafted?'Skills / 100':'Ability','Matchday'];
   $('fields').replaceChildren(...headers.map(h=>el('th',h)));
   $('form-description').hidden=!kind;
   $('roster').classList.toggle('ratings',!!kind);
   const rows=kind?formTable(club,kind):club.squad.players.map(player=>({player}));
   for(const {player:p,apps,minutes,rating} of rows){
-    if((pos && p.position!==pos) || !p.name.toLowerCase().includes(query))continue;
+    const search=p.draftAttributes?[p.name,p.profile,signingTier(p.recruitmentBB)].join(' '):p.name;
+    if((pos && p.position!==pos) || !search.toLowerCase().includes(query))continue;
     const row=document.createElement('tr');
     const button=el('button',p.name);
     button.type='button';
@@ -52,8 +55,18 @@ function list(){
       if(matchMedia('(max-width:850px)').matches)$('profile').scrollIntoView();
     };
     const cell=document.createElement('td');cell.append(button);
+    if(p.draftAttributes)cell.append(el('small',p.profile));
     const values=kind?[apps,minutes,rating===null?'—':rating.toFixed(1)]:[p.age,p.ability,matchStatus(p)];
     row.append(el('td',p.position),cell,...values.map(v=>el('td',v)));
+    if(!kind && drafted){
+      const skills=signatureSkills(p);
+      const focus=row.cells[3];
+      focus.className='focus-skills';
+      focus.replaceChildren(...skills.map(({label,score})=>el('span',label+' '+score)));
+      if(!skills.length)focus.textContent='—';
+      if(!p.unavailable && club.squad.rolePlan)
+        row.cells[4].textContent=club.squad.rolePlan.xi.includes(p.id)?'Saved XI':'Reserve';
+    }
     body.append(row);
   }
   $('count').textContent=body.rows.length+' of '+club.squad.players.length+' players · '+club.squad.academy.length+' academy reserves';
@@ -76,12 +89,19 @@ function showProfile(){
   }
   const labels={GK:'Goalkeeper',DF:'Defender',MF:'Midfielder',FW:'Forward'};
   box.append(el('small',labels[p.position]+' · Age '+p.age+' · '+matchStatus(p)),el('h2',p.name));
+  if(p.draftAttributes){
+    const hero=el('div','');hero.className='signing';
+    hero.append(el('strong',p.profile),el('span',signingTier(p.recruitmentBB)));
+    const skills=el('div','');
+    for(const {label,score} of signatureSkills(p))skills.append(el('span',label+' '+score));
+    hero.append(skills);
+    box.append(hero);
+  }
   const info=document.createElement('dl');
   const stat=(name,value)=>info.append(el('dt',name),el('dd',value));
   stat('Current ability',p.ability+' / 1,000');
   stat('Scouted potential',p.range.join('–'));
   if(p.draftAttributes){
-    stat('Speciality',p.profile);
     stat('Recruitment cost',number(p.recruitmentBB)+' test BB');
   }
   stat('Annual wage',number(p.wage)+' test BB');
@@ -121,7 +141,8 @@ function showProfile(){
     }
     box.append(el('h3','Match attributes'),el('small','Out of '+(p.draftAttributes?100:20)+' · Current training included'),stats);
     for(const [skill,gain] of Object.entries(p.skillGains??{})){
-      box.append(el('p',pretty(skill)+' · '+(gain/1000).toFixed(3)+' points from focused training'));
+      const change=p.draftAttributes?(gain/200).toFixed(3)+' / 100':(gain/1000).toFixed(3)+' / 20';
+      box.append(el('p',pretty(skill)+' · +'+change+' from focused training'));
     }
   }
   const identity=document.createElement('details');
@@ -173,6 +194,7 @@ async function refresh(){
       return;
     }
     ({club,player}=found);now=data.now;
+    $('search').placeholder=club.squad.recruitment?.season?'Name, role or tier':'Player name';
     selection.set(club.id);
     $('club').textContent=club.name+' · '+club.role;
     document.querySelector('.club-nav a[aria-current]').href=squadPath(club.id);

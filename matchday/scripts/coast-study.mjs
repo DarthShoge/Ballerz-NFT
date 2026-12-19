@@ -46,8 +46,8 @@ export function summarize(t){
     pointsPerGame:round(t.points/n),minutesInPlay:round(t.ballInPlaySeconds/n/60),
     ...Object.fromEntries(pairKeys.map(k=>[k,t[k].map(v=>round(v/n))]))};
 }
-export function study({runs=1,set='control',allStyles=false,mirror=false}={}){
-  if(!Number.isInteger(runs)||runs<1||runs>1000||!['control','holdout'].includes(set))throw Error('Invalid study settings.');
+export function study({runs=1,set='control',allStyles=false,mirror=false,peers=false,rotate=false,noCoach=false}={}){
+  if(!Number.isInteger(runs)||runs<1||runs>1000||!['control','holdout'].includes(set)||peers&&rotate)throw Error('Invalid study settings.');
   const groups=new Map();
   const add=(name,r,side)=>{
     if(!groups.has(name))groups.set(name,sample());
@@ -58,18 +58,29 @@ export function study({runs=1,set='control',allStyles=false,mirror=false}={}){
     const stock=draw(seed);
     for(let i=0;i<styles.length;i++){
       const id=digest(seed,i).slice(0,16);
+      const peerStock=peers||rotate?draw(id):null;
       const away={id,name:'Opponent',squad:recruitedOpponent(id,i),friendlyMovement:2};
       const ai={...friendlyPlan(away),tactic:styles[i]};
       for(const shape of shapes)for(const type of presets){
         const players=squad(stock,preset(type,shape));
         const home={id:seed,name:'Manager',squad:players,friendlyMovement:2};
         const xi=lineup(shape,formationSlots).xi.map(j=>players[j].id);
+        // Rotation holds the budget template constant but varies the opposing
+        // shape independently of ours. Across three draws each style starts
+        // in each shape, using the corresponding registered players.
+        const otherShape=rotate?shapes[(n+i)%shapes.length]:shape;
+        const rival=peerStock?{...away,squad:squad(peerStock,preset(type,otherShape))}:away;
+        const peerXI=peerStock?lineup(otherShape,formationSlots).xi.map(j=>rival.squad[j].id):null;
         for(const tactic of allStyles?Object.keys(tactics):['balanced']){
           const plan={xi,formation:shape,tactic};
+          // Matched opening selections, with independent names, attributes and ages.
+          // Keep the live computer manager's touchline decisions and substitutions.
+          const opposing=peerStock?{xi:peerXI,formation:otherShape,tactic:peers?tactic:styles[i]}:ai;
           const kick=parseInt(digest(seed,i,'kick').slice(0,8),16);
           for(const side of mirror?[0,1]:[0]){
-            const r=playTrial(side?[away,home]:[home,away],side?[ai,plan]:[plan,ai],kick,1-side);
-            for(const group of ['all','template/'+type,'formation/'+shape,'tactic/'+tactic,'opponent/'+styles[i],
+            const r=playTrial(side?[rival,home]:[home,rival],side?[opposing,plan]:[plan,opposing],kick,noCoach?null:1-side);
+            if(rotate)add('shapes/'+shape+'/'+otherShape,r,side);
+            for(const group of ['all','template/'+type,'formation/'+shape,'tactic/'+tactic,'opponent/'+opposing.tactic,
               'side/'+side,'strategy/'+type+'/'+shape+'/'+tactic])add(group,r,side);
           }
         }
@@ -77,9 +88,10 @@ export function study({runs=1,set='control',allStyles=false,mirror=false}={}){
     }
     if(runs>=5 && (n+1)%5===0)console.error(set,n+1,'of',runs,JSON.stringify(summarize(groups.get('all'))));
   }
-  return {version:1,set,runs,allStyles,mirror,groups:Object.fromEntries(Array.from(groups,([k,v])=>[k,summarize(v)]))};
+  return {version:1,set,runs,allStyles,mirror,peers,rotate,noCoach,groups:Object.fromEntries(Array.from(groups,([k,v])=>[k,summarize(v)]))};
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   console.log(JSON.stringify(study({runs:Number(process.argv[2]??1),set:process.argv[3]??'control',
-    allStyles:process.argv.includes('--styles'),mirror:process.argv.includes('--mirror')})));
+    allStyles:process.argv.includes('--styles'),mirror:process.argv.includes('--mirror'),peers:process.argv.includes('--peers'),
+    rotate:process.argv.includes('--rotate'),noCoach:process.argv.includes('--no-coach')})));
 }

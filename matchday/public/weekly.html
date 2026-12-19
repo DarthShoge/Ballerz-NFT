@@ -14,7 +14,7 @@
   <main class="wrap office">
     <div class="eyebrow">Player development · Playtest</div>
     <h1>Training</h1>
-    <p>Team training runs automatically. Owners and appointed managers can schedule up to six free individual sessions per club each game week.</p>
+    <p>Team training runs automatically. Choose up to six free sessions each game week to work on individual skills.</p>
     <p id="status" role="status">Loading your squad…</p>
     <section hidden id="empty">
       <h2>No available squad</h2>
@@ -29,10 +29,11 @@
         <div><small>Focused sessions left</small><strong id="left"></strong><div id="meter" aria-hidden="true"></div></div>
         <div><small>Team training</small><strong id="trained"></strong><p>Once per available player</p></div>
       </section>
+      <div class="training-head"><h2>This week</h2><div id="progress"></div></div>
       <div class="training-grid">
         <div>
           <section>
-            <h2>Plan a session</h2>
+            <h2 id="plan-title" tabindex="-1">Plan a session</h2>
             <p>Each player gets two sessions across all clubs. The first counts in full and the second at 50%.</p>
             <form id="plan">
               <label>Player<select id="player" aria-describedby="condition"></select></label>
@@ -52,7 +53,8 @@
           <section><h2>Saved plans</h2><div id="plans"></div></section>
           <section><div class="report-title"><h2>Weekly report</h2><button class="secondary" id="refresh">Refresh</button></div>
             <div id="report"></div>
-            <p><a href="/training.html">View registered player skills, minutes and loan reports</a></p>
+            <p id="evidence">Focused sessions are separate from minutes played. A booking alone does not count towards a development promise.</p>
+            <p id="records"></p>
           </section>
         </div>
       </div>

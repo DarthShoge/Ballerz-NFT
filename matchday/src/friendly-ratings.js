@@ -22,9 +22,12 @@ export function friendlyAttributes(p) {
   const attributes = {};
   for (const [key, value] of Object.entries(template.attributes)) {
     const rate = creation.has(key) ? 1 : prevention.has(key) ? 4 : 3;
-    const points = (p.profile === key ? 2 : 0) + Math.trunc((p.skillGains?.[key] ?? 0) / 1000);
+    const points = (p.profile === key ? 2 : 0) + (p.draftAttributes?0:Math.trunc((p.skillGains?.[key] ?? 0) / 1000));
     const initial=p.draftAttributes?p.draftAttributes[key]*1000:value*750;
-    const milli = initial + (p.ability - 200) * rate + points * 1000;
+    // Only the isolated recruitment cohort carries fractional technical gains
+    // straight into new matches. Existing fixtures use their frozen ratings.
+    const focused=p.draftAttributes?(p.skillGains?.[key]??0):0;
+    const milli = initial + (p.ability - 200) * rate + points * 1000 + focused;
     attributes[key] = p.kind === 'stand-in' ? 1 : Math.max(1, Math.min(20, milli / 1000));
   }
   return attributes;

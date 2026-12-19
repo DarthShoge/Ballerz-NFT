@@ -30,6 +30,21 @@ body{font:15px/1.45 'Segoe UI',Arial,sans-serif}
 .ground figcaption{position:absolute;bottom:0;right:0;background:#122f27;color:#f9f6e9;font:italic 14px Georgia,serif;padding:7px 12px;z-index:2;max-width:68%}
 .story{border-top:2px solid var(--ink);padding:14px 0 8px;margin-top:14px}
 .lead .story{margin-top:22px}
+.duel-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:10px 0}
+.desk .candidate{display:block;border-left:3px solid #7b8a52;padding:4px 10px;color:var(--ink)}
+.desk .candidate:hover{background:#eef1df}
+.desk .candidate b{display:block;font:700 21px/1.15 Georgia,serif;margin:4px 0 10px;letter-spacing:-.04em}
+.candidate .row{font-size:13px;font-weight:400}
+.duel>small{color:#526354}
+.desk-pair{width:min(calc(100% - 24px),600px);padding:clamp(16px,3vw,28px);color:var(--ink);background:var(--paper);border:0;border-top:5px solid #a5c352}
+.desk-pair::backdrop{background:#0d241cc2}
+.desk-pair h2{font-size:clamp(26px,4vw,37px);margin:16px 0 5px;line-height:1.1}
+.desk-pair p{font-size:14px;margin:10px 0;color:#42534c}
+.desk-pair table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px}
+.desk-pair :is(th,td){text-align:right;padding:7px 4px;border-bottom:1px solid var(--stroke)}
+.desk-pair th:first-child{text-align:left}
+.desk-pair .buttons{margin:20px 0 0}
+@media(max-width:550px){.duel-pair{gap:8px}.desk .candidate{padding:3px 7px}.candidate .over{font-size:10px;letter-spacing:.04em}.desk .candidate b{font-size:18px}.desk .candidate .row{gap:4px;font-size:12px}}
 .story h2{font-size:27px;line-height:1.1}
 .story>.row:first-child{padding-bottom:14px}
 .story p{font-size:15px;line-height:1.6;color:#42574c;max-width:76ch;margin:3px 0 10px}

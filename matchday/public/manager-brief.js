@@ -70,6 +70,6 @@ export function briefing(office,club,since,work){
   if(changed(squad.recruitment?.at))updates.push({label:'Squad signed',href:squadPath(id)});
   if(changed(squad.rolePlan?.savedAt))updates.push({label:squad.rolePlan.formation+' saved',href:plannerPath(id)});
   if(squad.planStale)deadlinesDue.push({label:'Squad changed · Review the saved XI',href:plannerPath(id)});
-  if(work?.report?.some(r=>changed(r.createdAt)))updates.push({label:'New training report',href:'/weekly.html'});
+  if(work?.report?.some(r=>changed(r.recordedAt??r.createdAt)))updates.push({label:'New training report',href:'/weekly.html'});
   return info;
 }

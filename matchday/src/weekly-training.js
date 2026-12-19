@@ -184,6 +184,7 @@ export function weeklyTraining(db,clock=Date.now){
         const {id,label,club}=team;
         const players=[...team.players.values()].map(p=>({
           mint:p.mint,...(p.starter && {playerId:p.player}),name:p.name,position:p.position,proof:p.proof,skills:p.skills,
+          ...(p.starter?.draftAttributes && {speciality:p.starter.profile}),
           remaining:load.remaining(p.mint,week),absence:p.absence,ability:progress.ability(p.mint,now)??p.starter?.ability??null
         }));
         const plans=db.prepare('SELECT id,terms FROM training_plans WHERE team=? AND active=1 ORDER BY rowid').all(id)
@@ -192,10 +193,22 @@ export function weeklyTraining(db,clock=Date.now){
             return {id:r.id,primary,backup,repeat};
           });
         const report=db.prepare(`SELECT r.week,r.note,s.skill,s.weight,s.status,s.createdAt,
-          json_extract(p.terms,'$.primary.name') AS name,d.gain,d.skillGain FROM training_runs r
+          p.terms,s.mint,d.gain,d.skillGain,e.recordedAt FROM training_runs r
           JOIN training_plans p ON r.plan=p.id JOIN focused_sessions s ON s.id=r.session
-          LEFT JOIN training_progress d ON d.event=s.id
-          WHERE p.team=? AND r.week>=? ORDER BY r.week DESC,r.rowid DESC LIMIT 60`).all(id,week-GAME_WEEK_MS);
+          LEFT JOIN training_progress d ON d.event=s.id AND d.mint=s.mint
+          LEFT JOIN development_results e ON e.session=s.id AND e.mint=s.mint
+          WHERE p.team=? AND r.week>=? ORDER BY r.week DESC,r.rowid DESC LIMIT 60`).all(id,week-GAME_WEEK_MS)
+          .map(({terms,mint,...row})=>{
+            // Completed work follows the actual session, including a backup
+            // with a different skill. Never match players by display name.
+            const {primary,backup}=JSON.parse(terms);
+            const backupUsed=row.status==='completed' && mint===backup?.mint;
+            const actual=backupUsed?backup:primary;
+            const player=actual.mint===mint && validTarget(team,actual);
+            return {...row,name:actual.name,plannedName:primary.name,plannedSkill:primary.skill,backupUsed,
+              ...(player?.starter && !player.inTransit && {playerId:player.player,trainingId:mint,
+                ...(player.starter.draftAttributes && {drafted:true})})};
+          });
         const trained=db.prepare('SELECT 1 FROM training_progress WHERE event=?');
         output.push({id,label,players,plans,report,available:load.slots(club,week),
           trained:players.filter(p=>trained.get('team:'+p.mint+':'+week)).length});

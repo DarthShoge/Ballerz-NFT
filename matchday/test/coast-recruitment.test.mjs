@@ -1,11 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
+import {randomUUID} from 'node:crypto';
+import {ed25519} from '@noble/curves/ed25519';
+import {weekMessage} from '../public/week-message.js';
+import {friendlyAttributes} from '../src/friendly-ratings.js';
 import {Keypair} from '@solana/web3.js';
 import {openStore} from '../src/local-store.js';
 import {a,b,addr,setup,origin} from '../test-support/club-office.mjs';
 import {aiPlan,draw} from '../src/recruitment-pool.js';
+import {signatureSkills,signingTier} from '../public/recruit-profiles.js';
 import {budget,choose,highSlots,poolFor,preset,shapes,spent,squad,validate} from '../public/recruitment-rules.js';
+
+test('the squad emphasises each actual signing’s two specialist skills on the same scale as recruitment',()=>{
+  const players=draw('identity').flat(2);
+  for(const p of players){
+    const entries=signatureSkills({...p,profile:p.role,draftAttributes:p.attributes});
+    assert.deepEqual(entries.map(e=>e.key),p.keys.slice(0,2));
+    assert.deepEqual(entries.map(e=>e.score),p.keys.slice(0,2).map(k=>Math.round(p.attributes[k]*5)));
+    assert.equal(signingTier(p.cost),p.cost===0?'Standard':p.cost===100000?'Specialist':'Cornerstone');
+  }
+  assert.deepEqual(signatureSkills({profile:'Poacher'}),[]);
+});
 
 test('fixed club pools, variants, forecasts and equal BB rules for all nine opponents',()=>{
   for(let i=0;i<80;i++){
@@ -151,4 +167,37 @@ test('signing rollback, private development limits and seven daily training cycl
   assert.equal(after.players.filter(p=>p.ability===202).length,17);
   assert.equal(ctx.training.view(wallet).teams[0].players.some(p=>p.ceiling!==undefined),false);
   assert.deepEqual(after.recruitment,before.recruitment);
+});
+
+test('the drafted striker receives two signed fractional gains once, only for future fixtures',async t=>{
+  const {ctx,api,team,id,wallet}=league(t);
+  const {params}=await (await api({club:id,version:team.version,action:{type:'select',shape:'4-4-2',picks:preset('finish')}})).json();
+  ctx.act(a,'squadDraft',params,id);
+  const training=()=>ctx.training.view(wallet);
+  const {week,now,teams}=training();
+  const {mint,name,proof}=teams[0].players[9];
+  const player=()=>ctx.find(a,id).squad.players[9];
+  const before=player();
+  const pending=ctx.office.starters.friendly(id,'open');
+  for(let n=0;n<2;n++){
+    const order={action:'book',origin,wallet,epoch:0,team:teams[0].id,id:randomUUID(),week,expires:now+90000,
+      primary:{mint,name,proof,skill:'finishing'},backup:null,repeat:false};
+    const signature=Buffer.from(ed25519.sign(Buffer.from(weekMessage(order)),a.secretKey.slice(0,32))).toString('base64');
+    for(let i=0;i<2;i++)ctx.training.submit(wallet,origin,{order,signature});
+  }
+  assert.equal(training().teams[0].available,4);
+  ctx.advance(61000);
+  ctx.training.tick();ctx.training.tick();
+  const report=training().teams[0].report;
+  assert.deepEqual(report.map(r=>r.weight),[50,100]);
+  assert.deepEqual(report.map(r=>r.skillGain),[60,120]);
+  assert.ok(report.every(r=>r.drafted && r.playerId===before.id));
+  const next=ctx.office.starters.friendly(id,'next');
+  assert.equal(pending.ratings[before.id].finishing,before.attributes.finishing);
+  assert.equal(next.ratings[before.id].finishing,before.attributes.finishing+0.18);
+  ctx.restart();
+  assert.equal(player().attributes.finishing,next.ratings[before.id].finishing);
+  assert.equal(player().ability,before.ability);
+  const base={position:'FW',ability:200};
+  assert.deepEqual(friendlyAttributes(base),friendlyAttributes({...base,skillGains:{finishing:180}}));
 });
