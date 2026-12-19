@@ -250,6 +250,15 @@ for(const draft of [false,true])test('private division from registration through
     await button('Compare starters').click();
     await page.getByText('Try more pace in behind').waitFor();
     await page.locator('.comparison-room').press('Escape');
+    await page.selectOption('#sheet-preset','wing');
+    await button('Review your XI').press('Enter');
+    assert.equal(await page.locator('.review-players div').count(),11);
+    assert.equal(await button('Copy last starting plan').count(),0);
+    await button('Go to kickoff controls').press('Enter');
+    assert.equal(await page.locator('[data-action="ready"]').evaluate(el=>el.parentElement===document.activeElement),true);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.locator('[data-action="ready"]').evaluate(el=>el===document.activeElement),true);
   }
   await page.getByRole('button',{name:/Lock team sheet/}).click();
   const id=new URL(page.url()).searchParams.get('fixture');
@@ -386,6 +395,23 @@ for(const draft of [false,true])test('private division from registration through
     await page.getByText('Friendly selection reminder').waitFor();
     await page.locator('.prior-note button').filter({hasText:/^Revert to /}).click();
     await page.getByRole('button',{name:/Lock team sheet/}).waitFor();
+    const earlier=await page.inputValue('#sheet-preset');
+    assert.notEqual(earlier,'wing');
+    await button('Review your XI').press('Enter');
+    await button('Copy last starting plan').waitFor();
+    assert.ok(await page.locator('.team-review').evaluate(d=>d.scrollWidth<=d.clientWidth));
+    await screen('review-xi');
+    await button('Copy last starting plan').press('Enter');
+    await button('Undo copy').waitFor();
+    assert.equal(await page.inputValue('#sheet-preset'),'wing');
+    await button('Undo copy').press('Enter');
+    assert.equal(await page.inputValue('#sheet-preset'),earlier);
+    await button('Review your XI').press('Enter');
+    await button('Copy last starting plan').press('Enter');
+    await button('Undo copy').waitFor();
+    await page.reload();
+    await page.getByRole('button',{name:/Lock team sheet/}).waitFor();
+    assert.equal(await page.inputValue('#sheet-preset'),'wing');
     await page.goto(origin+'/division.html');
     await page.locator('#stage').filter({hasText:'Round 2 of 18'}).waitFor();
   }
