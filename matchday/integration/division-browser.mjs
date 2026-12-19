@@ -189,7 +189,29 @@ for(const draft of [false,true])test('private division from registration through
         await page.locator('#basis').filter({hasText:'/100 across'}).waitFor();
       }
       if(url==='weekly')await page.locator('#summary').filter({hasText:'100%'}).waitFor();
-      if(url==='market')await page.locator('#detail').filter({hasText:'/ 100'}).waitFor();
+      if(url==='market'){
+        await page.locator('#detail').filter({hasText:'/ 100'}).waitFor();
+        const panel=page.locator('#cover');
+        const posts=[];
+        const log=r=>{if(r.method()==='POST')posts.push(r.url());};
+        page.on('request',log);
+        await panel.getByLabel('Position').selectOption('FW');
+        assert.equal(await panel.locator('article').count(),4);
+        await panel.getByLabel('Speciality').press('End');
+        await panel.locator('dt').filter({hasText:'Work rate'}).first().waitFor();
+        await panel.getByLabel('Position').selectOption('GK');
+        assert.equal(await panel.locator('article').count(),2);
+        assert.equal(await page.locator('#outside-market').isVisible(),false);
+        await page.locator('#search').fill('nobody has this name');
+        await page.getByText('No players found').waitFor();
+        assert.equal(await page.locator('#detail button').count(),0);
+        await page.locator('#search').fill('');
+        await page.setViewportSize({width:390,height:844});
+        await screen('cover-mobile');
+        await page.setViewportSize({width:1440,height:960});
+        page.off('request',log);
+        assert.deepEqual(posts,[]);
+      }
       await screen(url);
     }
     await link('Desk').click();

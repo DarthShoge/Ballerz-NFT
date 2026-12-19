@@ -8,6 +8,7 @@ import {marketPath,squadPath,plannerPath} from './squad-links.js';
 import {marketTerms} from './market-terms.js';
 import {localTime} from './club-time.js';
 import {signatureSkills,signingTier} from './recruit-profiles.js';
+import {coverDesk} from './cover-options.js';
 
 const $=id=>document.getElementById(id);
 const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
@@ -37,7 +38,8 @@ async function refresh(context,restore){
   const external=listings.filter(o=>o.terms.seller!==club.id);
   const options=pool.filter(p=>market.options.includes(p.id));
   const trackedOptions=tracked.map(id=>options.find(p=>p.id===id)??{id,name:'Option closed',closed:true});
-  const roster=players.map(p=>({...p,own:true,offer:own.find(o=>o.terms.player===p.id)}));
+  const coast=!!club.squad.recruitment?.season;
+  const roster=players.map(p=>({...p,own:true,offer:!coast&&own.find(o=>o.terms.player===p.id)}));
   const targets=external.map(o=>({...o,id:o.listing,name:o.terms.name,wage:o.wages,offer:o}));
   const groups={
     Players:{list:roster,title:'My squad',hint:'Select a player to check their title, wage and transfer status.'},
@@ -64,7 +66,20 @@ async function refresh(context,restore){
   $('eligibility').replaceChildren(el('strong',market.blocked?'Incoming checks':'Open for interest'),
     el('p',market.blocked??'Transfer checks are repeated before a buyer is selected.'));
   if(!owner)$('eligibility').append(el('p','You can edit the shortlist. Only the owner can approve terms.'));
-  for(const a of market.settlement.approvals){
+  if(coast){
+    if(target)throw Error('This listing does not belong to the Coast League. Open Recruitment from your desk.');
+    document.title='Squad cover · Ballerz';
+    document.querySelector('h1').textContent='Squad cover';
+    $('activity').textContent=players.length+' registered · '+money(club.squad.recruitment.spentBB)+' recruitment cost';
+    $('eligibility').replaceChildren(el('strong','Internal options only'),
+      el('p','Compare your signed players. No new fees, bids or changes to a locked team sheet.'));
+    $('outside-market').hidden=true;
+    for(const key of ['Listings','Recruitment','Shortlist'])delete groups[key];
+    groups.Players.hint='Select a player to see their recruitment cost, transfer status and development options.';
+    tab='Players';
+    coverDesk($('cover'),club,player);
+  }
+  for(const a of coast?[]:market.settlement.approvals){
     const listing=listings.find(o=>o.listing===a.listing);
     if(!listing?.selected)continue;
     const seller=listing.terms.seller===club.id;
@@ -76,7 +91,7 @@ async function refresh(context,restore){
       panel?.focus({preventScroll:true});
     }));
   }
-  transferHistory($('transfer-log'),club,market.settlement.history);
+  if(!coast)transferHistory($('transfer-log'),club,market.settlement.history);
   $('content').hidden=false;
   async function sign(action,params,success){
     if(busy)return;
@@ -194,6 +209,7 @@ async function refresh(context,restore){
     detail.replaceChildren();
     if(!p){
       detail.append(el('h2','No players found'),el('p','Try another view or clear the filters.'));
+      if(coast)return;
       if(!options.length)detail.append(bar(link('Check recruitment',destination(club,'recruit'))));
       else detail.append(bar(button('Explore recruitment',()=>switchTo('Recruitment'))));
       return;
@@ -218,6 +234,7 @@ async function refresh(context,restore){
       }
       if(p.offer)showOffer(p.offer,true);
       else if(p.grantClaimBB)detail.append(el('p','Treasury first claim · '+money(p.grantClaimBB)+'. Review resale examples in the player profile. Demo players have no tradeable title.','estimate'));
+      else if(coast)detail.append(el('p','Club-bound · No transfer or loan. Compare alternatives above.','estimate'));
       else if(p.kind==='club-bound')detail.append(el('p','This player belongs to the club and cannot be sold or loaned.','estimate'),
         bar(button('Compare recruitment options',()=>{compared=p.id;switchTo('Recruitment',p.position);})));
       else if(!eligible.includes(p.id))detail.append(el('p',p.unavailable??'Check admission, title delivery, payroll and availability.'));
