@@ -93,6 +93,7 @@ function drawNav(m){
     row('Recruitment',marketPath(id));
     row('Finances','/#finances','Finances',onDesk&&location.hash==='#finances');
     row('Reports',m.history,'Result');
+    row('Season record','/#season','Press',onDesk&&location.hash==='#season');
   }else if(m.club&&!m.club.frozen)row('Recruitment','/recruit.html');
   row('Club office','/club.html','Press');
 }

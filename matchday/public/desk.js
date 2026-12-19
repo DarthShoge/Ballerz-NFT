@@ -6,6 +6,7 @@ import {localTime} from './club-time.js';
 import {visit,briefing} from './manager-brief.js';
 import {clubForm,optionsFor} from './coast-form.js';
 import {compareLines} from './selection-review.js';
+import {seasonBook} from './season-book.js';
 
 const desk=document.getElementById('desk');
 const bb=n=>n.toLocaleString('en-GB')+' BB';
@@ -153,6 +154,7 @@ function rail(){
     const mark=el('span',g.result,'mark-'+g.result);mark.title=g.line;marks.append(mark);
   }
   form.append(group('row',el('b',m.completed?ordinal(m.position)+' · '+m.points+' points':'No matches played'),marks));
+  if(m.ready&&m.completed)form.append(link('Season record','/#season','record-link'));
   if(detailed){
     const table=el('table');table.setAttribute('aria-label','Current standings');
     for(const [i,t] of m.table.entries()){
@@ -212,10 +214,12 @@ function briefingRows(primary){
   return rows;
 }
 function render(){
-  const page=location.hash==='#inbox'?'Inbox':location.hash==='#finances'&&m.ready?'Finances':'Manager’s desk';
+  const page=location.hash==='#inbox'?'Inbox':location.hash==='#finances'&&m.ready?'Finances':
+    location.hash==='#season'&&m.ready?'Season record':'Manager’s desk';
   document.title=page+' · '+m.title+' · Ballerz';
   if(page!=='Manager’s desk'){
-    desk.replaceChildren(top(page,link('Back to desk','/')),...briefingRows(false),page==='Inbox'?reports(true):finances());return;
+    desk.replaceChildren(top(page,link('Back to desk','/')),...briefingRows(false),
+      page==='Inbox'?reports(true):page==='Season record'?seasonBook(m):finances());return;
   }
   const view=group('views');
   for(const mode of ['Brief','Detailed']){

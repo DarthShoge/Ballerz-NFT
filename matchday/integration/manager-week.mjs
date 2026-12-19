@@ -163,6 +163,13 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
   await checkSeason(18);
   assert.equal((await get('division')).recovery.round,18);
   await page.getByRole('link',{name:'View final table'}).waitFor();
+  await page.locator('.record-link').click();
+  const totals=page.getByRole('table',{name:'Coast League player totals'});
+  await totals.waitFor();
+  assert.equal(await totals.locator('tbody tr').count(),18);
+  assert.equal((await totals.locator('tbody td:nth-child(3)').allTextContents()).reduce((s,n)=>s+(Number(n)||0),0),18*11);
+  await page.getByRole('link',{name:'Back to desk',exact:true}).click();
+  await page.getByRole('link',{name:'View final table'}).waitFor();
   assert.equal(await button('Pick team').count(),0);
   assert.equal(signatures,4);
   assert.deepEqual(issues,[]);
