@@ -609,3 +609,8 @@
 .preview-key button[aria-pressed=true] {background:#e6f5bd;border-color:#294a32}
 .preview-key button b {min-width:21px;border-radius:4px;background:#224738;color:#fff;text-align:center;padding:2px}
 .preview-key button span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#touchline-brief:not([hidden]){border-block:1px solid #b3c6ad;margin-block:10px;padding:12px;background:#eff3df}
+#touchline-brief h3{margin:0 0 4px}
+#touchline-brief b{font-size:13px;font-variant-numeric:tabular-nums}
+#touchline-brief p{font-size:14px;line-height:1.45;margin:6px 0}
+#touchline-brief button{margin-top:4px;white-space:normal}

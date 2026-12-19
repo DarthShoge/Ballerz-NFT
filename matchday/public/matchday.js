@@ -278,6 +278,7 @@ function startPolling() {
   },2000);
 }
 import {crest as shield} from './coast-badge.js';
+import {showTouchline,touchlineBrief} from './touchline-brief.js';
 function crest(i) {
   const c=model.clubs[i];
   if(model.division && document.body.classList.contains('coast'))return shield(i?c.name:null).outerHTML;
@@ -1010,6 +1011,7 @@ function livePanel() {
       </div>
       <section class="card live-touchline" id="live-touchline">
         <div class="live-panel-heading"><h2>Touchline</h2><p class="hint">${esc(model.clubs[side()].name)}</p></div>
+        <section id="touchline-brief" hidden><h3></h3><b></b><p></p><button type="button" class="secondary" id="review-cover" hidden></button></section>
         <form id="live-tactics" class="live-form">${defensiveShapeField(model.live.teams[side()].defensiveFormation,true)}${presetField(model.live.teams[side()],true)}
           <div id="live-role-editor"></div><div class="tactic-groups">${instructionFields(true)}${takerFields(true)}</div>${dutyPanel(true)}<button class="primary" type="submit">Apply tactics</button></form>
         <form id="live-substitution" class="live-form">
@@ -1174,6 +1176,7 @@ function updateLivePanel() {
   updateLiveStats(live);
 
   const team = live.teams[side()];
+  showTouchline(get('touchline-brief'),model,busy);
   const tactics = get("live-tactics");
   const defensiveFormation = get("live-defensive-formation");
   const savedShape = team.defensiveFormation ?? "same";
@@ -1637,6 +1640,17 @@ function replaceStarter(current,replacement){
 app.addEventListener("click",async event=>{
   const b=event.target.closest("button");
   if(!b || b.disabled || busy)return;
+  if(b.id==='review-cover'&&model.live&&!busy){
+    const player=touchlineBrief(model)?.tired;
+    if(player&&b.dataset.player===player.id){
+      const off=document.getElementById('live-outgoing');
+      if(off.disabled)return;
+      off.value=player.id;
+      updateLivePanel();
+      document.getElementById('live-incoming').focus();
+    }
+    return;
+  }
   if((b.id==='view-compact'||b.id==='view-pitch')&&model.live){
     compact=b.id==='view-compact';
     setupPitch();

@@ -277,7 +277,22 @@ for(const draft of [false,true])test('private division from registration through
   for(let n=0;n<24;n++){
     const response=page.waitForResponse(r=>r.url().includes('/'+id+'/fast-forward'));
     await page.locator('[data-action="fast-forward"]').click();
-    if((await (await response).json()).result)break;
+    const snapshot=await (await response).json();
+    if(snapshot.result)break;
+    if(draft&&snapshot.live.phase==='half-time'){
+      const brief=page.locator('#touchline-brief');
+      await brief.getByText('Half-time report').waitFor();
+      await brief.getByText(/On target.*xG/).waitFor();
+      const review=brief.getByRole('button',{name:/Review cover for/});
+      if(await review.isVisible()){
+        const outgoing=await review.getAttribute('data-player');
+        await review.click();
+        assert.equal(await page.locator('#live-outgoing').inputValue(),outgoing);
+        assert.equal(await page.locator('#live-incoming:focus').count(),1);
+        assert.doesNotMatch(await page.locator('#live-sub-status').textContent(),/Queued/);
+      }
+      if(process.env.BALLERZ_DESK_SHOTS)await brief.screenshot({path:join(process.env.BALLERZ_DESK_SHOTS,'half-time.png')});
+    }
   }
   if(draft){
     const replay=page.locator('#match-moments');
