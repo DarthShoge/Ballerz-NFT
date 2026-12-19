@@ -38,8 +38,14 @@ test('individual orders merge, reset, survive reload and follow the position on 
     const touch = (edits, status) => api(path + '/touchline', home.key, 'POST', {kind:'tactics', playerInstructions:edits}, status);
     await touch({[defender]:{tackling:'harder'}});
     await touch({[defender]:{pressing:'standard'}});
-    const publicTeam = async () => (await api(path, away.key)).live.teams[0];
-    const snapshot = await publicTeam();
+    const ownTeam = async () => (await api(path, home.key)).live.teams[0];
+    const snapshot = await ownTeam();
+    const opponentView=(await api(path,away.key)).live;
+    const observed=opponentView.teams[0];
+    assert.equal(observed.playerInstructions,undefined);
+    assert.equal(observed.markingTargets,undefined);
+    assert.ok(observed.players.every(p=>!p.instructions&&!p.markingTarget));
+    assert.ok(opponentView.incidents.filter(e=>e.type==='tactics').every(e=>e.text==='Tactical change.'));
     const amended = {marking:'tighter',tackling:'harder'};
     assert.deepEqual(snapshot.playerInstructions[defender], amended);
     assert.deepEqual(snapshot.markingTargets, {[defender]:namedTarget});
@@ -47,7 +53,8 @@ test('individual orders merge, reset, survive reload and follow the position on 
       {[reserve]:{tackling:'harder'}}, {[awayPlan.xi[1]]:{pressing:'less'}}, {[defender]:null}]) {
       await touch(edits, 400);
     }
-    assert.deepEqual(await publicTeam(), snapshot);
+    assert.deepEqual(await ownTeam(), snapshot);
+    assert.deepEqual((await api(path,away.key)).live,opponentView);
     await api(path + '/touchline', home.key, 'POST', {kind:'substitution', outgoingId:defender, incomingId:reserve});
     const {live} = JSON.parse(db.read(home.id).state);
     applyRequestedSubstitutions({teams:live.checkpoint.teams, second:200, incident() {}});
