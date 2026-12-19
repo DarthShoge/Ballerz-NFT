@@ -4,6 +4,7 @@ import { optionsFor, roleOptions, selectedRoles } from './role-selection.js';
 import { advanceLiveFixture, liveFixtureView, orderTouchline, startLiveFixture } from './live-fixture.js';
 import { TEAM_SHEET_LOCK_MS, worldDate } from './world-clock.js';
 import { recordedMatchReport } from './match-statistics.js';
+import { releaseLive,releaseResult,releasedPlans } from './fixture-release.js';
 import { takerKinds, takers } from './set-piece-takers.js';
 import { playerDuties } from './match-tactics.js';
 import { playingRosters } from './friendly-ratings.js';
@@ -42,10 +43,7 @@ function view(id, state, side, time, after, playtest, includeTactics) {
     ? time >= schedule.deadlineAt || state.live || state.result
     : state.plans[side]);
   const rosters=fixtureRosters(state);
-  const live=liveFixtureView(state.live, after);
-  // A queued change is not a released match event. The other coach sees it
-  // only after it actually happens, including when reconnecting at half-time.
-  if(live)live.teams[1-side].pendingSubstitution=null;
+  const live=releaseLive(liveFixtureView(state.live,after),side,state.live?.checkpoint);
   if (live) live.setPieces = takers(state.live.checkpoint.teams[side].setPieces,
     live.teams[side].players.filter(p => p.active));
   return {
@@ -54,7 +52,7 @@ function view(id, state, side, time, after, playtest, includeTactics) {
     ...(includeTactics ? tacticCatalog : {}), id, side, joined: Boolean(state.computerAway || state.awayClub || state.managers[1]),
     computerAway: Boolean(state.computerAway),
     ...(state.division && {division:state.division}),
-    ready: state.plans.map(Boolean), result: recordedMatchReport(state.result), teamSheetLocked,
+    ready: state.plans.map(Boolean), ...releaseResult(recordedMatchReport(state.result),side), teamSheetLocked,
     ...(state.requests?.[side]?.length && {subRequests:state.requests[side]}),
     ...(state.appearanceReceipt ? {appearanceReceipt:state.appearanceReceipt} : {}),
     schedule: schedule ?? null, live,
@@ -67,7 +65,7 @@ function view(id, state, side, time, after, playtest, includeTactics) {
       .map(([player,entry])=>({player,name:clubs.flatMap(club=>club.squad).find(p=>p.id===player)?.name,
         club:entry.club,returnPending:!!entry.returnPending,withdrawn:state.withdrawnLoanReserves?.includes(player) ?? false}))}),
     ...(playtest && side === 0 && schedule?.competition!=='league' ? {playtestControls: true} : {}),
-    plans: state.plans.map((plan, i) => i === side || state.result ? plan : null),
+    plans: releasedPlans(state,side),
     invite: side === 0 ? state.invite : null
   };
 }

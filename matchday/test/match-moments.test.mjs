@@ -1,8 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compactSummary,moments,windows} from '../public/match-moments.js';
+import {releaseLive,releaseResult,releasedPlans} from '../src/fixture-release.js';
 
 const shot=(second,side='home',sequence,type='goal')=>({second,side,sequence,minute:Math.ceil(second/60),type});
+test('the two managers receive the same scores and replay timings, each with only their own tactical detail',()=>{
+  const home={...shot(90,'home',1,'tactics'),text:'Home secret'};
+  const away={...shot(120,'away',2,'tactics'),text:'Away secret'};
+  const result={timeline:[home,away],durationSeconds:210,events:[shot(150,'home',3)]};
+  const plans=[home,away].map(({text})=>({formation:'4-4-2',xi:['a'],tactic:'press',playerInstructions:{a:text}}));
+  const original=structuredClone({plans,result});
+  for(const side of [0,1]){
+    const [self,rival]=side?[away,home]:[home,away];
+    const released=releaseResult(result,side);
+    const live={teams:[home,away].map(({text})=>({formation:'4-4-2',private:text,players:[{name:'Name',instructions:text}],
+      bench:[{id:'sub',private:text}]})),incidents:result.timeline,frames:result.timeline.map(({side,text})=>({commentary:{side,text}}))};
+    const view=releaseLive(live,side,result);
+    assert.equal(view.teams[side].private,self.text);
+    assert.equal(JSON.stringify(view).includes(rival.text),false);
+    assert.equal(JSON.stringify(released).includes(rival.text),false);
+    assert.equal(releasedPlans({plans},side)[1-side],null);
+    assert.deepEqual(releasedPlans({plans,result},side)[1-side],{formation:'4-4-2',xi:['a']});
+    const replay=moments({...released,side});
+    assert.equal(replay[side].event.text,self.text);
+    assert.equal(replay[1-side].event.text,'Tactical change.');
+    assert.deepEqual(replay.at(-1).score,[1,0]);
+    assert.equal(replay[1-side].counts.after[0],1);
+  }
+  assert.deepEqual(releaseResult(result,0).result,releaseResult(result,1).result);
+  assert.deepEqual({plans,result},original);
+});
 test('only released completed events are jump targets and never change the recorded result or the award',()=>{
   const change={...shot(100,'away',2,'substitution'),playerId:'a',outgoingId:'b'};
   const request={after:0,second:85,incomingId:'a',outgoingId:'b'};
