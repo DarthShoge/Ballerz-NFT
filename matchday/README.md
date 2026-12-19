@@ -8,6 +8,8 @@ On a first-team match sheet choose **Compare starters** to see the two phases, c
 
 ### Fresh recruitment season
 
+**Since your last visit** links the latest result, new office notices, training bookings and saved formation from the current appointment. The browser stores a visit time per wallet, role, club and season. Switching device or clearing site data starts a new briefing history. Holds, sheet deadlines and transfer bans stay visible in both views. Reading news never submits a lineup or accepts an invitation. The seven-day guide counts from squad signing. Training weeks turn over at midnight UTC. The desk shows the local deadline.
+
 The [manager workspace](../docs/studio/backlog.md#s22-01) uses the desk direction in #130. In recruitment mode open the server root in the dedicated Solflare profile. The desk offers the next decision, active squad, calendar, last result, recent form, training deadline and a read-only summary of startup claims. Detailed view adds standings and suggested end-of-day rounds 3, 6, 8, 11, 13, 16 and 18. Day one starts when you sign your squad. Pausing costs no points and does not advance a round. A match already kicked off may progress while the page is closed. The inbox keeps read markers in this browser, separate from the server save.
 
 The 19 December pilot extends [S08-01 to S08-04](../docs/studio/backlog.md#s08) and [startup grant recovery](../docs/studio/founder-rules.md#grant-loss). Set `BALLERZ_COAST_RECRUITMENT=1` alongside the division settings below. This opens a separate `recruitment.sqlite` in the same private directory. Leave this setting off to return to the original `division.sqlite`. Use different loopback ports for simultaneous play. Each season has its own draw and round receipts. No new payer is required.
@@ -19,6 +21,8 @@ Review the roster and sign once. The server verifies the exact selection and spe
 These are demo registrations. No transferable BB, tradeable title or wage escrow is issued. The separate funded founder programme is unchanged. A paid recruit's profile shows the existing settlement calculation for independent and connected sales. The treasury recovers first. Independent shortfalls are written off without debt or a ban. Connected shortfalls travel with the player. No sale replenishes the grant. Wages remain separate and suspected collusion requires review and appeal. These illustrations cannot authorise a transfer.
 
 Run `node --test test/coast-recruitment.test.mjs test/devnet-division.test.mjs` and `node --test integration/division-browser.mjs` with Playwright Chromium installed. The browser suite uses disposable accounts and blocks public RPC traffic.
+
+The required regression job also runs `node --test integration/manager-return.mjs integration/manager-week.mjs` for #235, #238 and the Coast subset of #244. These exercise separate appointments with revocation and a week of accelerated server restarts, 18 rounds and 19 distinct pending receipts offline. The second test controls the clock only in disposable processes and uses a new browser context at each return. A pass does not count as a human usability session or a public settlement.
 
 ### Division setup
 

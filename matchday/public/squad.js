@@ -25,6 +25,7 @@ function matchStatus(p){
   return s.xi.some(x=>x.id===p.id)?'Suggested XI':'Available';
 }
 function list(){
+  if(!club)return;
   const body=$('rows'),query=$('search').value.trim().toLowerCase(),pos=$('position').value;
   body.replaceChildren();
   const kind=$('form-view').value;
@@ -154,6 +155,10 @@ async function refresh(){
   if($('refresh').disabled)return;
   $('refresh').disabled=true;
   $('workspace').hidden=true;
+  club=player=null;
+  for(const id of ['profile','team-nav','rows','fixture','count'])$(id).replaceChildren();
+  document.querySelector('.club-nav a[aria-current]').href='/squad.html';
+  document.querySelector('.club-nav a[href^="/club.html"]').href='/club.html';
   $('club').textContent='Club squad';
   $('status').textContent='Loading your squad…';
   try{

@@ -9,6 +9,7 @@ import {join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {walletLogin} from './wallet-login.mjs';
+import {serverEnv} from '../test-support/isolated-server.js';
 import {demoKey} from '../scripts/devnet-demo-key.mjs';
 
 for(const draft of [false,true])test('private division from registration through match centre, full time and server restart · draft '+draft,async t=>{
@@ -27,7 +28,7 @@ for(const draft of [false,true])test('private division from registration through
   async function start(){
     // No public RPC traffic from browser tests. Validator coverage executes the signed memo separately.
     server=spawn(process.execPath,['--import','data:text/javascript,globalThis.fetch=async()=>{throw Error("offline")}','server.js'],{
-      env:{...process.env,HOST:'127.0.0.1',PORT:'0',BALLERZ_DIVISION_DIR:dir,
+      env:{...serverEnv(),BALLERZ_DIVISION_DIR:dir,
         BALLERZ_COAST_RECRUITMENT:draft?'1':'0',BALLERZ_DIVISION_MANAGER:wallet,BALLERZ_PLAYTEST_CONTROLS:'1'},stdio:['ignore','pipe','inherit']});
     stopped=once(server,'close');
     const [line]=await Promise.race([once(server.stdout,'data'),stopped.then(()=>{throw Error('Startup failed.');})]);
@@ -106,6 +107,7 @@ for(const draft of [false,true])test('private division from registration through
     await page.getByText(/150,000 BB written off/).waitFor();
     await page.goto(origin);
     await button('Pick team').waitFor();
+    await page.getByText('Team sheet locks when you confirm the XI').waitFor();
     await screen('desk-mobile');
     await button('Menu').click();
     await link('Finances').click();
@@ -158,6 +160,7 @@ for(const draft of [false,true])test('private division from registration through
   await stop();
   page=await start();
   await page.goto(origin);
+  if(draft)await page.getByText('Team sheet locked · Match in progress').waitFor();
   await link('Open Devnet league').click();
   await link('Resume match').click();
   assert.equal(new URL(page.url()).searchParams.get('fixture'),id);
@@ -181,6 +184,11 @@ for(const draft of [false,true])test('private division from registration through
   if(draft){
     await page.goto(origin);
     await page.locator('.mark-W,.mark-D,.mark-L').first().waitFor();
+    await page.getByText('Since your last visit').waitFor();
+    assert.ok((await page.locator('.changes a').first().getAttribute('href')).includes(id));
+    const markers=await page.evaluate(()=>JSON.stringify(localStorage));
+    assert.doesNotMatch(markers,/Hazel Bay|Try more pace/);
+    assert.ok(!markers.includes(wallet));
     await page.setViewportSize({width:1400,height:1020});
     await screen('result');
     await page.locator('.rail .entry').first().click();

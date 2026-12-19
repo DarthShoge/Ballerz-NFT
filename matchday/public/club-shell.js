@@ -1,6 +1,7 @@
 import {deskModel} from './desk-model.js';
 import {squadPath,plannerPath,marketPath} from './squad-links.js';
 import {preference} from './manager-context.js';
+import {visitScope} from './manager-brief.js';
 
 export const el=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
 export const link=(text,href,cls='')=>Object.assign(el('a',text,cls),{href});
@@ -68,7 +69,7 @@ const badge=el('span','','coast-count');
 let key,seen=new Set();
 export function markSeen(ids){
   ids.forEach(id=>seen.add(id));
-  try{localStorage.setItem(key,JSON.stringify([...seen].slice(-200)));}catch{/* This visit only. */}
+  try{if(key)localStorage.setItem(key,JSON.stringify([...seen].slice(-200)));}catch{/* This visit only. */}
   updateCount();
 }
 export const isRead=id=>seen.has(id);
@@ -107,13 +108,14 @@ export async function loadDesk(){
   const [league,office]=await Promise.all([get('/api/division'),get('/api/office')]);
   if(office.wallet!==wallet)throw Error('Sign in again.');
   const training=league.club?.active?await get('/api/training').catch(()=>null):null;
-  if(training && training.wallet!==wallet)throw Error('Sign in again.');
+  if(training && (training.wallet!==wallet || training.epoch!==office.epoch))throw Error('Sign in again.');
   const model=deskModel(league,office,training);
   if(model.club)preference(wallet).set(model.club.id);
-  key='ballerz.read.'+league.season;
+  const scope=await visitScope(office,model.club,league.season);
+  key=scope?'ballerz.read.'+scope:null;
   // Only event identifiers. No club, player, wallet or report text in storage.
   try{
-    const ids=JSON.parse(localStorage.getItem(key)??'[]');
+    const ids=key?JSON.parse(localStorage.getItem(key)??'[]'):[];
     seen=new Set(Array.isArray(ids)?ids.filter(id=>typeof id==='string' && id.length<64):[]);
   }catch{seen=new Set();}
   entries=model.news;
@@ -126,7 +128,7 @@ export async function loadDesk(){
   const action=matchPage?link('Back to desk','/','coast-next'):link('Next decision',model.href,'coast-next');
   action.append(icon('next'));
   bar.replaceChildren(el('b',date),icon('time'),el('span',stage),action);
-  return {...model,clock,league,training};
+  return {...model,clock,league,training,office,scope};
 }
 export const initial=loadDesk();
 initial.then(m=>{

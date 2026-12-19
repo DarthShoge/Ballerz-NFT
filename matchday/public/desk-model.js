@@ -69,8 +69,8 @@ export function deskModel(league,office,training){
     else if(next.fixture)choose('Back to the match',
       'Your fixture against '+next.opponent+' is already open. Return to the saved team sheet or live match.',
       'Resume match',friendlyPath({id:next.fixture}));
-    else if(unavailable.some(p=>plan?.xi.includes(p.id)))choose('Who steps in?',
-      'Your saved XI includes an unavailable player. Check the alternatives before picking your team.',
+    else if(club.squad.planStale || unavailable.some(p=>plan?.xi.includes(p.id)))choose('Who steps in?',
+      'Your saved XI needs a change. Check player availability and the alternatives before picking your team.',
       'Review starters',plannerPath(club.id));
     else choose(completed?'How will you face '+next.opponent+'?':'Who starts the opener?',
       (last?'After the '+({W:'win',D:'draw',L:'defeat'}[last.result]??'match')+' against '+last.opponent+', ': 'Your first match is '+(next.home?'at home to ':'away to ')+next.opponent+'. ')+
@@ -85,7 +85,7 @@ export function deskModel(league,office,training){
     }
     if(work){
       const recent=work.report[0];
-      if(recent)add('report-'+training.week+'-'+work.report.length,'Training',recent.name+' · Training report',recent.note,'/weekly.html');
+      if(recent)add('report-'+recent.createdAt+'-'+recent.status+'-'+work.report.length,'Training',recent.name+' · Training report',recent.note,'/weekly.html');
       if(work.available)add('practice-'+training.week+'-'+work.available,'Training',work.available+' focused sessions available',
         'Development coach · Plan training','/weekly.html');
     }
@@ -94,7 +94,15 @@ export function deskModel(league,office,training){
     for(const g of calendar.slice(0,Math.max(0,completed-1)).reverse())
       add('round-'+g.round,'Fixtures',g.line,'Round '+g.round+' · Match report',matchUrl(g));
   }
-  return {title,club,ready,receipt,tag,headline,summary,action,href,news,pace,work,next,last,calendar,
+  const count=new Map();
+  for(const n of office.notices??[]){
+    const i=count.get(n.at)??0;
+    count.set(n.at,i+1);
+    add('notice-'+n.at+'-'+i,'Press',n.body,'Club office · '+localTime(n.at),'/club.html#alerts');
+  }
+  const lock=!ready||!next?null:league.sheetLocked?'Team sheet locked · Match in progress':
+    next.fixture && league.sheetLocked!==false?'Check the team sheet in Match centre':'Team sheet locks when you confirm the XI';
+  return {title,club,ready,receipt,tag,headline,summary,action,href,news,pace,work,next,last,calendar,lock,
     position,points,table:table.map(row=>({...row,name:name(row.club)})),completed,
     lastUrl:ready && last?matchUrl(last):null,history:ready?matchesPath(club.id):null};
 }

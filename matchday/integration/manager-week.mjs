@@ -1,0 +1,150 @@
+// #235–#238. Real HTTP, browser and SQLite. The test uses a disposable
+// key and clock. Production contains no clock override or test login.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {Keypair} from '@solana/web3.js';
+import {ed25519} from '@noble/curves/ed25519';
+import {chromium} from 'playwright';
+import {walletLogin} from './wallet-login.mjs';
+import {serverEnv} from '../test-support/isolated-server.js';
+import {demoKey} from '../scripts/devnet-demo-key.mjs';
+import {rounds} from '../public/desk-model.js';
+
+test('manager week · seven sign-ins, recurring training, all 18 rounds and a final return',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'manager-week-'));
+  const key=Keypair.generate(),wallet=key.publicKey.toString();
+  demoKey(dir,'payer');
+  let server,stopped,browser,origin,client,page,club,roster,season,spent,trained,signatures=0;
+  const start=Date.UTC(2030,0,7,12),issues=[];
+  async function stop(){
+    if(page){await page.context().close();page=null;}
+    if(server){server.kill();await stopped;server=null;}
+  }
+  t.after(async()=>{await stop();await browser?.close();rmSync(dir,{recursive:true,force:true});});
+  async function login(day,seconds=0){
+    await stop();
+    // Step the world across seven real-day boundaries. Each process starts
+    // from the same private directory. Match simulation still runs normally.
+    const delta=start+day*86400000+seconds*1000-Date.now();
+    const code='const real=Date.now;Date.now=()=>real()+('+delta+');globalThis.fetch=async()=>{throw Error("offline")}';
+    server=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(code),'server.js'],{
+      env:{...serverEnv(),BALLERZ_DIVISION_DIR:dir,BALLERZ_DIVISION_MANAGER:wallet,
+        BALLERZ_COAST_RECRUITMENT:'1',BALLERZ_PLAYTEST_CONTROLS:'1'},stdio:['ignore','pipe','inherit']});
+    stopped=once(server,'close');
+    const [line]=await Promise.race([once(server.stdout,'data'),stopped.then(()=>{throw Error('Startup failed.');})]);
+    origin=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+    assert.equal((await fetch(origin+'/api/office')).status,401);
+    client=await walletLogin(origin,key);
+    page=await client.page(browser,{viewport:day%2?{width:390,height:844}:{width:1280,height:900}});
+    page.setDefaultTimeout(20000);
+    page.on('pageerror',e=>issues.push(e.message));
+    await page.exposeFunction('approveTest',bytes=>{
+      const text=Buffer.from(bytes).toString();
+      assert.match(text,/^Ballerz (club office|weekly training)/);
+      assert.ok(text.includes(wallet)&&text.includes(origin));
+      signatures++;
+      return [...ed25519.sign(Uint8Array.from(bytes),key.secretKey.slice(0,32))];
+    });
+    await page.addInitScript(({wallet,delta})=>{
+      const real=Date.now;Date.now=()=>real()+delta;
+      window.solflare={publicKey:wallet,connect:async()=>({publicKey:wallet}),
+        signMessage:async bytes=>Uint8Array.from(await window.approveTest([...bytes]))};
+    },{wallet,delta});
+    await page.goto(origin);
+    await page.locator('.desk-title').waitFor();
+  }
+  async function get(path){
+    const response=await client.request(origin+'/api/'+path);
+    assert.equal(response.status,200,path);
+    return response.json();
+  }
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const checkSeason=async n=>{
+    const league=await get('division');
+    assert.equal(league.season,season);
+    assert.equal(league.club.id,club);
+    assert.equal(league.completed,n);
+    assert.equal(league.games.filter(g=>g.final).length,n*5);
+    assert.equal(league.table.length,10);
+    assert.ok(league.table.every(row=>row.played===n));
+    assert.equal(new Set(league.receipts.map(r=>r.hash)).size,n+1);
+    assert.equal(league.receipts.length,n+1);
+    const team=(await get('office')).clubs.find(c=>c.id===club).squad;
+    assert.deepEqual(team.players.map(p=>p.id),roster);
+    assert.equal(team.recruitment.spentBB,spent);
+    assert.equal(team.recruitment.claims.reduce((v,c)=>v+c.fundedBB,0),spent);
+    assert.ok(!JSON.stringify(team).includes('"ceiling"'));
+  };
+  browser=await chromium.launch(process.env.BALLERZ_TEST_BROWSER?{channel:process.env.BALLERZ_TEST_BROWSER}:{});
+  await login(0);
+  await page.getByRole('link',{name:'Choose a name',exact:true}).first().click();
+  await page.getByLabel('Club name',{exact:true}).fill('Windmill Park');
+  await button('Reserve name').click();await button('Register club').click();
+  await page.waitForURL('**/recruit.html');
+  await page.selectOption('#shape','4-3-3');
+  await page.locator('#shapeName').filter({hasText:'4-3-3'}).waitFor();
+  await page.selectOption('#preset','spread');
+  await page.locator('#remaining').filter({hasText:/^0 BB/}).waitFor();
+  const picks=(await get('division/draft')).params;
+  await login(0,30);
+  assert.deepEqual((await get('division/draft')).params,picks);
+  await page.locator('.headline a.solid').click();
+  await page.click('#review');await page.click('#confirm');
+  await page.waitForURL('**/division.html');
+  const registered=(await get('office')).clubs.find(c=>c.role==='owner');
+  club=registered.id;
+  roster=registered.squad.players.map(p=>p.id);
+  season=(await get('division')).season;
+  spent=registered.squad.recruitment.spentBB;
+  assert.equal(spent,1000000);
+  await page.goto(origin+'/weekly.html');
+  await page.check('#repeat');
+  trained=await page.inputValue('#player');
+  await page.click('#save');
+  await page.locator('#status').filter({hasText:'Session reserved'}).waitFor();
+  assert.equal(signatures,4);
+  let n=0;
+  for(const [day,target] of rounds.entries()){
+    if(day>0)await login(day);
+    await login(day,1800);
+    await checkSeason(n);
+    const training=await get('training');
+    const team=training.teams.find(t=>t.id==='office:'+club);
+    assert.equal(team.trained,18);
+    assert.equal(team.available,5);
+    assert.equal(team.players.find(p=>p.mint===trained).remaining,1);
+    const current=team.report.filter(r=>r.week===training.week);
+    assert.equal(current.length,1);
+    assert.equal(current[0].status,'completed');
+    assert.ok(await page.locator('.coast-bar').innerText().then(txt=>txt.includes('Day '+(day+1)+' ')));
+    while(n<target){
+      await button('Pick team').click();
+      await page.getByRole('button',{name:/Lock team sheet/}).click();
+      for(let i=0;i<24;i++){
+        const fast=page.locator('[data-action="fast-forward"]');
+        await fast.waitFor();
+        const result=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/fast-forward'));
+        await fast.click();
+        if((await (await result).json()).result)break;
+      }
+      await page.getByRole('link',{name:'League table',exact:true}).click();
+      n++;
+      await page.locator('#stage').filter({hasText:n===18?'Final standings':'Round '+(n+1)+' of 18'}).waitFor();
+      await page.goto(origin);
+      await page.locator('.desk-title').waitFor();
+    }
+    await checkSeason(n);
+    t.diagnostic('Day '+(day+1)+', '+n+' rounds, '+(n+1)+' distinct pending receipts, 18 trained');
+  }
+  await login(7);
+  await checkSeason(18);
+  await page.getByRole('link',{name:'View final table'}).waitFor();
+  assert.equal(await button('Pick team').count(),0);
+  assert.equal(signatures,4);
+  assert.deepEqual(issues,[]);
+});

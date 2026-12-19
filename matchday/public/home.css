@@ -1,6 +1,13 @@
 .home{padding:32px 0 48px;max-width:1120px;overflow-wrap:anywhere}
 .home-top,.home .tools nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .home-top{margin-bottom:18px}
+#view{display:flex}
+#view button{border:0;background:#e1e7db;font-size:14px;min-height:42px;padding:8px 12px;color:var(--forest)}
+#view [aria-pressed=true]{color:white;background:#173c30}
+#important:not(:empty),#changes:not(:empty){display:flex;gap:8px 18px;align-items:center;flex-wrap:wrap;font-size:14px;margin-bottom:15px}
+#important:not(:empty){background:#fff0cc;padding:10px;border-left:3px solid #ac502f}
+.home #important a{color:#73331c}
+.home.brief :is(.tools,.optional){display:none}
 .home-top .eyebrow{margin:0 auto 0 0}
 #switch:empty,#status:empty{display:none}
 #switch{max-width:100%}

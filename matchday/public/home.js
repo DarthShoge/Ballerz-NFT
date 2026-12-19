@@ -5,19 +5,37 @@ import {renderFinances} from './club-finances.js';
 import {clubNavigation} from './club-navigation.js';
 import {marketPath,squadPath,matchesPath} from './squad-links.js';
 import {homeState,preference,destination,inboxTasks} from './manager-context.js';
+import {visitScope,visit,briefing} from './manager-brief.js';
 
 const $=id=>document.getElementById(id);
 const selection=preference(document.body.dataset.wallet);
 const money=value=>value.toLocaleString('en-GB')+' test BB';
 const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
 const link=(text,href)=>Object.assign(el('a',text),{href});
-function row(parent,title,body,href){
+function row(parent,title,body,href,optional=false){
   const box=document.createElement('article');
+  if(optional)box.className='optional';
   box.append(href?link(title,href):el('strong',title),el('p',body));
   parent.append(box);
 }
-function render(data){
+const modes=[...$('view').querySelectorAll('button')];
+function setMode(brief){
+  document.querySelector('.home').classList.toggle('brief',brief);
+  modes.forEach((b,i)=>b.setAttribute('aria-pressed',String(brief===(i===0))));
+}
+modes.forEach((b,i)=>b.onclick=()=>{
+  setMode(i===0);
+  try{localStorage.setItem('ballerz.brief',String(i===0));}catch{/* This visit only. */}
+});
+try{setMode(localStorage.getItem('ballerz.brief')==='true');}catch{/* Use detailed view. */}
+async function render(data){
   const {clubs,club:c,state,title,tag,url}=homeState(data,selection.read());
+  const scope=await visitScope(data,c);
+  const since=visit(scope,data.now,false);
+  const brief=briefing(data,c,since);
+  $('important').replaceChildren(...brief.deadlines.map(n=>link(n.label,n.href)));
+  $('changes').replaceChildren();
+  if(since && brief.updates.length)$('changes').append(el('strong','Since your last visit'),...brief.updates.map(u=>link(u.label,u.href)));
   const {hold}=data;
   clubNavigation($('team-nav'),c);
   $('practice-roles').hidden=!!c;
@@ -73,6 +91,7 @@ function render(data){
     row(summary,'03   Pick your squad',$('division-link')?'Prepare your first team for the Coast League.':'Prepare your first team for the opening cup.');
   }else{
     if(team && !c.frozen){
+      if(brief.result)row(summary,'Last result',brief.result.label,brief.result.href);
       const match=resumeFriendly(c.matches);
       if(match)row(summary,'Resume friendly vs '+(match.opponent??'Eastport Rovers'),friendlyStatus(match),friendlyPath(match));
       if(team.active)row(summary,'Players',team.players.length+' registered · '+team.academy.length+' academy reserves');
@@ -80,10 +99,10 @@ function render(data){
       if(team.active){
         const plan=team.rolePlan;
         row(summary,'Team plan',plan?plan.formation+' · '+plan.promises.length+(plan.promises.length===1?' planned role':' planned roles'):
-          team.planStale?'Availability changed. Review your XI in Role planner.':'Open Role planner to save an XI and plan minutes or training.');
+          team.planStale?'Availability changed. Review your XI in Role planner.':'Open Role planner to save an XI and plan minutes or training.',null,true);
         const sellable=team.players.filter(p=>p.mint && p.kind!=='club-bound').length;
         row(summary,'Recruitment',sellable?sellable+' titled players · '+(c.market?.sales.length??0)+' listed':
-          'Your players stay with the club. Use the transfer market to compare prospects and save a shortlist.');
+          'Your players stay with the club. Use the transfer market to compare prospects and save a shortlist.',null,true);
       }
       if(sheet)row(summary,'vs '+sheet.opponent,sheet.result?scoreFor(sheet):
         'Lineup deadline · '+date(sheet.deadline),destination(c,'squad'));
@@ -91,11 +110,11 @@ function render(data){
       if(team.draw){
         const step=recruitmentStep(team,data.now,c.role==='owner');
         row(summary,'Recruitment · '+step.title,step.note,destination(c,'recruit'));
-      }else if(team.active)row(summary,'Explore recruitment','Compare prospects and the full cost of a funded squad.',destination(c,'recruit'));
+      }else if(team.active)row(summary,'Explore recruitment','Compare prospects and the full cost of a funded squad.',destination(c,'recruit'),true);
       if(team.incoming==='banned' && !c.cash)row(summary,'Transfer ban','The owner must settle overdue wages before bringing in players.',destination(c));
       if(team.incoming==='awaiting reconciliation')row(summary,'Transfers paused','Waiting for the completed wage years to be reconciled.',destination(c,'wallet'));
     }
-    if(c.wallet && !c.frozen)row(summary,'Club finances',money(c.wallet.unrestricted)+' received · '+money(c.wallet.reserved)+' reserved','#finance');
+    if(c.wallet && !c.frozen)row(summary,'Club finances',money(c.wallet.unrestricted)+' received · '+money(c.wallet.reserved)+' reserved','#finance',true);
     if(!c.frozen && c.cash?.arrears)row(summary,'Unpaid wages',money(c.cash.arrears)+' outstanding. Incoming transfers are blocked.',destination(c,'wallet'));
     if(!team || c.frozen)row(summary,'Club office','View your role and permissions.',destination(c));
     if(!clubs.some(item=>item.role==='owner'))row(summary,hold?'Your name reservation':'Register your own club',
@@ -112,11 +131,13 @@ function render(data){
     if(invite.incoming)row(messages,'Friendly invitation · '+invite.name,'Respond by '+date(invite.expires),matchesPath(c.id));
   }
   for(const task of inboxTasks(data))row(messages,task.label,task.body,task.href);
-  for(const notice of data.notices.slice(0,3))row(messages,date(notice.at),notice.body);
+  for(const notice of data.notices)row(messages,date(notice.at),notice.body);
   if(!messages.childElementCount)row(messages,'No new notices','Registration updates and invitations will appear here.');
   renderCalendar($('calendar'),data,c);
   renderFinances($('finance'),data,c);
   $('dashboard').hidden=false;
+  if(!document.hidden)visit(scope,data.now,true);
+  return brief.deadlines.map(d=>d.at);
 }
 let timer;
 async function refresh(){
@@ -134,9 +155,9 @@ async function refresh(){
     if(!res.ok)throw Error();
     const data=await res.json();
     if(data.wallet!==document.body.dataset.wallet){location.reload();return;}
-    render(data);
+    const due=await render(data);
     $('status').textContent='';
-    const events=[data.hold?.expires,...data.clubs.flatMap(c=>[c.squad?.sheet?.deadline,c.squad?.sheet?.kickoff,
+    const events=[...due,data.hold?.expires,...data.clubs.flatMap(c=>[c.squad?.sheet?.deadline,c.squad?.sheet?.kickoff,
       c.squad?.draw?.closes,c.squad?.draw?.approvalUntil,c.cash?.expires*1000])];
     const next=Math.min(...events.filter(time=>time>data.now));
     if(Number.isFinite(next))timer=setTimeout(refresh,Math.min(2147483647,Math.max(1000,next-data.now+300)));

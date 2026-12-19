@@ -11,6 +11,10 @@ body{font:15px/1.45 'Segoe UI',Arial,sans-serif}
 .desk-title{border-bottom:4px double #253a2c;padding-bottom:12px;margin-bottom:22px}
 .over{display:block;font:750 11px/1.55 'Segoe UI',Arial,sans-serif;color:#586960;letter-spacing:.14em;text-transform:uppercase}
 .desk .views{gap:1px}
+.changes,.desk .due{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin:-7px 0 20px;border-bottom:1px solid var(--stroke);padding-bottom:11px;font-size:13px;color:#4c6054}
+.desk .due{background:#fff0cc;padding:10px 12px;border:0;border-left:3px solid #ac502f}
+.desk .due a{color:#73331c}
+.desk .sheet-lock{margin:8px 0 0;font-size:13px}
 .views button{padding:8px 12px;color:var(--ink)}
 .views button[aria-pressed=true]{background:var(--nav);color:white}
 .paper{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(280px,1fr);gap:30px}

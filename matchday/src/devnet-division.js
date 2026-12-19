@@ -85,7 +85,15 @@ export function devnetDivision(db,office,{wallet,payer,rpc,recruitment=false}){
     const world=read(),club=manager(world);
     const current=mine(world,world.completed+1);
     const table=standings(world.order,world.games);
-    return {...world,club,table,signer,receipts:receipts.list(),fixture:current?.fixture};
+    const data={...world,club,table,signer,receipts:receipts.list(),fixture:current?.fixture};
+    if(recruitment && current?.fixture && club && !club.frozen){
+      // Only expose the lock bit for the current fixture, never the plans.
+      const status=db.prepare(`SELECT json_extract(state,'$.plans[0].formation') IS NOT NULL locked FROM fixtures
+        WHERE id=? AND json_extract(state,'$.division.round')=? AND json_extract(state,'$.officeClub')=?`)
+        .get(current.fixture,current.round,club.id);
+      if(status)data.sheetLocked=!!status.locked;
+    }
+    return data;
   }
 
   function open({season,round}){
