@@ -52,6 +52,7 @@ for(const draft of [false,true])test('private division from registration through
   let page=await start();
   assert.equal((await fetch(origin+'/api/division')).status,401);
   assert.equal((await fetch(origin+'/api/division/draft')).status,401);
+  assert.equal((await fetch(origin+'/api/selection')).status,401);
   assert.equal((await fetch(origin+'/api/auth/challenge',{headers:{origin,'Content-Type':'application/json'},
     method:'POST',body:JSON.stringify({wallet:Keypair.generate().publicKey})})).status,403);
   const link=name=>page.getByRole('link',{name,exact:true});
@@ -133,7 +134,22 @@ for(const draft of [false,true])test('private division from registration through
   await button('Pick team').click();
   if(draft){
     await page.getByRole('button',{name:/Lock team sheet/}).waitFor();
+    await page.getByText('Attributes 1–100').waitFor();
     await screen('match');
+    await button('Compare starters').click();
+    await page.locator('.comparison-stats table').waitFor();
+    assert.equal(await page.locator('.shape-sample').count(),2);
+    await page.locator('.comparison-room button').filter({hasText:/^Try /}).click();
+    await page.getByLabel('Private reason').fill('Try more pace in behind');
+    await screen('compare');
+    const saved=page.waitForResponse(r=>r.url().includes('/api/selection?')&&r.request().method()==='POST');
+    await page.getByRole('button',{name:/Save decision/}).click();
+    assert.equal((await saved).status(),200);
+    await page.locator('.comparison-room').waitFor({state:'detached'});
+    await page.reload();
+    await button('Compare starters').click();
+    await page.getByText('Try more pace in behind').waitFor();
+    await page.locator('.comparison-room').press('Escape');
   }
   await page.getByRole('button',{name:/Lock team sheet/}).click();
   const id=new URL(page.url()).searchParams.get('fixture');
@@ -150,6 +166,12 @@ for(const draft of [false,true])test('private division from registration through
     await page.locator('[data-action="fast-forward"]').click();
     if((await (await response).json()).result)break;
   }
+  if(draft){
+    await button('Selection review').click();
+    await page.locator('.selection-evidence .evidence').first().waitFor();
+    await screen('postmatch');
+    await page.locator('.comparison-room').press('Escape');
+  }
   await link('League table').click();
   await page.locator('#stage').filter({hasText:'Round 2 of 18'}).waitFor();
   assert.equal(await page.locator('#table tr').count(),10);
@@ -163,5 +185,44 @@ for(const draft of [false,true])test('private division from registration through
     await screen('result');
     await page.locator('.rail .entry').first().click();
     assert.ok(page.url().includes(id));
+    await link('Selection review').click();
+    await page.getByText('Try more pace in behind').waitFor();
+    await page.locator('.comparison-room').press('Escape');
+    await page.goto(origin+'/club.html');
+    await button('Play club friendly').click();
+    await page.setViewportSize({width:390,height:844});
+    await button('Compare starters').press('Enter');
+    await page.locator('.comparison-stats table').waitFor();
+    assert.equal(await page.locator('.shape-sample').count(),1);
+    await page.locator('.comparison-room').getByRole('button',{name:'Out of possession'}).press('Enter');
+    assert.ok(await page.locator('.comparison-room').evaluate(d=>d.scrollWidth<=d.clientWidth));
+    await screen('compare-narrow');
+    await page.locator('.prior-note button').filter({hasText:/^Keep /}).press('Enter');
+    await page.locator('.comparison-room').waitFor({state:'detached'});
+    await button('Compare starters').click();
+    await page.getByLabel('Private reason').fill('Friendly selection reminder');
+    await page.getByRole('button',{name:/Save decision/}).press('Enter');
+    await page.locator('.comparison-room').waitFor({state:'detached'});
+    await page.getByRole('button',{name:/Lock team sheet/}).click();
+    await page.locator('[data-action="fast-forward"]').waitFor();
+    const friendly=page.url();
+    for(let n=0;n<24;n++){
+      const response=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/fast-forward'));
+      await page.locator('[data-action="fast-forward"]').click();
+      if((await (await response).json()).result)break;
+    }
+    await page.goto(origin);
+    await page.goto(friendly);
+    await button('Selection review').press('Enter');
+    await page.getByText('Friendly selection reminder').waitFor();
+    await page.locator('.selection-evidence .evidence').first().waitFor();
+    await page.goto(origin);
+    await button('Pick team').click();
+    await button('Compare starters').click();
+    await page.getByText('Friendly selection reminder').waitFor();
+    await page.locator('.prior-note button').filter({hasText:/^Revert to /}).click();
+    await page.getByRole('button',{name:/Lock team sheet/}).waitFor();
+    await page.goto(origin+'/division.html');
+    await page.locator('#stage').filter({hasText:'Round 2 of 18'}).waitFor();
   }
 });

@@ -33,13 +33,14 @@ test('only the matching registered club and season can populate the desk',()=>{
 });
 test('form follows venue, office report and match recovery point to the right fixture',()=>{
   const {league,club,office}=state(2);
-  club.form=[{kind:'division',fixture:'fixture1',playerOfTheMatch:{ours:true,name:'Ari',minutes:90,id:'a'}}];
+  club.form=[{kind:'division',fixture:'fixture1',players:[{playerOfTheMatch:true,name:'Ari',minutes:90,id:'a'}]}];
   club.squad.players.push({id:'a',name:'Ari',unavailable:'Injured'});
   const model=deskModel(league,office,{teams:[{id:'office:different'}]});
   assert.deepEqual(model.calendar.slice(0,2).map(g=>g.result),['W','L']);
   assert.equal(model.action,'Review starters');
   assert.match(model.lastUrl,/kind=division&fixture=fixture1/);
   assert.match(model.news[0].label,/Ari unavailable/);
+  assert.match(model.news[1].label,/Ari named player of the match/);
   assert.ok(!model.work);
   league.games[2].fixture='live';
   assert.equal(deskModel(league,office).href,'/?fixture=live&club=1');

@@ -78,8 +78,8 @@ export function deskModel(league,office,training){
       'Pick team','/division.html');
     for(const [i,p] of unavailable.entries())add('absence-'+completed+'-'+i,'Squad',p.name+' unavailable',p.unavailable,squadPath(club.id,p.id));
     if(last){
-      const star=report(last)?.playerOfTheMatch;
-      if(star?.ours)add('star-'+completed,'Result',star.name+' named player of the match',
+      const star=report(last)?.players.find(p=>p.playerOfTheMatch);
+      if(star)add('star-'+completed,'Result',star.name+' named player of the match',
         'Round '+completed+' · '+star.minutes+' minutes',squadPath(club.id,star.id));
       add('round-'+completed,'Fixtures',last.line,'Round '+completed+' · View match report',matchUrl(last));
     }

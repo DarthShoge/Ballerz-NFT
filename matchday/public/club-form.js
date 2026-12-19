@@ -201,6 +201,7 @@ export async function renderReport(container,club,wallet,params){
     body.append(summary,team);
     const tools=el('div','','report-actions');
     tools.append(close,link('Review XI in role planner',plannerPath(club.id)+'&'+new URLSearchParams({kind,fixture})));
+    if(['friendly','division'].includes(kind))tools.append(link('Selection review','/?fixture='+encodeURIComponent(fixture)+'&club=1#selection'));
     container.replaceChildren(tools,hero,body);
   }catch{
     container.replaceChildren(el('p','This report is unavailable for your current club. Check the fixture in your calendar.'),close);
