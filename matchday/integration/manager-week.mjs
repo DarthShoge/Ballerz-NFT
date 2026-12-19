@@ -15,7 +15,13 @@ import {serverEnv} from '../test-support/isolated-server.js';
 import {demoKey} from '../scripts/devnet-demo-key.mjs';
 import {rounds} from '../public/desk-model.js';
 
-test('manager week · seven sign-ins, recurring training, all 18 rounds and a final return',async t=>{
+// The regular CI journey stays short. Before a longer playtest run all twelve
+// full seasons with BALLERZ_EXTENDED_WEEKS=1. Each has a fresh test wallet,
+// recovery directory and season, with public RPC disabled.
+const matrix=process.env.BALLERZ_EXTENDED_WEEKS==='1'?
+  ['4-4-2','4-3-3','4-2-3-1'].flatMap(shape=>['free','finish','back','spread'].map(kind=>[shape,kind])):
+  [['4-3-3','spread']];
+for(const [shape,kind] of matrix)test('manager week · '+shape+' · '+kind+' · all 18 rounds and a final return',async t=>{
   const root=mkdtempSync(join(tmpdir(),'manager-week-'));
   let dir=join(root,'original');
   mkdirSync(dir,{mode:0o700});
@@ -138,6 +144,7 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
     const team=(await get('office')).clubs.find(c=>c.id===club).squad;
     assert.deepEqual(team.players.map(p=>p.id),roster);
     assert.equal(team.recruitment.spentBB,spent);
+    assert.equal(team.recruitment.expiredBB,1000000-spent);
     assert.equal(team.recruitment.claims.reduce((v,c)=>v+c.fundedBB,0),spent);
     assert.ok(!JSON.stringify(team).includes('"ceiling"'));
   };
@@ -147,10 +154,11 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
   await page.getByLabel('Club name',{exact:true}).fill('Windmill Park');
   await button('Reserve name').click();await button('Register club').click();
   await page.waitForURL('**/recruit.html');
-  await page.selectOption('#shape','4-3-3');
-  await page.locator('#shapeName').filter({hasText:'4-3-3'}).waitFor();
-  await page.selectOption('#preset','spread');
-  await page.locator('#remaining').filter({hasText:/^0 BB/}).waitFor();
+  await page.locator('#shapeName').filter({hasText:/^4-/}).waitFor();
+  if(await page.inputValue('#shape')!==shape)await page.selectOption('#shape',shape);
+  await page.locator('#shapeName').filter({hasText:shape}).waitFor();
+  if(await page.inputValue('#preset')!==kind)await page.selectOption('#preset',kind);
+  await page.locator('#remaining').filter({hasText:kind==='free'?/^1,000,000 BB$/:/^0 BB$/}).waitFor();
   const picks=(await get('division/draft')).params;
   await login(0,30);
   assert.deepEqual((await get('division/draft')).params,picks);
@@ -162,7 +170,9 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
   roster=registered.squad.players.map(p=>p.id);
   season=(await get('division')).season;
   spent=registered.squad.recruitment.spentBB;
-  assert.equal(spent,1000000);
+  assert.equal(spent,kind==='free'?0:1000000);
+  assert.equal(registered.squad.rolePlan.formation,shape);
+  assert.equal(registered.squad.recruitment.claims.length,kind==='free'?0:kind==='spread'?10:6);
   await page.goto(origin+'/weekly.html');
   await page.check('#repeat');
   trained=await page.inputValue('#player');
