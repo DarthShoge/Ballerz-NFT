@@ -46,12 +46,24 @@ test('two managers can complete one durable fixture, even with concurrent team s
     const order = await call(path + '/touchline','POST',home.key,{kind: 'tactics', buildUp: 'direct', pressing: 'high'});
     assert.equal(order.status, 200);
     assert.equal(order.data.live.teams[0].pressing, 'high');
+    const otherOrders=(await call(path,'GET',away.key)).data.live.incidents;
+    assert.equal(otherOrders.find(e=>e.type==='tactics')?.text,'Tactical change.');
+    assert.notEqual(order.data.live.incidents.find(e=>e.type==='tactics')?.text,'Tactical change.');
 
     time += 8_000;
     await playDueFixtures(db, time);
     const homeView = (await call(path, 'GET', home.key)).data;
     const awayView = (await call(path, 'GET', away.key)).data;
-    assert.deepEqual(homeView.live, awayView.live);
+    const common=({teams,incidents,setPieces,...publicView})=>publicView;
+    assert.deepEqual(common(homeView.live),common(awayView.live));
+    for(const [i,manager] of [homeView,awayView].entries()){
+      const rival=manager.live.teams[1-i];
+      assert.equal(rival.pressing,undefined);
+      assert.equal(rival.playerInstructions,undefined);
+      assert.equal(rival.markingTargets,undefined);
+      assert.ok(rival.players.every(p=>!p.roles&&!p.instructions&&!p.defensiveJob&&!p.markingTarget&&!p.duty));
+      assert.deepEqual(rival.players.map(p=>p.id),[awayView,homeView][i].live.teams[1-i].players.map(p=>p.id));
+    }
     assert.ok(homeView.live.elapsed > 0);
     assert.equal(homeView.result, null);
     assert.ok(homeView.live.frames.at(-1).seq > 0);
@@ -80,6 +92,19 @@ test('two managers can complete one durable fixture, even with concurrent team s
     assert.equal(change.status, 200);
     assert.equal(change.data.live.teams[0].pendingSubstitution.incomingId, incoming.id);
     assert.equal(change.data.live.teams[0].substitutions, breakView.teams[0].substitutions);
+    const retry=await call(path+'/touchline','POST',home.key,{kind:'substitution',outgoingId:outgoing.id,
+      incomingId:incoming.id,second:1234,text:'untrusted',after:-1});
+    assert.equal(retry.data.subRequests.length,1);
+    assert.equal(retry.data.subRequests[0].minute,45);
+    assert.equal(retry.data.subRequests[0].period,1);
+    assert.equal(retry.data.subRequests[0].text,undefined);
+    assert.ok(retry.data.subRequests[0].second>=2700);
+    const other=(await call(path,'GET',away.key)).data;
+    assert.equal(other.live.teams[0].pendingSubstitution,null);
+    assert.equal(other.subRequests,undefined);
+    db.close();
+    db=openStore(file);
+    assert.deepEqual((await call(path,'GET',home.key)).data.subRequests,retry.data.subRequests);
 
     time = Math.floor(breakView.halfTimeUntil) - 1;
     await playDueFixtures(db, time);
@@ -99,6 +124,11 @@ test('two managers can complete one durable fixture, even with concurrent team s
     const result = (await call(path, 'GET', home.key)).data.result;
     assert.ok(result.timeline.some(event => event.type === 'tactics'));
     assert.ok(result.timeline.some(event => event.type === 'substitution' && event.playerId === incoming.id));
+    assert.equal((await call(path,'GET',away.key)).data.subRequests,undefined);
+    assert.equal((await call(path,'GET',away.key)).data.tacticalNotes,undefined);
+    assert.ok((await call(path,'GET',home.key)).data.tacticalNotes.length);
+    assert.equal(result.timeline.find(e=>e.type==='tactics').text,'Tactical change.');
+    assert.equal((await call(path,'GET',home.key)).data.subRequests.length,1);
     assert.ok(result.performances.flat().every(player => player.rating >= 1 && player.rating <= 10));
     for (const [i,manager] of [home,away].entries()) {
       assert.deepEqual((await call(path,'GET',manager.key)).data.result, result);

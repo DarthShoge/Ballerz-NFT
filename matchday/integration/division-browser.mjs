@@ -125,6 +125,7 @@ for(const draft of [false,true])test('private division from registration through
     await clubReport.click();
     await page.locator('#form-guide').filter({hasText:'Club report'}).waitFor();
     assert.equal(await page.locator('#table .coast-badge').count(),10);
+    await page.locator('#recovery').filter({hasText:'Last verified copy'}).waitFor();
     assert.equal(await page.locator('#table .coast-badge').evaluateAll(ns=>new Set(ns.map(n=>n.outerHTML)).size),10);
     await screen('league-mobile');
     await page.locator('#season-list summary').click();
@@ -211,12 +212,39 @@ for(const draft of [false,true])test('private division from registration through
   await link('Open Devnet league').click();
   await link('Resume match').click();
   assert.equal(new URL(page.url()).searchParams.get('fixture'),id);
+  if(draft){
+    await button('Compact view').click();
+    await page.locator('#compact-summary').filter({hasText:'in possession'}).waitFor();
+    assert.equal(await page.locator('#live-pitch').isVisible(),false);
+    assert.equal(await page.locator('#match-moments').count(),0);
+    await button('Watch pitch').click();
+    await page.locator('#live-pitch').waitFor();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.reload();
+    await page.locator('#compact-summary').waitFor();
+  }
   for(let n=0;n<24;n++){
     const response=page.waitForResponse(r=>r.url().includes('/'+id+'/fast-forward'));
     await page.locator('[data-action="fast-forward"]').click();
     if((await (await response).json()).result)break;
   }
   if(draft){
+    const replay=page.locator('#match-moments');
+    await replay.getByRole('heading',{name:'Key moments'}).waitFor();
+    const snapshot=await page.locator('.report-stats').innerText();
+    const writes=[];
+    const observe=r=>{if(r.method()==='POST')writes.push(r.url());};
+    page.on('request',observe);
+    await replay.getByLabel('Replay speed').selectOption({label:'4×'});
+    await button('Play moments').click();
+    await replay.locator('span').filter({hasText:/^2 \//}).waitFor();
+    await button('Pause moments').click();
+    await replay.getByRole('button',{name:'Previous'}).press('Enter');
+    await replay.getByLabel('Jump to match event').selectOption({index:1});
+    assert.equal(await page.locator('.report-stats').innerText(),snapshot);
+    assert.deepEqual(writes,[]);
+    page.off('request',observe);
+    if(process.env.BALLERZ_DESK_SHOTS)await replay.screenshot({path:join(process.env.BALLERZ_DESK_SHOTS,'moments.png')});
     await button('Selection review').click();
     await page.locator('.selection-evidence .evidence').first().waitFor();
     await screen('postmatch');

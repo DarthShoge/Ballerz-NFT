@@ -4,6 +4,7 @@ import { optionsFor, roleOptions, selectedRoles } from './role-selection.js';
 import { advanceLiveFixture, liveFixtureView, orderTouchline, startLiveFixture } from './live-fixture.js';
 import { TEAM_SHEET_LOCK_MS, worldDate } from './world-clock.js';
 import { recordedMatchReport } from './match-statistics.js';
+import { releaseLive,releaseResult,releasedPlans } from './fixture-release.js';
 import { takerKinds, takers } from './set-piece-takers.js';
 import { playerDuties } from './match-tactics.js';
 import { playingRosters } from './friendly-ratings.js';
@@ -42,7 +43,7 @@ function view(id, state, side, time, after, playtest, includeTactics) {
     ? time >= schedule.deadlineAt || state.live || state.result
     : state.plans[side]);
   const rosters=fixtureRosters(state);
-  const live=liveFixtureView(state.live, after);
+  const live=releaseLive(liveFixtureView(state.live,after),side,state.live?.checkpoint);
   if (live) live.setPieces = takers(state.live.checkpoint.teams[side].setPieces,
     live.teams[side].players.filter(p => p.active));
   return {
@@ -51,7 +52,8 @@ function view(id, state, side, time, after, playtest, includeTactics) {
     ...(includeTactics ? tacticCatalog : {}), id, side, joined: Boolean(state.computerAway || state.awayClub || state.managers[1]),
     computerAway: Boolean(state.computerAway),
     ...(state.division && {division:state.division}),
-    ready: state.plans.map(Boolean), result: recordedMatchReport(state.result), teamSheetLocked,
+    ready: state.plans.map(Boolean), ...releaseResult(recordedMatchReport(state.result),side), teamSheetLocked,
+    ...(state.requests?.[side]?.length && {subRequests:state.requests[side]}),
     ...(state.appearanceReceipt ? {appearanceReceipt:state.appearanceReceipt} : {}),
     schedule: schedule ?? null, live,
     ...(state.registrations && {fixtureSuspensions:Object.entries(state.registrations)
@@ -63,7 +65,7 @@ function view(id, state, side, time, after, playtest, includeTactics) {
       .map(([player,entry])=>({player,name:clubs.flatMap(club=>club.squad).find(p=>p.id===player)?.name,
         club:entry.club,returnPending:!!entry.returnPending,withdrawn:state.withdrawnLoanReserves?.includes(player) ?? false}))}),
     ...(playtest && side === 0 && schedule?.competition!=='league' ? {playtestControls: true} : {}),
-    plans: state.plans.map((plan, i) => i === side || state.result ? plan : null),
+    plans: releasedPlans(state,side),
     invite: side === 0 ? state.invite : null
   };
 }
@@ -237,8 +239,21 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
         if (await store.update(id, row.version, state,receivedAt)) return error('The match has finished.', 409);
         continue;
       }
+      const checkpoint=state.live.checkpoint;
+      const queued=checkpoint.teams[side].pendingSubstitution;
       const problem = orderTouchline(state.live, side, submitted);
       if (problem) return error(problem, 400);
+      if(!queued && submitted.kind==='substitution'){
+        // Preserve only validated IDs and the server's match clock. Keep this
+        // out of the simulation, shared events, awards and payout journal.
+        const {outgoingId,incomingId}=state.live.checkpoint.teams[side].pendingSubstitution;
+        const {second,period,periodStart,nominalEnd,timeline}=checkpoint;
+        state.requests??=[[],[]];
+        state.requests[side].push({outgoingId,incomingId,after:timeline.length,
+          second:Math.round(second*1000)/1000,period,
+          minute:Math.min(period*45,(period-1)*45+Math.max(1,Math.ceil((second-periodStart)/60))),
+          addedMinute:Math.max(0,Math.ceil((second-nominalEnd)/60))});
+      }
       if (await store.update(id, row.version, state)) return response(state, side);
       continue;
     }

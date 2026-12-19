@@ -497,6 +497,25 @@
   font-variant-numeric: tabular-nums;
 }
 #live-pitch { display: block; aspect-ratio: 113 / 76; width: 100%; background: #153b2e; }
+.live-view { display:flex; gap:6px; padding:9px 14px; }
+.live-view button { background:transparent; color:#fff; font-size:13px; padding:6px 10px; }
+.live-view [aria-pressed=true] { background:#d5f676; color:#152820; border-radius:4px; }
+.compact #live-pitch, .compact #pitch-commentary, .live-pitch-card:not(.compact) #compact-summary { display:none; }
+#compact-summary { border-top:1px solid #395448; padding:16px; display:grid; gap:14px; overflow-wrap:anywhere; }
+#compact-summary p { margin:0; line-height:1.45; color:#f8f8f0; }
+#compact-summary p:first-child { color:#d5f676; font-weight:700; font-size:13px; }
+#compact-summary p:nth-child(2) { font: bold 22px/1.25 Georgia,serif; }
+#match-moments { padding-bottom:18px; border-bottom:2px solid #152820; margin-bottom:18px; min-width:0; }
+#match-moments > div:first-child { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.moment-view { margin:12px 0; padding:16px; background:#152820; border-left:5px solid #d5f676; overflow-wrap:anywhere; }
+.moment-view h3 { font:bold 22px/1.2 Georgia,serif; color:white; margin:12px 0 0; }
+.moment-view p { color:#fff; margin:7px 0; font-size:15px; line-height:1.4; }
+.moment-view strong, .moment-view a { color:#d5f676; font-size:14px; }
+.moment-tools { display:flex; flex-wrap:wrap; gap:6px; }
+.moment-tools select { background:white; padding:8px; border:1px solid #b3c4b6; border-radius:4px; color:#152820; font-size:15px; min-height:42px; }
+.moment-tools select:first-child { flex:1 1 100%; min-width:0; }
+.moment-tools select:last-child { width:auto; }
+.moment-tools button { padding:8px 10px; }
 .live-rail .card, .live-ratings { padding: 16px 18px; }
 .live-panel-heading {
   display: flex;
