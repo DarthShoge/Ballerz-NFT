@@ -1,0 +1,41 @@
+.comparison-room{color:#162e25;background:#f8f6ec;border:1px solid #aab7a5;border-radius:5px;width:min(1350px,96vw);max-width:96vw;max-height:94dvh;padding:0;overscroll-behavior:contain}
+.comparison-room::backdrop{background:#071e18b8}
+.selection-heading,.selection-options,.prior-note{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.selection-heading{padding:14px 22px;position:sticky;top:0;z-index:4;background:#122f27;color:white;justify-content:space-between}
+.comparison-room :is(h2,h3){font-family:Georgia,serif;line-height:1.12;letter-spacing:-.03em;margin:0}
+.selection-heading h2{font-size:clamp(23px,2.2vw,32px)}
+.selection-heading .secondary{color:#142f27}
+.selection-body :is(p,span){overflow-wrap:anywhere}
+.selection-body{padding:6px 22px 20px}
+.prior-note:not(:empty){background:#e9eddb;border-left:3px solid #23563a;padding:12px;margin:8px 0 16px}
+.prior-note p{margin:0;flex-basis:100%;overflow-wrap:anywhere}
+.selection-options{margin:12px 0}
+.selection-options [aria-pressed=true]{background:#14372b;color:white}
+.selection-options label{flex:1 1 170px}
+.selection-body label{display:block;font-size:13px;font-weight:700}
+.selection-body :is(input,select){display:block;width:100%;padding:9px;margin-top:5px;border:1px solid #b8c2b5;border-radius:3px;font:15px system-ui;background:white;color:inherit;min-width:0}
+.phase-review{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(285px,1fr);gap:20px;border-block:2px solid #173d32;margin-bottom:15px;padding:15px 0}
+.phase-pitches,.selection-evidence{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.phase-pitches.single{grid-template-columns:minmax(0,530px);justify-content:center}
+.shape-sample h3{margin-bottom:10px;font-size:19px}
+.shape-sample .pitch{height:clamp(350px,33vw,505px)}
+.shape-sample .footballer.selected-player .surname{background:#d4f573;color:#102b24}
+.shape-sample .footballer:not(.selected-player){opacity:.8}
+.phase-roles b,.comparison-stats h3{display:block;margin-top:12px}
+.phase-roles p,.comparison-stats p{margin:3px 0;font-size:13px;line-height:1.45;color:#42584d}
+.comparison-stats table{border-collapse:collapse;width:100%;font-size:13px;text-align:left;margin-top:8px}
+.comparison-stats tr{border-top:1px solid #c9cfc3}
+.comparison-stats :is(th,td){padding:5px;text-align:right}
+.comparison-stats th:first-child{text-align:left}
+.comparison-room .evidence{background:#e6ecdc;padding:16px}
+@media(max-width:1100px){.phase-review{display:block}.compare-side{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}}
+@media(max-width:730px){
+ .phase-pitches,.selection-evidence,.compare-side{display:block}
+ .selection-heading,.selection-body{padding:12px}
+ .selection-options{gap:6px}
+ .selection-options button{font-size:13px;padding:9px}
+ .shape-sample{margin-bottom:16px}
+ .comparison-room .pitch .footballer .surname{font-size:10px}
+ .comparison-room input{font-size:16px}
+ .comparison-room .evidence{margin-top:12px}
+}

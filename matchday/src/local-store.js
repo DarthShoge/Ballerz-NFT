@@ -13,6 +13,7 @@ import { retirementPilot } from './retirement.js';
 import { intakeReports } from './intake-supply.js';
 import { rankedIntake } from './ranked-intake.js';
 import { devnetDivision } from './devnet-division.js';
+import { selectionNotes } from './selection-notes.js';
 
 export function openStore(filename,clock=Date.now) {
   const db = new DatabaseSync(filename);
@@ -39,7 +40,7 @@ export function openStore(filename,clock=Date.now) {
   const careers=retirementPilot(db,clock);
   const office=clubOffice(db,clock,treasury);
   return {
-    treasury,office,training:weeklyTraining(db,clock),
+    treasury,office,training:weeklyTraining(db,clock),selectionNotes:selectionNotes(db,office,clock),
     division:config=>devnetDivision(db,office,config),
     registration,
     careers,

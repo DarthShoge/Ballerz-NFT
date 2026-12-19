@@ -1,4 +1,5 @@
 import { animatePitch } from './live-pitch.js';
+import {openSelection} from './selection-review.js';
 import { careerOutlook } from './career-outlook.js';
 import {phaseSlot, phases, roleEditor, starterSelector, targetValue, validRoles} from './role-selection.js';
 
@@ -346,6 +347,8 @@ function heading() {
     action='<a class="secondary" href="'+esc(reportPath(model.clubs[model.side].id,model.division?'division':'friendly',id))+'">Club player ratings</a> '+action;
   if(model.division)action='<a class="secondary" href="/division.html">League table</a> '+action;
   else if(model.friendlySquad)action='<a class="secondary" href="'+esc(matchesPath(model.clubs[model.side].id))+'">Club matches</a> '+action;
+  if(model.friendlySquad==='first team' && (!locked() || model.result))
+    action=button("comparison",model.result?"Selection review":"Compare starters","secondary")+" "+action;
   const recent=getStored(localStorage,scope+"last");
   return '<div class="page-heading"><div><div class="eyebrow">'+(model.division?'Devnet league · Season 1':model.friendlySquad?'Club friendly · '+esc(model.friendlySquad):active()?'Ballerz football':'Practice · Demo players')+'</div><h1>Match centre</h1></div><div>'+action+'</div></div>'+
     (!model.division && model.friendlyRatingVersion===1 && !model.live && !model.result?
@@ -484,7 +487,7 @@ function replacementOptions(club, players, current) {
   }[current.position];
   const benchRatings = player => comparisons.map(([attribute, label]) => {
     const value = attributeValue(player, attribute);
-    return Number.isFinite(value) ? `${label} ${value}` : "";
+    return Number.isFinite(value) ? `${label} ${displayRating(value)}` : "";
   }).filter(Boolean).join(" · ");
   const currentRatings = '<p class="selected-attributes hint">'+esc(positions[current.position])+' · '+esc(benchRatings(current))+'</p>';
   if (locked()) return currentRatings;
@@ -604,10 +607,12 @@ function attributeValue(player, key) {
   if ((key === "handling" && player.position !== "GK") || (key === "tackling" && player.position === "GK")) return undefined;
   if (Number.isFinite(player[legacyKey])) return Math.max(1, Math.round(player[legacyKey] / 5));
 }
+const ratingMax=()=>document.getElementById('coast-side')?100:20;
+const displayRating=value=>ratingMax()===100?Math.round(value*5):value;
 function attributeCell(value) {
   if (!Number.isFinite(value)) return '<span class="unrated" aria-label="Not rated">—</span>';
   const emphasis = value >= 15 ? " strong-attribute" : "";
-  return '<span class="attribute-value'+emphasis+'">'+esc(value)+'</span>';
+  return '<span class="attribute-value'+emphasis+'">'+esc(displayRating(value))+'</span>';
 }
 function playerLink(player) {
   return '<button type="button" class="player-link" data-player="'+esc(player.id)+'" aria-haspopup="dialog">'+esc(player.name)+'</button>';
@@ -625,7 +630,7 @@ function openProfile(trigger) {
     </div></div>
     <form method="dialog"><button type="submit" class="secondary" autofocus>Close</button></form>
   </div>
-  <p class="profile-scale hint">Attributes rated from 1 to 20.</p>
+  <p class="profile-scale hint">Attributes rated from 1 to ${ratingMax()}.</p>
   <div class="profile-grid">${Object.entries(attributeGroups).filter(([id]) =>
     id !== "goalkeeper" || player.position === "GK").map(([, group]) =>
     `<section><h3>${group.label}</h3><dl>${Object.entries(group.attributes).map(([key, label]) =>
@@ -666,7 +671,7 @@ function roster(club, plan, scout = false) {
       ${attributes.map(([key]) => `<td>${attributeCell(attributeValue(player, key))}</td>`).join("")}${selection}</tr>`;
   }).join("");
   return `<section class="card roster">
-    <div class="card-head"><h2>${scout ? "Opposition squad" : "Squad list"}</h2><span class="label">Attributes 1–20</span></div>
+    <div class="card-head"><h2>${scout ? "Opposition squad" : "Squad list"}</h2><span class="label">Attributes 1–${ratingMax()}</span></div>
     <div class="attribute-controls" role="group" aria-label="Compare squad attributes">${comparison}</div>
     <div class="roster-scroll" tabindex="0" role="region" aria-label="${group.label} squad attributes">
       <table><thead><tr><th scope="col">No.</th><th scope="col">Pos.</th><th scope="col">Player</th>
@@ -702,7 +707,7 @@ function opponentPanel() {
       (attributeValue(candidate, attribute) ?? -1) > (attributeValue(best, attribute) ?? -1) ? candidate : best);
     const value = attributeValue(player, attribute);
     if (!Number.isFinite(value)) return "";
-    return `<li>${playerLink(player)}<span>${esc(positions[player.position])} · ${label} ${esc(value)}/20</span></li>`;
+    return `<li>${playerLink(player)}<span>${esc(positions[player.position])} · ${label} ${esc(displayRating(value))}/${ratingMax()}</span></li>`;
   }).join("") : "";
   const known=model.result && model.plans?.[i];
   return '<div class="layout scout"><section class="card"><h2>'+esc(club.name)+'</h2><p class="hint">'+(known?'Final team sheet':'Players to watch')+'</p>'+(known?pitch(club,known,false):'<ul>'+players+'</ul>')+'</section><section class="card"><h2>Scouting report</h2><ul>'+fields.map(pos=>{const n=club.squad.filter(p=>p.position===pos).length;return '<li>'+esc(positions[pos])+'s <strong style="float:right">'+n+'</strong></li>';}).join("")+'</ul></section></div>'+roster(club,known,true);
@@ -1577,6 +1582,28 @@ app.addEventListener("change", event => {
   persistDraft();
   render();
 });
+function replaceStarter(current,replacement){
+  if(locked())return;
+  const squad = model.clubs[side()].squad;
+  const incoming = squad.find(p => p.id === replacement), outgoing = squad.find(p => p.id === current);
+  if (!incoming || !outgoing || outgoing.position !== incoming.position || !draft.xi.includes(current)) return;
+  const switchesSlots = draft.xi.includes(replacement);
+  for (const assignments of [draft.duties,draft.playerRoles,draft.playerInstructions,draft.markingTargets]) {
+    if (!assignments) continue;
+    const from = assignments[current], to = assignments[replacement];
+    delete assignments[current];
+    delete assignments[replacement];
+    if (from) assignments[replacement] = from;
+    if (switchesSlots && to) assignments[current] = to;
+  }
+  draft.xi = draft.xi.map(id => id === current ? replacement : id === replacement ? current : id);
+  draft.setPieces = sheetTakers(draft);
+  selectedRolePlayer = replacement;
+  persistDraft();
+  render();
+  document.getElementById('role-player')?.focus({preventScroll:true});
+  toast(switchesSlots ? incoming.name+' and '+outgoing.name+' swapped positions.' : incoming.name+' replaces '+outgoing.name+'.');
+}
 app.addEventListener("click",async event=>{
   const b=event.target.closest("button");
   if(!b || b.disabled || busy)return;
@@ -1617,27 +1644,18 @@ app.addEventListener("click",async event=>{
     document.querySelector('['+attr+'="'+CSS.escape(selectedRolePlayer)+'"]')?.focus({preventScroll:true});
     return;
   }
-  if(!locked() && b.dataset.swap){
-    const current = selectedRolePlayer, replacement = b.dataset.swap;
-    const squad = model.clubs[side()].squad;
-    const incoming = squad.find(p => p.id === replacement), outgoing = squad.find(p => p.id === current);
-    if (!incoming || !outgoing || outgoing.position !== incoming.position || !draft.xi.includes(current)) return;
-    const switchesSlots = draft.xi.includes(replacement);
-    for (const assignments of [draft.duties,draft.playerRoles,draft.playerInstructions,draft.markingTargets]) {
-      if (!assignments) continue;
-      const from = assignments[current], to = assignments[replacement];
-      delete assignments[current];
-      delete assignments[replacement];
-      if (from) assignments[replacement] = from;
-      if (switchesSlots && to) assignments[current] = to;
-    }
-    draft.xi = draft.xi.map(id => id === current ? replacement : id === replacement ? current : id);
-    draft.setPieces = sheetTakers(draft);
-    selectedRolePlayer = replacement;
-    persistDraft();
-    render();
-    document.getElementById('role-player')?.focus({preventScroll:true});
-    toast(switchesSlots ? incoming.name+' and '+outgoing.name+' swapped positions.' : incoming.name+' replaces '+outgoing.name+'.');
+  if(!locked() && b.dataset.swap){replaceStarter(selectedRolePlayer,b.dataset.swap);return;}
+  if(b.dataset.action==='comparison'){
+    const initial=id,fingerprint=JSON.stringify(draft);
+    await openSelection({model,plan:structuredClone(draft),catalog:tacticsCatalog,starter:selectedRolePlayer,trigger:b,
+      valid:()=>id===initial && !locked() && JSON.stringify(draft)===fingerprint,
+      apply:replaceStarter,pitch:(plan,phase,selected)=>{
+        const template=document.createElement('template');
+        template.innerHTML=pitch(model.clubs[side()],plan,false,phase);
+        for(const marker of template.content.querySelectorAll('[data-pitch-player]'))
+          marker.classList.toggle('selected-player',marker.dataset.pitchPlayer===selected);
+        return template.content;
+      }});
     return;
   }
   const action=b.dataset.action;
@@ -1681,7 +1699,10 @@ async function init() {
     if(id){
       key=query.has("club")?"club":getStored(sessionStorage,memoryKey(id)) || getStored(localStorage,memoryKey(id));
       if(!key){gate("Manager session needed","Reopen this fixture in the browser where you claimed your club, or use the away manager’s invite link.");return;}
-      applyModel(await api(fixturePath(),{token:key}),true);startPolling();return;
+      applyModel(await api(fixturePath(),{token:key}),true);startPolling();
+      if(location.hash==='#selection' && model.result && key==='club')
+        app.querySelector('[data-action="comparison"]')?.click();
+      return;
     }
     applyModel(await api("/api/clubs"),true);
   }catch(error){gate("Match centre unavailable",error.message);}

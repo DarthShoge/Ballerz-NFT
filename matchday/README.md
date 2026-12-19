@@ -4,6 +4,8 @@ Manager home uses the signed-in wallet to resume registration, select a club and
 
 ## Coast League playtest
 
+On a first-team match sheet choose **Compare starters** to see the two phases, change the bench alternative and try the swap. Saving a decision records the intended XI and a private reason, then applies the swap to the editable sheet. It does not sign a promise, update the shared formation or start the match. Use **Lock team sheet** to commit. After play, **Selection review** shows the planned XI and actual appearances. The next comparison can keep or reverse the choice when the players are still eligible. Notes belong to the wallet and current appointment, club and fixture. They stay in the local database and never go into a public receipt. See #236, #237 and the automated journey in #238.
+
 ### Fresh recruitment season
 
 The [manager workspace](../docs/studio/backlog.md#s22-01) uses the desk direction in #130. In recruitment mode open the server root in the dedicated Solflare profile. The desk offers the next decision, active squad, calendar, last result, recent form, training deadline and a read-only summary of startup claims. Detailed view adds standings and suggested end-of-day rounds 3, 6, 8, 11, 13, 16 and 18. Day one starts when you sign your squad. Pausing costs no points and does not advance a round. A match already kicked off may progress while the page is closed. The inbox keeps read markers in this browser, separate from the server save.

@@ -154,6 +154,7 @@ const server = http.createServer(async (req, res) => {
       }
       const career=/^\/api\/careers\/([a-z]+-\d+)$/.exec(url.pathname);
       const response = url.pathname==='/api/training' ? await trainingApi(request,db.training,session)
+        : url.pathname==='/api/selection' ? await db.selectionNotes(request,session)
         : ['/api/office','/api/office/market','/api/office/report','/api/office/settlement','/api/office/withdrawal'].includes(url.pathname) ? await officeApi(request,db.office,session) : career ? (req.method==='GET' ?
         Response.json(db.careers.player(career[1]),{headers:{'Cache-Control':'no-store'}}) : new Response(null,{status:405}))
         : url.pathname==='/api/scouting' ? (req.method==='GET' ?
