@@ -33,7 +33,9 @@ export function squads(db,market,week){
     for(const p of t.roster){
       const {mint}=identity(p);
       if(!mint)continue;
+      const planned=!t.revisitPlan&&t.rolePlan?.promises?.find(r=>r.id===p.id);
       add('office:'+c.id,c.name,[c.owner,c.manager].filter(Boolean),{
+        ...(planned&&mint!==moving?.mint&&{roleDraft:{role:planned.role,start:planned.start}}),
         club:row.payroll??c.id,mint,starter:p,player:p.id,name:p.name,position:p.position,
         ...(p.draftAttributes && {attributes:p.draftAttributes}),
         inTransit:mint===moving?.mint,authority:digest(['starter',c.id,c.owner,mint,...(p.arrival?[p.arrival]:[])]),injury:t.absence[p.id]==='injury'

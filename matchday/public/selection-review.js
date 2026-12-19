@@ -62,6 +62,7 @@ function evidence(line,p){
 
 // A separate modal survives the normal one-second refresh of the match view.
 // All writes recheck the current roster, manager appointment and sheet lock.
+import {roleDraft} from './role-outlook.js';
 export async function openSelection({model,plan,catalog,starter,alternative=null,pitch,apply,valid,trigger}){
   const club=model.clubs[model.side],fixture=model.id;
   const url='/api/selection?'+new URLSearchParams({club:club.id,fixture});
@@ -180,6 +181,10 @@ export async function openSelection({model,plan,catalog,starter,alternative=null
       const row=node('tr');row.append(node('th',name),node('td',a),node('td',b));table.append(row);
     }
     numbers.replaceChildren(node('h3','Both available'),table,node('p','Minutes and ratings cover the last five club reports. A dash means no recorded evidence.','hint'));
+    for(const p of headings){
+      const note=roleDraft(data.roleDrafts?.find(r=>r.id===p.id));
+      if(note)numbers.append(node('p',p.name+' · '+note));
+    }
     pitchArea.replaceChildren();role.replaceChildren(node('h3',first.name+' · Starting'));
     for(const info of roleBrief(catalog,plan,first.id)){
       role.append(node('b',info.position+' · '+info.role.label),node('p',info.role.description));

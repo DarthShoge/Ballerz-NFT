@@ -6,6 +6,7 @@ import {roleTargets} from './role-capacity.js';
 import {rolePromiseMessage} from './development-promise.js';
 import {termsMessage} from './role-terms.js';
 import {showContracts} from './role-report.js';
+import {reviewOutlook} from './role-outlook.js';
 import {payments} from './term-payment.js';
 
 const el=id=>document.getElementById(id);
@@ -174,6 +175,7 @@ function showReview(progress,lines) {
   for (const text of [concern,...lines]) {
     const line=document.createElement('span');line.textContent=text;node.append(line);
   }
+  node.append(reviewOutlook(progress));
   if (!progress.timeline.length) return;
   const details=document.createElement('details'),title=document.createElement('summary');
   title.textContent='Review evidence';details.append(title);

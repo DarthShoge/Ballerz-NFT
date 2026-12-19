@@ -45,6 +45,21 @@ export async function signRolePromise(browser,origin,manager,titleReference,play
     await page.getByText(playingDesk?/Rotation · 180 minutes per six eligible fixtures/:/Passing · 0 qualifying weeks recorded towards 4/).waitFor();
     if (playingDesk) await page.getByText(/Review in progress · 0 of 6 fixtures/).waitFor();
     await page.getByText('No open concern',{exact:true}).waitFor();
+    const requests=[];
+    const log=request=>{if(request.method()==='POST')requests.push(request.url());};
+    page.on('request',log);
+    await page.getByText('Plan the next review',{exact:true}).click();
+    if(playingDesk){
+      await page.getByLabel('Minutes planned in the next eligible fixture').fill('55');
+      await page.getByText(/Projected shortfall · 125 min/).waitFor();
+    }else{
+      await page.getByLabel('Complete the agreed skill in this review week').check();
+      await page.getByText(/Projected shortfall · 3 weeks/).waitFor();
+    }
+    await page.getByText('Prepare a private conversation',{exact:true}).click();
+    await page.getByLabel('Private preparation notes').fill('Check the next opportunity');
+    page.off('request',log);
+    assert.deepEqual(requests,[]);
     assert.equal(await page.locator('#promise-editor').isVisible(),false);
     await page.getByRole('button',{name:'Close report'}).click();
     assert.equal(await page.locator('#signed-progress').textContent(),'');

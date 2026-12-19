@@ -60,7 +60,10 @@ export function selectionNotes(db,office,clock){
     const report=note && state.result && reports.has(club,kind,id)?reports.get(club,kind,id):null;
     const previous=locked?null:recent.get(...key);
     const form=reports.form(club).slice(0,5);
+    const drafts=team.planStale?[]:(team.rolePlan?.promises??[]).filter(p=>allowed.has(p.id))
+      .map(({id,role,start})=>({id,role,start}));
     return {club,fixture:id,version:team.version,revision,note,locked,finished:!!state.result,
+      ...(!locked&&drafts.length&&{roleDrafts:drafts}),
       available:[...allowed],form:form.map(g=>({at:g.at,players:g.players})),
       ...(previous && {previous:{fixture:previous.fixture,...JSON.parse(previous.doc)}}),
       ...(report && {evidence:[note.chosen,note.alternative].map(player=>{

@@ -27,6 +27,19 @@ async function trial(t){
   const body={version,revision,chosen,alternative,reason:'Try a quicker forward',plan:{xi,formation,tactic,defensiveFormation:null}};
   return {ctx,id,club,other,create,call,match,body,model};
 }
+test('the current planning draft follows the registered player to selection and training only for their own club',async t=>{
+  const {ctx,call,body,club,match,model}=await trial(t);
+  const {formation,tactic,xi}=body.plan;
+  const promise={id:body.chosen,role:'rotation',start:3};
+  ctx.act(a,'squadPlan',{version:body.version,formation,tactic,xi:xi.join(','),promises:[promise]},club);
+  assert.deepEqual((await (await call()).json()).roleDrafts,[promise]);
+  assert.equal((await call(undefined,b)).status,409);
+  const read=wallet=>ctx.training.view(addr(wallet)).teams.find(t=>t.id==='office:'+club);
+  assert.deepEqual(read(a).players.find(p=>p.playerId===promise.id).roleDraft,{role:'rotation',start:3});
+  assert.equal(read(b),undefined);
+  await match('/ready',model.defaults[0]);
+  assert.equal((await (await call()).json()).roleDrafts,undefined);
+});
 test('private notes require a matching manager, current club, registered pair, valid XI and open sheet',async t=>{
   const {call,body,club,other,ctx,id,model}=await trial(t);
   assert.equal((await call(body)).status,200);
