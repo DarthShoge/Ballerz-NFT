@@ -84,6 +84,7 @@ function lead(){
   action.append(icon('next'));
   const controls=group('buttons',action);
   if(m.pair?.length===2 && !m.next.fixture)controls.append(button('Compare starters',compare));
+  if(m.feature)controls.append(link('View '+m.feature.name,squadPath(m.club.id,m.feature.id)));
   if(m.ready)controls.append(link('View squad',squadPath(m.club.id)));
   const art=el('figure','','ground');
   art.append(crest(),el('figcaption',m.club?m.title+' · Coast League':'Coast League · Season one'));

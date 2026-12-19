@@ -3,6 +3,7 @@ import {squadPath,plannerPath,matchesPath,trainingPath} from './squad-links.js';
 import {friendlyPath} from './club-calendar.js';
 import {reportPath} from './club-form.js';
 import {localTime} from './club-time.js';
+import {namedPlayer,selectionStory} from './selection-story.js';
 
 const seat='manager';
 export const rounds=[3,6,8,11,13,16,18];
@@ -46,7 +47,7 @@ export function deskModel(league,office,training){
   const unavailable=ready?club.squad.players.filter(p=>p.unavailable):[];
   const report=g=>club.form?.find(r=>r.kind==='division' && r.fixture===g.fixture);
   const matchUrl=g=>report(g)?reportPath(club.id,'division',g.fixture):friendlyPath({id:g.fixture});
-  let headline,summary,action,href,tag='Coast League';
+  let headline,summary,action,href,feature,tag='Coast League';
   const choose=(h,s,a,u)=>{headline=h;summary=s;action=a;href=u;};
   if(!club){
     const hold=office.hold;
@@ -78,8 +79,16 @@ export function deskModel(league,office,training){
       'Pick team','/division.html');
     for(const [i,p] of unavailable.entries())add('absence-'+completed+'-'+i,'Squad',p.name+' unavailable',p.unavailable,squadPath(club.id,p.id));
     if(last){
+      if(action==='Pick team'){
+        const story=selectionStory(club,league.record,calendar,completed);
+        if(story){
+          headline=story.headline;summary=story.summary;
+          feature=namedPlayer(club,story.player);
+        }
+      }
       const star=report(last)?.players.find(p=>p.playerOfTheMatch);
-      if(star)add('star-'+completed,'Result',star.name+' named player of the match',
+      const winner=namedPlayer(club,star?.id);
+      if(winner)add('star-'+completed,'Result',winner.name+' named player of the match',
         'Round '+completed+' · '+star.minutes+' minutes',squadPath(club.id,star.id));
       add('round-'+completed,'Fixtures',last.line,'Round '+completed+' · View match report',matchUrl(last));
     }
@@ -104,7 +113,7 @@ export function deskModel(league,office,training){
   }
   const lock=!ready||!next?null:league.sheetLocked?'Team sheet locked · Match in progress':
     next.fixture && league.sheetLocked!==false?'Check the team sheet in Match centre':'Team sheet locks when you confirm the XI';
-  return {title,club,ready,receipt,tag,headline,summary,action,href,news,pace,work,next,last,calendar,lock,
+  return {title,club,ready,receipt,tag,headline,summary,action,href,feature,news,pace,work,next,last,calendar,lock,
     position,points,table:table.map(row=>({...row,name:name(row.club)})),completed,
     lastUrl:ready && last?matchUrl(last):null,history:ready?matchesPath(club.id):null};
 }

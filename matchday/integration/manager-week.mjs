@@ -155,6 +155,7 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
       await page.locator('#stage').filter({hasText:n===18?'Final standings':'Round '+(n+1)+' of 18'}).waitFor();
       await page.goto(origin);
       await page.locator('.desk-title').waitFor();
+      assert.doesNotMatch(await page.locator('main').innerText(),/undefined|\bNaN\b/);
     }
     await checkSeason(n);
     t.diagnostic('Day '+(day+1)+', '+n+' rounds, '+(n+1)+' distinct pending receipts, 18 trained');
