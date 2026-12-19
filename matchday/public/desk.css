@@ -30,6 +30,19 @@ body{font:15px/1.45 'Segoe UI',Arial,sans-serif}
 .ground figcaption{position:absolute;bottom:0;right:0;background:#122f27;color:#f9f6e9;font:italic 14px Georgia,serif;padding:7px 12px;z-index:2;max-width:68%}
 .story{border-top:2px solid var(--ink);padding:14px 0 8px;margin-top:14px}
 .record-link{display:inline-block;margin-top:10px}
+.week-intro p,.week-page>p{max-width:72ch;margin-top:10px;color:#41574c}
+.week-nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin:24px 0;gap:6px}
+.week-nav button{display:grid;text-align:left;padding:12px;border:1px solid #c1c7ba;color:#1b382e;border-radius:3px}
+.week-nav button span{font-size:12px;font-weight:500}
+.week-nav [aria-current=step]{border-color:#38682a;background:#e0f99a}
+.week-nav [aria-pressed=true]{background:#16382d;color:#fff}
+.day-detail{display:grid;grid-template-columns:1fr 1.2fr;gap:30px;border-bottom:2px solid #153f31;padding-bottom:24px;margin-bottom:18px}
+.day-focus h2{font-size:clamp(32px,3.7vw,52px);line-height:1.02;margin:10px 0 16px}
+.day-focus p{font:19px/1.4 Georgia,serif}
+.day-detail .solid{display:inline-block;margin-top:16px}
+.day-summary .previous-game{display:block;font-size:13px;padding:8px 0 14px}
+@media(max-width:760px){.week-nav{grid-template-columns:repeat(4,minmax(0,1fr))}.week-nav button{padding:8px}
+ .day-detail{grid-template-columns:1fr}.week-page{font-size:14px}}
 .season-book .row{flex-wrap:wrap}
 .season-book p{max-width:68ch;margin:12px 0;font-size:14px}
 .season-book .partial{color:#93351a;font-weight:bold}

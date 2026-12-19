@@ -134,6 +134,14 @@ for(const draft of [false,true])test('private division from registration through
     await page.getByText('Team sheet locks when you confirm the XI').waitFor();
     assert.equal(await page.locator('.duel .candidate').count(),2);
     await screen('desk-mobile');
+    await page.locator('.rail a[href="/#week"]').click();
+    await page.locator('.week-nav [aria-current="step"]').filter({hasText:'Day 1'}).waitFor();
+    await page.locator('.week-nav button').nth(6).press('Enter');
+    assert.equal(await page.locator('.day-summary .entry').count(),2);
+    assert.equal(await page.locator('.day-summary .entry').first().getAttribute('href'),'/division.html#round-17');
+    await screen('week-mobile');
+    await page.locator('.desk-title a').click();
+    await button('Pick team').waitFor();
     await button('Compare starters').press('Enter');
     await page.locator('.desk-pair').waitFor();
     assert.ok(await page.locator('.desk-pair').evaluate(d=>d.scrollWidth<=d.clientWidth));

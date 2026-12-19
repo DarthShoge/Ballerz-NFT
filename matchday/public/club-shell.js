@@ -85,6 +85,7 @@ function drawNav(m){
   row('Inbox','/#inbox','Inbox',onDesk&&location.hash==='#inbox');
   row('Fixtures','/division.html','Fixtures',current==='/division.html'||new URLSearchParams(location.search).has('fixture'));
   if(m.ready){
+    row('Week plan','/#week','time',onDesk&&location.hash==='#week');
     const id=m.club.id;
     nav.append(el('small','Football'));
     row('Squad',squadPath(id));

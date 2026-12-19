@@ -7,6 +7,7 @@ import {visit,briefing} from './manager-brief.js';
 import {clubForm,optionsFor} from './coast-form.js';
 import {compareLines} from './selection-review.js';
 import {seasonBook} from './season-book.js';
+import {stages,suggestedDay} from './manager-week.js';
 
 const desk=document.getElementById('desk');
 const bb=n=>n.toLocaleString('en-GB')+' BB';
@@ -164,7 +165,7 @@ function rail(){
     }
     form.append(table);
   }
-  const week=section('Your week');
+  const week=section('Your week',m.ready?link('Week plan','/#week'):null);
   if(m.ready){
     const {today,target,remaining}=m.pace;
     week.append(item(today>7?'Season progress':'Day '+today+' of 7',
@@ -213,13 +214,46 @@ function briefingRows(primary){
   }
   return rows;
 }
+function weekPlan(){
+  const plan=stages(m);
+  const current=suggestedDay(m),nav=group('week-nav'),detail=group('day-detail');
+  const title=m.completed===18?'All 18 rounds played':'Next up · Round '+(m.completed+1);
+  const intro=group('week-intro',el('h2',title),el('p',
+    'Seven suggested sessions, starting when you signed your squad. Play faster or take a break. No fixture starts until you lock your team sheet.'));
+  nav.setAttribute('role','group');nav.setAttribute('aria-label','Select a session');
+  function choose(d){
+    for(const [i,b] of Array.from(nav.children).entries())b.setAttribute('aria-pressed',String(i===d.day-1));
+    const lead=group('day-focus',el('span','Day '+d.day+' · Rounds '+d.start+'–'+d.end,'over'),
+      el('h2',d.title),el('p',d.description),link(d.label,d.href,'solid'));
+    const upcoming=section('Fixtures',link('All rounds','/division.html#calendar'));
+    for(const {game:g,played,current,href,previous} of d.games){
+      const status=played?'Match report':current?(g.fixture?'Resume match':'Next fixture'):'Preview only';
+      upcoming.append(item(g.line,'Round '+g.round+' · '+status,href,played?'Result':'Fixtures'));
+      if(previous)upcoming.append(link('Last meeting · '+previous.title,previous.href,'previous-game'));
+    }
+    const done=el('small',d.done+' of '+d.games.length+' played','over');
+    const summary=group('day-summary',done,upcoming);
+    if(d.active && m.next)summary.append(link(m.action,m.href,'solid'));
+    if(m.completed===18 && d.day===7)summary.append(link('Final standings','/division.html#standings','solid'));
+    detail.replaceChildren(lead,summary);
+  }
+  for(const d of plan){
+    const b=button('',()=>choose(d));
+    b.append(el('b','Day '+d.day),el('span',d.complete?'Done':d.active?'Next':'R'+d.start+'–'+d.end));
+    if(d.active)b.setAttribute('aria-current','step');
+    nav.append(b);
+  }
+  choose(plan[current-1]);
+  return group('week-page',intro,nav,detail,el('p',
+    'Match results save after full time. If you leave a live match, the clock keeps running while the server is on. The training week follows the game clock. Check Training for its cutoff.'));
+}
 function render(){
   const page=location.hash==='#inbox'?'Inbox':location.hash==='#finances'&&m.ready?'Finances':
-    location.hash==='#season'&&m.ready?'Season record':'Manager’s desk';
+    location.hash==='#season'&&m.ready?'Season record':location.hash==='#week'&&m.ready?'Week plan':'Manager’s desk';
   document.title=page+' · '+m.title+' · Ballerz';
   if(page!=='Manager’s desk'){
     desk.replaceChildren(top(page,link('Back to desk','/')),...briefingRows(false),
-      page==='Inbox'?reports(true):page==='Season record'?seasonBook(m):finances());return;
+      page==='Inbox'?reports(true):page==='Season record'?seasonBook(m):page==='Week plan'?weekPlan():finances());return;
   }
   const view=group('views');
   for(const mode of ['Brief','Detailed']){
