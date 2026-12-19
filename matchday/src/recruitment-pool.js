@@ -2,14 +2,7 @@ import {friendlyAttributes} from './friendly-ratings.js';
 import {digest} from './starter-stock.js';
 import {positions,costs,forecast,squad} from '../public/recruitment-rules.js';
 
-const types={
-  GK:[['Shot stopper','reflexes handling passing pace'],['Sweeper keeper','oneOnOnes pace handling aerial'],['Distributor','passing decisions oneOnOnes reflexes']],
-  DF:[['Stopper','tackling positioning passing dribbling'],['Cover defender','pace positioning aerial tackling'],['Ball player','passing vision tackling aerial']],
-  FB:[['Overlapper','pace crossing tackling aerial'],['Defensive full-back','tackling positioning crossing dribbling'],['Inverted full-back','passing vision crossing aerial']],
-  MF:[['Playmaker','vision passing tackling positioning'],['Ball winner','tackling positioning vision dribbling'],['Runner','stamina offBall aerial passing']],
-  WM:[['Winger','crossing pace positioning tackling'],['Inside forward','finishing dribbling crossing tackling'],['Wide creator','passing vision pace finishing']],
-  FW:[['Poacher','finishing offBall passing aerial'],['Target forward','aerial passing pace dribbling'],['Pressing forward','workRate pace finishing firstTouch']]
-};
+import {types} from '../public/recruit-profiles.js';
 const first='Ari Ben Cai Dara Enzo Felix Gus Hugo Isaac Jae Kai Leon Marco Noel Otis Pavel Quinn Ravi Seth Timo Uri Vic Will Xavi Yuri Zane Anton Bruno Cesar Dario Emil Finn Gavin Harry Idris Jens Keir Lucas Milo Niko Omar Paolo Remy Sam Theo'.split(' ');
 const last='Ash Beck Carter Daley Ellis Frost Green Hart Ives Jones Keane Lane Moore Nash Oak Park Quinn Rose Stone Tate Vale Wells Young Bell Cole Dunn Eden Flint Gray Hill James King Lyons Moss North Penn Ross Shaw Webb West York'.split(' ');
 const family=i=>[1,4].includes(i)?'FB':[5,8].includes(i)?'WM':positions[i];

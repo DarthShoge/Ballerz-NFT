@@ -187,9 +187,11 @@ try {
       input.type='radio';input.name='role';input.value=value;input.checked=value===selected;
       small.textContent=cost(value);label.append(input,labels[value],small);el('roles').append(label);
     }
-    el('basis').textContent=player().name+' averages '+score.toFixed(1)+'/20 across '+
+    const drafted=!!player().draftAttributes;
+    const scale=n=>drafted?(n*5).toFixed(1)+'/100':n.toFixed(1)+'/20';
+    el('basis').textContent=player().name+(drafted?' ('+player().profile+')':'')+' averages '+scale(score)+' across '+
       skills.map(s=>s.replace(/([A-Z])/g,' $1').toLowerCase()).join(', ')+'. '+
-      (median===null?'There are no same-position teammates to compare.':'The same-position teammate median is '+median.toFixed(1)+'/20.')+
+      (median===null?'There are no same-position teammates to compare.':'The same-position teammate median is '+scale(median)+'.')+
       ' A development role is available below the peer median, or at age 21 or younger below the leading peer.';
   }
   function feedback(state,title,detail) {

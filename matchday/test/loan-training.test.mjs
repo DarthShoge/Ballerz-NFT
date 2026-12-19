@@ -125,6 +125,14 @@ test('an eligible keeper backup uses its own weight, exact skill and single club
   assert.equal(team().players[0].remaining,2);
   assert.equal(team().players[1].remaining,0);
   assert.equal(report.find(r=>r.skill==='handling').weight,50);
+  const sub=report.find(r=>r.skill==='handling');
+  assert.equal(sub.name,a.backup.name);
+  assert.equal(sub.plannedName,a.primary.name);
+  assert.equal(sub.plannedSkill,a.primary.skill);
+  assert.equal(sub.backupUsed,true);
+  assert.equal(sub.playerId,undefined);
+  assert.ok(report.every(r=>!('terms' in r) && !('mint' in r)));
+  assert.ok(report.filter(r=>r.status==='skipped').every(r=>!r.backupUsed && r.recordedAt===null));
   for(const reason of ['backup at limit','no backup','backup unavailable','protected rest'])
     assert.ok(report.some(r=>r.note.includes(reason)),reason);
   assert.equal(db.prepare('SELECT count(*) n FROM development_skill_changes').get().n,2);
@@ -239,6 +247,13 @@ test('office training respects coach boundaries, revoked managers, payroll linka
   assert.equal(team(borrower).report[0].weight,100);
   assert.equal(team(borrower).report[0].skillGain,120);
   assert.equal(team(borrower).report[0].note,'injury · backup Starter 1');
+  const run=team(borrower).report[0];
+  assert.equal(run.name,'Starter 1');
+  assert.equal(run.plannedName,'Starter 0');
+  assert.equal(run.playerId,local.players[1].playerId);
+  assert.equal(run.trainingId,local.players[1].mint);
+  assert.equal(run.recordedAt,epoch+61000);
+  assert.ok(!JSON.stringify(run).includes(c.manager));
   assert.equal(team(borrower).available,5);
   const second={...o,id:randomUUID(),repeat:false};send(second,borrower);
   db.prepare('INSERT INTO office_versions VALUES(?,1)').run(c.manager);

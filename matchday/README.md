@@ -18,6 +18,10 @@ Register an available club name in Solflare. Choose a formation and recruit from
 
 Review the roster and sign once. The server verifies the exact selection and spend, closes the allowance, records the per-player treasury claims and privately sets each development ceiling. One game week passes per real day. The first league fixture waits for your team sheet. Your saved formation and squad also appear in Role planner, Training and Match centre.
 
+In **Squad**, search by name, speciality or signing tier. The two attributes on each row come from the role you recruited for. Technical attributes are displayed out of 100. Ability and the scouted potential range still use 1,000. In recruitment mode, verified fractions from focused training count in a newly opened fixture before the displayed attribute rounds up. Earlier fixtures keep their original ratings. Other cohorts keep their previous whole-point rules.
+
+**Training** projects the remaining allowance and the weight of both choices. The actual weight follows completed work. Read the weekly report to see whether the intended player or their backup trained. **Plan next session** fills a fresh form with that player's actual skill. Repeating the plan and reserving a session still require explicit approval. This report records training, separate from competitive minutes and contractual reviews. See #241.
+
 These are demo registrations. No transferable BB, tradeable title or wage escrow is issued. The separate funded founder programme is unchanged. A paid recruit's profile shows the existing settlement calculation for independent and connected sales. The treasury recovers first. Independent shortfalls are written off without debt or a ban. Connected shortfalls travel with the player. No sale replenishes the grant. Wages remain separate and suspected collusion requires review and appeal. These illustrations cannot authorise a transfer.
 
 Run `node --test test/coast-recruitment.test.mjs test/devnet-division.test.mjs` and `node --test integration/division-browser.mjs` with Playwright Chromium installed. The browser suite uses disposable accounts and blocks public RPC traffic.

@@ -104,6 +104,7 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
   await page.goto(origin+'/weekly.html');
   await page.check('#repeat');
   trained=await page.inputValue('#player');
+  await page.locator('#summary').filter({hasText:/100%.*Repeat each game week.*5 of 6/}).waitFor();
   await page.click('#save');
   await page.locator('#status').filter({hasText:'Session reserved'}).waitFor();
   assert.equal(signatures,4);
@@ -120,6 +121,20 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
     const current=team.report.filter(r=>r.week===training.week);
     assert.equal(current.length,1);
     assert.equal(current[0].status,'completed');
+    if(day===1){
+      await page.goto(origin+'/weekly.html');
+      await page.locator('#progress').filter({hasText:'1 completed'}).waitFor();
+      const row=page.locator('#report article').first();
+      await row.filter({hasText:/Completed.*100%.*0\.600 \/ 100/}).waitFor();
+      await row.getByRole('button',{name:'Plan next session'}).press('Enter');
+      assert.equal(await page.inputValue('#player'),trained);
+      assert.equal(await page.isChecked('#repeat'),false);
+      await page.locator('#summary').filter({hasText:/50%.*4 of 6/}).waitFor();
+      assert.equal(signatures,4);
+      await row.getByRole('link',{name:'Profile'}).click();
+      await page.locator('#profile h2').filter({hasText:current[0].name}).waitFor();
+      await page.goto(origin);await page.locator('.desk-title').waitFor();
+    }
     assert.ok(await page.locator('.coast-bar').innerText().then(txt=>txt.includes('Day '+(day+1)+' ')));
     while(n<target){
       await button('Pick team').click();

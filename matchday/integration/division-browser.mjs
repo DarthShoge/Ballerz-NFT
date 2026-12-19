@@ -100,7 +100,13 @@ for(const draft of [false,true])test('private division from registration through
     await page.click('#confirm');
     await page.waitForURL('**/division.html');
     await link('View squad').click();
+    await page.getByLabel('Find a player').fill('Cornerstone');
+    await page.waitForFunction(()=>document.querySelectorAll('#rows tr').length===2);
+    assert.equal(await page.locator('#rows .focus-skills span').count(),4);
+    await page.getByLabel('Find a player').fill('');
     await page.getByText(name.replace(' ★',''),{exact:true}).first().click();
+    await page.locator('#profile .signing').filter({hasText:'Cornerstone'}).waitFor();
+    await screen('profile-mobile');
     await page.getByText('Treasury claim',{exact:true}).waitFor();
     await page.getByText('How much would my club keep on resale?').click();
     await page.getByText(/150,000 BB written off/).waitFor();
@@ -128,6 +134,12 @@ for(const draft of [false,true])test('private division from registration through
       await page.locator('#coast-nav').getByRole('link',{name:department,exact:true}).click();
       await page.waitForURL(u=>u.pathname==='/'+url+'.html');
       await page.locator('#coast-nav a[aria-current]').filter({hasText:department}).waitFor();
+      if(url==='role-planner'){
+        await page.getByText('Why these roles?',{exact:true}).click();
+        await page.locator('#basis').filter({hasText:'/100 across'}).waitFor();
+      }
+      if(url==='weekly')await page.locator('#summary').filter({hasText:'100%'}).waitFor();
+      if(url==='market')await page.locator('#detail').filter({hasText:'/ 100'}).waitFor();
       await screen(url);
     }
     await link('Desk').click();

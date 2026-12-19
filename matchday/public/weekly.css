@@ -13,4 +13,19 @@
 .training-grid article{border-top:1px solid var(--line);padding:.8rem 0}
 .training-grid article p,.week p{font-size:.92rem;margin:.25rem 0}
 .report-title{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+.training-head,#progress,.report-links{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap}
+.training-head{border-top:2px solid var(--forest);border-bottom:1px solid var(--line);margin:24px 0 0;padding:12px 0}
+.training-head h2{margin:0}
+#progress{font:600 .94rem system-ui;color:#294a39}
+.office #summary{display:grid;gap:.45rem;line-height:1.45;overflow-wrap:anywhere}
+#summary small{font-size:.84rem;color:#33453d}
+.office #report article h3{font-size:1.16rem;line-height:1.25;margin:5px 0}
+.office .report-links{margin-top:8px;font-size:.9rem}
+.office .report-links a,.office #records a{color:#165035;text-decoration:underline;text-underline-offset:3px;font-weight:650}
+.office .report-links button{padding:6px 10px;font-size:14px;min-height:36px}
+#evidence{border-top:1px solid var(--line);padding-top:12px}
+.coast .week{background:#e9edde;box-shadow:none}
+.coast .training-grid>div{min-width:0}
+.coast .training-grid>div>section{box-shadow:none}
+.office #report>article{overflow-wrap:anywhere}
 @media(max-width:760px){.week{grid-template-columns:1fr 1fr}.week>div:first-child{grid-column:1/-1}.training-grid{display:block}}

@@ -1,5 +1,5 @@
 import {destination,inboxTasks} from './manager-context.js';
-import {squadPath,plannerPath,matchesPath} from './squad-links.js';
+import {squadPath,plannerPath,matchesPath,trainingPath} from './squad-links.js';
 import {friendlyPath} from './club-calendar.js';
 import {reportPath} from './club-form.js';
 import {localTime} from './club-time.js';
@@ -85,7 +85,9 @@ export function deskModel(league,office,training){
     }
     if(work){
       const recent=work.report[0];
-      if(recent)add('report-'+recent.createdAt+'-'+recent.status+'-'+work.report.length,'Training',recent.name+' · Training report',recent.note,'/weekly.html');
+      if(recent)add('report-'+recent.createdAt+'-'+recent.status+'-'+work.report.length,'Training',recent.name+' · Training report',
+        recent.backupUsed?'Trained in place of '+recent.plannedName:recent.note,
+        recent.trainingId?trainingPath(club.id,recent.trainingId):'/weekly.html');
       if(work.available)add('practice-'+training.week+'-'+work.available,'Training',work.available+' focused sessions available',
         'Development coach · Plan training','/weekly.html');
     }

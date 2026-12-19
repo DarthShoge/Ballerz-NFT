@@ -2,11 +2,12 @@ import {localTime as when} from './club-time.js';
 import {connectLoanWallet} from './loan-wallet.js';
 import {preference,trainingTeam} from './manager-context.js';
 import {weekMessage} from './week-message.js';
-import {linkedTraining,squadPath,trainingPath} from './squad-links.js';
+import {linkedTraining,squadPath,trainingPath,plannerPath,matchesPath} from './squad-links.js';
+import {skillLabel as skill,bookingPreview,progress,reportLine} from './training-review.js';
 
 const $=id=>document.getElementById(id);
 const node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
-const skill=k=>k==='firstTouch'?'First touch':k[0].toUpperCase()+k.slice(1);
+const link=(text,href)=>Object.assign(node('a',text),{href});
 const describe=p=>p.name+' · '+skill(p.skill);
 const current=()=>data.teams.find(t=>t.id===$('teams').value);
 const selected=id=>current().players.find(p=>p.mint===$(id).value);
@@ -21,7 +22,7 @@ function target(id,s){
   return p?{mint:p.mint,name:p.name,proof:p.proof,skill:$(s).value}:null;
 }
 function playerLabel(p){
-  return [p.name,p.position,p.remaining+' left'].join(' · ');
+  return [p.name,p.speciality??p.position,p.remaining+' left'].join(' · ');
 }
 function update(){
   const p=selected('player');
@@ -29,7 +30,7 @@ function update(){
   $('profile-link').hidden=!p.playerId;
   if(p.playerId){
     const club=team.slice('office:'.length);
-    if(location.hash)preference(data.wallet).set(club);
+    preference(data.wallet).set(club);
     $('profile-link').href=squadPath(club,p.playerId);
     history.replaceState(null,'',trainingPath(club,p.mint));
   }else if(location.hash)history.replaceState(null,'',location.pathname);
@@ -41,14 +42,11 @@ function update(){
     p.absence?'Unavailable · '+p.absence:'Available for training'].join(' · ');
   $('other').hidden=!b;
   choices('alternative',(b?.skills??[]).map(s=>[s,skill(s)]));
-  const text=[describe(target('player','skill')),b?'Backup · '+describe(target('backup','alternative')):'',
-    $('repeat').checked?'Repeats until stopped or control changes.':'This week only.'];
-  if(!current().available)text.push('No club sessions left.');
-  if(!p.remaining)text.push('This player has no sessions left.');
-  if(p.absence && !b)text.push('Will skip if still unavailable.');
-  if(p.ability===null)text.push('Workload only until a verified assessment arrives.');
-  $('summary').textContent=text.filter(Boolean).join(' — ');
-  $('save').disabled=busy || !current().available || !p.remaining;
+  const {preview,block}=bookingPreview({team:current(),primary:p,backup:b,skill:$('skill').value,
+    other:$('alternative').value,repeat:$('repeat').checked});
+  $('summary').replaceChildren(node('small','Projected session weight · Checked again at training'),
+    ...preview.map((text,i)=>node(i===0?'strong':'span',text)));
+  $('save').disabled=busy || !!block;
 }
 function render(mint){
   const t=current();
@@ -69,15 +67,35 @@ function render(mint){
     if(p.backup)entry.append(node('p','Backup · '+describe(p.backup)));
     entry.append(button);$('plans').append(entry);
   }
+  $('progress').replaceChildren(...progress(t,data.week).map(line=>node('span',line)));
+  const club=t.id.startsWith('office:')?t.id.slice('office:'.length):null;
+  $('records').replaceChildren(club?link('View match minutes',matchesPath(club)):link('Skills, promises and loan reports','/training.html'));
   $('report').replaceChildren();
   if(!t.report.length)$('report').append(node('p','Your focused sessions will appear here.'));
   for(const r of t.report){
     const entry=node('article','');
-    entry.append(node('small',r.week===data.week?'This week':'Last week'),node('p',r.name+' · '+r.note));
-    if(r.status==='completed')entry.append(node('strong',skill(r.skill)+' · '+r.weight+'%'),
-      node('p',r.gain===null?'Workload recorded. Waiting for a verified ability reading.':
-        'Skill +'+(r.skillGain/1000).toFixed(3)+' · Ability +'+(r.gain/1000).toFixed(3)));
-    if(r.status==='reserved')entry.append(node('p',skill(r.skill)+' · Due from '+when(r.createdAt+data.delay)));
+    const {title,status,details}=reportLine(r,data.delay,when);
+    entry.append(node('small',(r.week===data.week?'This week':'Last week')+' · '+status),node('h3',title),
+      ...details.map(text=>node('p',text)));
+    const available=club && t.players.find(p=>p.playerId===r.playerId && p.mint===r.trainingId);
+    if(available){
+      const links=node('div','');
+      links.className='report-links';
+      links.append(link('Profile',squadPath(club,r.playerId)),link('Review role',plannerPath(club,r.playerId)));
+      if(available.skills.includes(r.skill)){
+        const plan=node('button','Plan next session');
+        plan.type='button';plan.className='secondary';
+        plan.onclick=()=>{
+          if(loading||busy)return;
+          $('player').value=r.trainingId;
+          $('backup').value='';$('repeat').checked=false;update();
+          $('skill').value=r.skill;update();
+          $('plan-title').focus();
+        };
+        links.append(plan);
+      }
+      entry.append(links);
+    }
     $('report').append(entry);
   }
 }
@@ -139,12 +157,19 @@ async function sign(action){
     if(data.teams.length)update();
   }
 }
+function clearTerms(){
+  $('backup').value='';
+  $('repeat').checked=false;
+  $('status').textContent='';
+}
 $('teams').onchange=()=>{
+  clearTerms();
   const id=current().id;
   if(id.startsWith('office:'))preference(data.wallet).set(id.slice('office:'.length));
   render();
 };
-addEventListener('hashchange',reload);
+addEventListener('hashchange',()=>{clearTerms();reload();});
+$('player').onchange=clearTerms;
 $('plan').onchange=update;
 $('plan').onsubmit=e=>{
   e.preventDefault();
