@@ -4,7 +4,6 @@ import {textContrast} from './text-contrast.mjs';
 import {fundedReceipts} from './starter-receipts.mjs';
 import {digest} from '../src/starter-stock.js';
 import {walletLogin} from './wallet-login.mjs';
-import {clubWorld} from './club-world.mjs';
 import {PublicKey,Keypair} from '@solana/web3.js';
 import {ed25519} from '@noble/curves/ed25519';
 import test from 'node:test';
@@ -20,6 +19,9 @@ import {openStore} from '../src/local-store.js';
 import {advanceLiveFixture} from '../src/live-fixture.js';
 
 test('Solflare playtest from manager home through name review, appointment, friendly, recovery and handover',async()=>{
+  // Only the validator-backed scenarios require the native LiteSVM binding.
+  // The full CI invocation still loads both worlds and runs every test.
+  const {clubWorld}=await import('./club-world.mjs');
   const dir=mkdtempSync(join(tmpdir(),'club-browser-')),file=join(dir,'fixtures.sqlite');
   const server=spawn(process.execPath,[fileURLToPath(new URL('../server.js',import.meta.url))],{
     env:{...process.env,HOST:'127.0.0.1',PORT:'0',FIXTURE_DB:file},stdio:['ignore','pipe','inherit']});
@@ -426,10 +428,10 @@ test('Solflare playtest from manager home through name review, appointment, frie
   }
 });
 
-import {leagueWorld} from './league-world.mjs';
 import {day,lock} from '../src/league.js';
 
 test('S09 office publishes the draw, signed neutral sheet, league deadlines, table and final references',async()=>{
+  const {leagueWorld}=await import('./league-world.mjs');
   const dir=mkdtempSync(join(tmpdir(),'league-browser-')),file=join(dir,'game.sqlite');
   const starts=Date.now()+60000;
   let now=starts,browser;
