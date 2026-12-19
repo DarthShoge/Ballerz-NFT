@@ -1,6 +1,7 @@
 import { animatePitch } from './live-pitch.js';
 import {compactSummary,mountReplay} from './match-moments.js';
 import {openSelection} from './selection-review.js';
+import {reviewSheet} from './team-review.js';
 import { careerOutlook } from './career-outlook.js';
 import {phaseSlot, phases, roleEditor, starterSelector, targetValue, validRoles} from './role-selection.js';
 
@@ -52,7 +53,7 @@ let poll = null, deadline = null, revision = 0;
 let rosterGroup = "technical", reportSide = null;
 let reportFilter = "highlights", reportTeam = "both", selectedShot = null, reportStatsExpanded = false;
 let possessionExpanded = false;
-let kickoffDraft = null, serverClockObservedAt = 0;
+let kickoffDraft = null, serverClockObservedAt = 0, beforeCopy;
 let livePitch = null, liveCursor = -1, liveTacticsDirty = false;
 let liveSelectedShot = null;
 let compact=window.matchMedia('(prefers-reduced-motion: reduce)').matches,stopReplay;
@@ -207,6 +208,10 @@ function applyModel(next,initial=false) {
   const rostersChanged=model && next.clubs.some((club,i)=>
     club.squad.map(p=>p.id).join()!==model.clubs[i].squad.map(p=>p.id).join());
   model=next;
+  if(initial || rostersChanged || locked()){
+    beforeCopy=null;
+    document.querySelector('dialog.team-review')?.close();
+  }
   if(initial && model.friendlySquad){
     const club=model.clubs[model.side].id;
     const nav=document.querySelector('nav.club-nav');
@@ -602,7 +607,8 @@ function tacticsCard() {
     }
   }
   else if(locked()) footer='<div class="statusline">Team sheet locked. Waiting for '+esc(model.clubs[1-side()].name)+'.</div>';
-  else footer=button("ready",'Lock team sheet <span aria-hidden="true">→</span>')+'<p class="hint">Kickoff follows once both teams lock in.</p>';
+  else footer=button("ready",'Lock team sheet <span aria-hidden="true">→</span>')+'<p class="hint">'+
+    (model.division?'This starts the match immediately.':'Kickoff follows once both teams lock in.')+'</p>';
   return `<section class="card tactics"><div class="headrow"><h2>Match plan</h2></div>
     <div class="shape-fields"><div class="tactic-field"><label for="sheet-formation">In possession shape</label>
     <select id="sheet-formation"${disable}>${formationOptions(draft.formation)}</select></div>
@@ -705,7 +711,11 @@ function teamPanel() {
     <div class="pitch-wrap"><div class="shape-switch" role="group" aria-label="Show formation">${switcher}</div>
     ${previewControls()}${pitch(club,draft,true,shapePhase,preview)}
     ${preview ? '<div class="preview-status"><small id="preview-status" role="status"></small><button type="button" class="plain" id="preview-retry" data-action="retry-preview" hidden>Retry preview</button></div>' : ''}</div></section>`;
-  return `<div class="layout team-sheet"><div class="selection-column">${lineup}${playerSelection(club,players,current)}${roster(club,draft)}</div>
+  const review=model.division && key==='club' && !locked()?
+    '<div class="sheet-tools">'+button('review-xi','Review your XI','secondary')+
+    (beforeCopy && beforeCopy.after===JSON.stringify(draft)?button('undo-copy','Undo copy','secondary'):'')+
+    '<span class="hint">Round '+esc(model.division.round)+' · Draft only'+(model.division.round>1?' · Compare with your last league starters':'')+'</span></div>':'';
+  return review+`<div class="layout team-sheet"><div class="selection-column">${lineup}${playerSelection(club,players,current)}${roster(club,draft)}</div>
     ${tacticsCard()}</div>`;
 }
 function opponentPanel() {
@@ -1695,6 +1705,38 @@ app.addEventListener("click",async event=>{
     return;
   }
   if(!locked() && b.dataset.swap){replaceStarter(selectedRolePlayer,b.dataset.swap);return;}
+  if(b.dataset.action==='review-xi' && model.division && key==='club' && !locked()){
+    const initial=id,prior=structuredClone(draft),fingerprint=JSON.stringify(draft);
+    const valid=()=>initial===id&&!locked()&&currentTab==='team'&&JSON.stringify(draft)===fingerprint;
+    await reviewSheet({model:{...model,...tacticsCatalog},plan:prior,valid,
+      get:(path,token)=>api(path,{token}),
+      style:p=>Object.values(model.tactics).find(t=>matchInstructions.every(({id})=>instructionValue(p,id)===t[id]))?.label??'Custom instructions',
+      focusLock:()=>{
+        const target=app.querySelector('[data-action="ready"]')?.parentElement;
+        if(!target)return;
+        target.tabIndex=-1;
+        target.setAttribute('role','group');
+        target.setAttribute('aria-label','Kickoff controls');
+        target.focus();
+      },
+      apply:p=>{
+        if(!valid())return;
+        draft=clonePlan(p);
+        beforeCopy={prior,after:JSON.stringify(draft)};
+        selectedRolePlayer=null;previewState.key=null;
+        persistDraft();render();
+        app.querySelector('[data-action="undo-copy"]')?.focus();
+        toast('Last starting plan copied. Check marking targets before kickoff.');
+      }});
+    return;
+  }
+  if(b.dataset.action==='undo-copy'&&beforeCopy&&!locked()&&JSON.stringify(draft)===beforeCopy.after){
+    draft=beforeCopy.prior;beforeCopy=null;selectedRolePlayer=null;previewState.key=null;
+    persistDraft();render();
+    app.querySelector('[data-action="review-xi"]')?.focus();
+    toast('Original draft restored.');
+    return;
+  }
   if(b.dataset.action==='comparison'){
     const initial=id,fingerprint=JSON.stringify(draft);
     const fragment=new URLSearchParams(location.hash.slice(1));

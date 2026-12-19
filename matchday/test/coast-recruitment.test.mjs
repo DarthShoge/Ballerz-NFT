@@ -127,6 +127,16 @@ test('draft cannot be reset, overdrawn, edited by another session or activated t
   const responses=await Promise.all([api(game),api(game)]);
   assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
   const after=await read();
+  const {appearances,shots}=after.state.game;
+  const trial=squad(poolFor(pool,pair),after.state.game.picks);
+  assert.ok(appearances.length>=11&&appearances.length<=16);
+  assert.equal(new Set(appearances.map(p=>p.playerId)).size,appearances.length);
+  assert.equal(appearances.reduce((n,p)=>n+p.shots,0),shots[0]);
+  for(const line of appearances){
+    assert.ok(trial.some(p=>p.id===line.playerId));
+    assert.deepEqual(Object.keys(line).sort(),['assists','chancesCreated','goals','minutes','playerId','rating','regains','saves','shots']);
+    assert.ok(Number.isFinite(line.rating)&&line.rating>=0&&line.rating<=10);
+  }
   assert.equal((await api({...game,version:after.params.version})).status,409);
   assert.deepEqual((await read()).state.game,after.state.game);
   const {params:final}=await (await api({club:id,version:after.params.version,action:select})).json();
