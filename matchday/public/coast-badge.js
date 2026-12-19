@@ -1,3 +1,4 @@
+import {badges} from './recruitment-rules.js';
 function svgBox(box,cls){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('aria-hidden','true');svg.setAttribute('class',cls);
@@ -22,9 +23,26 @@ const clubs=new Map([
   ['Harbour Vale',['#a5daf0','#144363','M27 14h6v12h12v6H33v12l9-7 4 4-16 12-16-12 4-4 9 7V32H15v-6h12z']],
   ['Ivybridge United',['#efe2ae','#406336','M30 12l16 19-16 22-16-22zm0 10-8 9 8 12 8-12z']]
 ]);
-export function crest(rival){
+const designs=[
+  ['#facb64','#164336',null],
+  ['#fff2d5','#ad3828','M29 12v26H15zm4 6v20h13zM12 41h36l-8 7H20zm9 10h18l-9 6z'],
+  ['#c8eaff','#193b68','M37 15a18 18 0 1 0 9 27A18 18 0 0 1 37 15zm2 5 2 5 5 2-5 2-2 5-2-5-5-2 5-2z'],
+  ['#fbc94f','#221e26','M12 22l10 7 8-13 8 13 10-7-4 17H16zm4 21h28l-4 5H20zM25 51h10l-5 5z'],
+  ['#ffe7b2','#51356f','M31 13h13L32 30h12L21 55l6-20H16z'],
+  ['#e1faa6','#1c5239','M26 52V40Q9 43 16 30Q12 22 23 21Q30 5 37 21Q48 22 44 30Q51 43 34 40V52Z']
+];
+let current=badges[0];
+export function clubBadge(name){
+  current=badges.includes(name)?name:badges[0];
+  for(const node of document.querySelectorAll('.coast-badge[data-club-badge]')){
+    if(node.dataset.clubBadge!==current)node.replaceWith(crest());
+  }
+}
+export function crest(rival,badge=current){
   const svg=svgBox('0 0 60 68','coast-badge');
-  const [trim,field,design]=clubs.get(rival)??['#facb64','#164336',null];
+  const choice=badges.includes(badge)?badge:badges[0];
+  if(!rival)svg.dataset.clubBadge=choice;
+  const [trim,field,design]=rival?(clubs.get(rival)??designs[0]):designs[badges.indexOf(choice)];
   path(svg,'M30 2 57 9v28Q54 55 30 66 6 55 3 37V9Z',trim);
   path(svg,'M30 7 52 13v23Q50 51 30 60 10 51 8 36V13Z',field);
   if(design){

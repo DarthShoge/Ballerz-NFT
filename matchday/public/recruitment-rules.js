@@ -21,6 +21,8 @@ export const advice={
 
 export const costs=[0,100000,300000], tiers=['Standard','Specialist','Cornerstone'];
 export const budget=1000000;
+// Only identifiers from this catalogue are eligible. All artwork is local.
+export const badges=Object.freeze(['Gold chevrons','Red sails','Blue moon','Black crown','Violet flash','Green oak']);
 export const money=n=>n.toLocaleString('en-GB')+' BB';
 export const tactics={balanced:'Balanced',press:'High press',counter:'Counterattack',wing:'Wing play',possession:'Keep possession'};
 export function validate(picks){

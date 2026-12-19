@@ -1,5 +1,9 @@
 import {advice,budget,choose,costs,highSlots,lineup as shapeLayout,money,poolFor as allocate,preset,spent,squad,tactics,tiers} from './recruitment-rules.js';
 import {signClubAction} from './club-workspace.js';
+import {portrait} from './player-art.js';
+import {explorePool} from './pool-browser.js';
+import {badges} from './recruitment-rules.js';
+import {crest,clubBadge} from './coast-badge.js';
 
 const $=id=>document.getElementById(id);
 const el=(tag,text='',cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls});
@@ -56,7 +60,7 @@ async function commit(action,keep=true){
       else undo.pop();
     }
     ({state,params}=next);
-    tier=Math.floor(state.picks[slot]/3);
+    if(action.type!=='shortlist')tier=Math.floor(state.picks[slot]/3);
     $('save').textContent='Saved to your club';
     render();
     return true;
@@ -78,7 +82,22 @@ function shirt(p){
   return player;
 }
 
+for(const badge of badges){
+  const b=el('button',badge);
+  const svg=crest(null,badge);
+  svg.removeAttribute('data-club-badge');
+  b.prepend(svg);
+  b.onclick=async()=>{
+    if(params.badge===badge)return;
+    if(await commit({type:'badge',badge}))b.focus({preventScroll:true});
+  };
+  $('badge-options').append(b);
+}
 function render(){
+  clubBadge(params.badge);
+  $('badge-preview').replaceChildren(crest());
+  $('badge-name').textContent=params.badge;
+  for(const [i,b] of Array.from($('badge-options').children).entries())b.setAttribute('aria-pressed',String(params.badge===badges[i]));
   const {shape,picks,swap,game}=state;
   const {lines,xi,bench,slots}=lineup(shape);
   const pool=poolFor(swap),team=squad(pool,picks);
@@ -96,7 +115,9 @@ function render(){
   $('undo').disabled=!undo.length;
   $('xi').replaceChildren();$('bench').replaceChildren();
   function display(i,line){
-    const p=team[i],name=p.name.split(' ')[1],label=slots[i]+' · '+name;
+    const p=team[i],surname=p.name.split(' ')[1];
+    const name=team.some(q=>q!==p&&q.name.split(' ')[1]===surname)?p.name[0]+'. '+surname:surname;
+    const label=slots[i]+' · '+name;
     const b=line?shirt(p):el('button');
     if(line){
       b.append(el('b',label),el('em',p.role));
@@ -126,14 +147,31 @@ function render(){
   }));
   const options=pool[slot][tier];
   const keys=[...new Set(options.flatMap(p=>p.keys.slice(0,2)))];
+  const current=team[slot];
+  const net=costs[tier]-current.cost,remaining=budget-spent(picks)-net;
+  const now=el('div');
+  now.append(el('strong',current.name+' · '+current.role),el('span','Your pick · '+money(current.cost)));
+  const summary=remaining<0?money(-remaining)+' short':
+    tier===2 && stars(picks)>=2 && current.cost!==costs[2]?'Both cornerstone places filled':
+    (net<0?'Return '+money(-net):net>0?'Spend '+money(net):'Same cost')+' · '+money(remaining)+' left';
+  $('incumbent').replaceChildren(portrait(current.id),now,el('span',summary));
   $('shortlist').replaceChildren(...options.map((p,j)=>{
     const selected=p.id===team[slot].id,next=choose(picks,slot,tier*3+j);
     const card=el('article','','card'+(selected?' selected':''));
-    card.append(el('div',p.role,'cap'),el('h3',p.name),el('div','Age '+p.age+' · '+['Upside','Balanced','Ready now'][p.stage],'age'),el('div','Potential / 1,000','future'),el('div',p.range.join('–'),'range'));
+    card.tabIndex=-1;
+    if(state.pins?.includes(slot*9+tier*3+j))card.append(el('small','Shortlisted','pin'));
+    card.append(portrait(p.id),el('div',p.role,'cap'),el('h3',p.name),el('div','Age '+p.age+' · '+['Upside','Balanced','Ready now'][p.stage],'age'),el('div','Potential / 1,000','future'),el('div',p.range.join('–'),'range'));
     for(const k of keys){
       const v=rate(p,k),best=Math.max(...options.map(other=>rate(other,k)));
       const row=el('div',label(k),'stat');
-      row.append(el('b',v,v===best?'best':v<45?'low':''));card.append(row);
+      const delta=v-rate(current,k);
+      const value=el('b',v,v===best?'best':v<45?'low':'');
+      if(!selected){
+        const diff=el('span',delta>0?'+'+delta:delta<0?'−'+Math.abs(delta):'=',delta<0?'down':'up');
+        diff.title='Compared with '+current.name;
+        value.append(diff);
+      }
+      row.append(value);card.append(row);
     }
     const pick=el('button',selected?'Selected':!next?'Unavailable':'Draft '+p.name.split(' ')[1]);
     pick.disabled=!next||selected;
@@ -145,9 +183,21 @@ function render(){
   $('hint').textContent=tier===2&&stars(picks)>=2&&p.cost!==costs[2]?'Both cornerstone places are filled. Replace one with a cheaper player first.':
 
     available<costs[tier]?'You need '+money(costs[tier]-available)+' more. Choose a cheaper player elsewhere or change tier.':
-    p.name+' excels at '+label(p.keys[0]).toLowerCase()+' and '+label(p.keys[1]).toLowerCase()+'. Watch for weaker '+label(p.keys[2]).toLowerCase()+' and '+label(p.keys[3]).toLowerCase()+'.';
+    'Figures show each skill out of 100 and the difference from '+p.name+'. Compare '+label(p.keys[0]).toLowerCase()+' and '+label(p.keys[1]).toLowerCase()+' before changing your pick.';
+}
+function inspect(i,n){
+  slot=i;tier=Math.floor(n/3);render();
+  const card=$('shortlist').children[n%3];
+  card.focus({preventScroll:true});
+  card.scrollIntoView({block:'center'});
 }
 $('top').onclick=()=>$('pitch').scrollIntoView({block:'center'});
+const directory=explorePool($('directory'),{
+  read:()=>({pool:poolFor(state.swap),picks:state.picks,pins:state.pins??[],layout:lineup(state.shape)}),
+  save:pins=>commit({type:'shortlist',pins}),
+  inspect
+});
+$('browse').onclick=()=>{if(!busy)directory();};
 $('preset').onchange=e=>select(preset(e.target.value,state.shape));
 $('shape').onchange=e=>select(state.picks,e.target.value);
 $('undo').onclick=()=>{if(undo.length)commit({type:'select',...undo.at(-1)},false);};
@@ -192,16 +242,44 @@ function showExhibition(){
   const report=game;
   const squadForGame=squad(poolFor(null),game.picks);
   const changed=game.shape!==state.shape||String(game.picks)!==String(state.picks);
-  out.replaceChildren(el('h3','Full time · '+(report.score?.join(' – ')??'Abandoned')),
+  out.replaceChildren(el('h3',(report.kind?'Abandoned · ':'Full time · ')+(report.score?.join(' – ')??'No score')),
     el('p',tactics[game.tactic]+' · '+money(spent(game.picks))+' spent · Exhibition played'),
     el('p','Shots '+report.shots.join(' – ')+' · Expected goals '+report.xg.map(n=>n.toFixed(2)).join(' – ')),
-    el('p',changed?'You’ve changed the draft since kick-off. This report shows the original XI.':'Starting XI at kick-off'),
-    el('p',lineup(game.shape).xi.map(i=>squadForGame[i].name).join(' · ')));
+    el('p',changed?'You’ve changed the draft since kick-off. This report shows the original XI.':'Starting XI at kick-off'));
+  const {xi,slots,bench}=lineup(game.shape);
+  if(!report.appearances){
+    out.append(el('p',xi.map(i=>squadForGame[i].name).join(' · ')));
+    return;
+  }
+  out.append(el('p','Trial ratings out of 10. These minutes do not count towards promises or the league. Select a name to compare alternatives without changing your picks.'));
+  const lines=el('div','','exhibition-lines');
+  for(const i of [...xi,...bench]){
+    const p=squadForGame[i],r=report.appearances.find(a=>a.playerId===p.id);
+    if(i===bench[0])lines.append(el('h3','Substitutes'));
+    const row=el('button'),info=el('span');
+    info.append(el('b',slots[i]+' · '+p.name),el('span',money(p.cost)+(game.picks[i]!==state.picks[i]?' · Replaced in draft':'')));
+    if(r){
+      const count=(n,word)=>n+' '+word+(n===1?'':'s');
+      const detail=p.position==='GK'?count(r.saves,'save'):p.position==='DF'?count(r.regains,'regain'):
+        p.position==='MF'?count(r.chancesCreated,'chance')+' created':count(r.shots,'shot');
+      info.append(el('span',r.minutes+' min · '+detail+
+        (r.goals?' · '+count(r.goals,'goal'):'')+(r.assists?' · '+count(r.assists,'assist'):'')));
+    }
+    row.type='button';
+    row.append(portrait(p.id),info,el('b',r?r.rating.toFixed(1):'Unused'));
+    row.onclick=()=>{$('friendly').close();inspect(i,game.picks[i]);};
+    lines.append(row);
+  }
+  out.append(lines);
 }
 $('exhibit').onclick=()=>{showExhibition();$('friendly').showModal();};
 $('kick').onclick=async()=>{
   $('kick').disabled=true;
-  if(await submitDialog('friendly',{type:'play',tactic:$('style').value}))showExhibition();
+  if(await submitDialog('friendly',{type:'play',tactic:$('style').value})){
+    showExhibition();
+    const result=$('report').querySelector('h3');
+    result.tabIndex=-1;result.focus();$('friendly').scrollTop=0;
+  }
   $('kick').disabled=false;
 };
 
@@ -219,7 +297,7 @@ $('review').onclick=()=>{
     table.append(row);
   }
   $('summaryTitle').textContent=club.name;
-  $('details').replaceChildren(el('p',shape+' · '+stars(picks)+' / 2 cornerstones'),table,
+  $('details').replaceChildren(el('p',params.badge+' · '+shape+' · '+stars(picks)+' / 2 cornerstones'),table,
     el('h3','Total · '+money(spent(picks))),el('p',money(budget-spent(picks))+' expires. No wallet funds are spent.'),
     el('p',(swap?'Swap used':'Swap unused')+' · '+(game?'Exhibition played':'Exhibition unused')),
     el('p','On resale the treasury recovers each paid player’s cost first. You keep the excess. Independent sales clear any shortfall without debt. With connected clubs the unpaid claim follows the player.'),

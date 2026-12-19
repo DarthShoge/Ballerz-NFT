@@ -10,6 +10,7 @@ import {simulateMatch} from './match-engine.js';
 import {sql} from './store.js';
 import {enqueue,receiptQueue} from './division-receipts.js';
 import {recruitedOpponent} from './recruitment-pool.js';
+import {seasonRecord} from './coast-record.js';
 
 const names=['Alder Town','Beacon Vale','Carrick City','Dale Wanderers','Elmbridge',
   'Fenwick Albion','Grove Athletic','Harbour Vale','Ivybridge United'];
@@ -87,6 +88,9 @@ export function devnetDivision(db,office,{wallet,payer,rpc,recruitment=false,rec
     const table=standings(world.order,world.games);
     const data={...world,club,table,signer,receipts:receipts.list(),fixture:current?.fixture};
     if(recruitment && recoveryStatus)data.recovery=recoveryStatus();
+    if(recruitment && club?.active && !club.frozen && world.club===club.id){
+      data.record=seasonRecord(world,club,office.starters.reports);
+    }
     if(recruitment && current?.fixture && club && !club.frozen){
       // Only expose the lock bit for the current fixture, never the plans.
       const status=db.prepare(`SELECT json_extract(state,'$.plans[0].formation') IS NOT NULL locked FROM fixtures
@@ -165,7 +169,10 @@ export function devnetDivision(db,office,{wallet,payer,rpc,recruitment=false,rec
           return office.starters.draft(club.id,body);
         }));
       }
-      if(request.method==='GET')return Response.json(view());
+      if(request.method==='GET'){
+        check(session.epoch===office.version(wallet),'Refresh the league.');
+        return Response.json(view());
+      }
       if(request.method!=='POST')return new Response(null,{status:405});
       const body=await request.json().catch(()=>null);
       check(body && session.epoch===office.version(wallet) &&

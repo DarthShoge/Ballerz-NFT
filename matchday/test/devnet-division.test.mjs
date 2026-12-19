@@ -22,6 +22,8 @@ for(const recruitment of [false,true])test('signed club plays 18 rounds, return 
   assert.equal(start.games.length,90);
   assert.equal(new Set(start.games.map(g=>g.sides.join('/'))).size,90);
   assert.equal((await call(null,addr(b))).status,403);
+  assert.equal((await division.api(new Request(origin+'/api/division'),{wallet,epoch:-1})).status,409);
+  assert.equal(start.record,undefined);
   assert.equal((await call({season,round:1})).status,409);
   const {id,squad}=ctx.register(a,'Hazel Shore');
   assert.equal((await call({season,round:1})).status,409);
@@ -88,6 +90,14 @@ for(const recruitment of [false,true])test('signed club plays 18 rounds, return 
     const saved=await view();
     assert.equal(saved.sheetLocked,undefined);
     assert.equal(saved.completed,round);
+    if(recruitment){
+      assert.deepEqual(saved.record.missing,[]);
+      assert.equal(saved.record.through,round);
+      assert.equal(saved.record.players.reduce((n,p)=>n+p.starts,0),11*round);
+      assert.equal((await call(null,addr(b))).status,403);
+      assert.deepEqual((await view()).record,saved.record);
+      assert.doesNotMatch(JSON.stringify(saved.record),/ceiling|tactic|private|plans/);
+    }else assert.equal(saved.record,undefined);
     assert.equal(saved.receipts.length,round+1);
     assert.ok(saved.table.every(r=>r.played===round && r.ready===0));
     assert.equal(saved.games.filter(g=>g.final).length,5*round);
@@ -98,6 +108,7 @@ for(const recruitment of [false,true])test('signed club plays 18 rounds, return 
     assert.equal(receipt.previous,saved.receipts.at(-2).hash);
     assert.equal(receipt.results.length,5);
     assert.ok(!JSON.stringify(receipt).includes(wallet));
+    assert.ok(!JSON.stringify(receipt).includes('bestRound'));
   }
   assert.equal((await call({season,round:19})).status,409);
   assert.equal(ctx.find(a,id).matches.length,0);

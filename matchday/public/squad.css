@@ -33,6 +33,8 @@
 .squad td button:hover{text-decoration:underline}
 #profile{padding:24px;position:sticky;top:12px;scroll-margin-top:8px}
 #profile h2{margin:8px 0}
+#profile .player-art{float:right;width:76px;height:auto;border-radius:4px;margin:0 0 8px 12px}
+#profile .signing{clear:both}
 #profile dl{display:grid;grid-template-columns:1fr auto;align-items:center;gap:9px;margin:14px 0 19px;font-size:14px}
 #profile dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
 #profile meter{width:90px;vertical-align:middle;margin-right:14px;accent-color:#387159}

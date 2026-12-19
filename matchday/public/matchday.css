@@ -609,3 +609,28 @@
 .preview-key button[aria-pressed=true] {background:#e6f5bd;border-color:#294a32}
 .preview-key button b {min-width:21px;border-radius:4px;background:#224738;color:#fff;text-align:center;padding:2px}
 .preview-key button span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#touchline-brief:not([hidden]){border-block:1px solid #b3c6ad;margin-block:10px;padding:12px;background:#eff3df}
+#touchline-brief h3{margin:0 0 4px}
+#touchline-brief b{font-size:13px;font-variant-numeric:tabular-nums}
+#touchline-brief p{font-size:14px;line-height:1.45;margin:6px 0}
+#touchline-brief button{margin-top:4px;white-space:normal}
+.sheet-tools,.team-review>div:last-child{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sheet-tools{margin-bottom:14px}
+.team-review{background:#fffdf5;color:#133129;width:min(94vw,620px);border:1px solid #133129;max-height:90dvh;padding:clamp(14px,3vw,26px);overflow:auto;overflow-wrap:anywhere}
+.team-review::backdrop{background:rgb(13 33 26 / .72)}
+.team-review small{font-weight:750;text-transform:uppercase;letter-spacing:.06em;color:#6b4525}
+.team-review h2{border-bottom:3px double;margin:8px 0 0;padding-bottom:9px}
+.team-review p{margin:8px 0;font-size:14px;line-height:1.45}
+.team-review section:not(:empty){border-left:3px solid #8eaa33;background:#f2f3e4;padding:12px;margin:10px 0}
+.team-review button{white-space:normal}
+.team-review .review-players{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));column-gap:18px}
+.review-players div{display:grid;grid-template-columns:44px 1fr;border-bottom:1px solid #d8dbc9;padding-block:6px;font-size:14px}
+.review-players b{color:#446434}
+.team-review h2,.team-review h3{font-family:Georgia,serif}
+.team-review h3{margin:0}
+.tactics .actions:focus{outline:2px solid #98471a;outline-offset:4px}
+@media(max-width:520px){
+  .team-review .review-players{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .review-players div{grid-template-columns:34px 1fr;font-size:13px}
+  .team-review .review-players{column-gap:10px}
+}

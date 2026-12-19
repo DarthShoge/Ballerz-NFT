@@ -1,4 +1,4 @@
-import {crest} from './coast-badge.js';
+import {crest,clubBadge} from './coast-badge.js';
 export {crest};
 import {deskModel} from './desk-model.js';
 import {squadPath,plannerPath,marketPath} from './squad-links.js';
@@ -85,6 +85,7 @@ function drawNav(m){
   row('Inbox','/#inbox','Inbox',onDesk&&location.hash==='#inbox');
   row('Fixtures','/division.html','Fixtures',current==='/division.html'||new URLSearchParams(location.search).has('fixture'));
   if(m.ready){
+    row('Week plan','/#week','time',onDesk&&location.hash==='#week');
     const id=m.club.id;
     nav.append(el('small','Football'));
     row('Squad',squadPath(id));
@@ -93,6 +94,7 @@ function drawNav(m){
     row('Recruitment',marketPath(id));
     row('Finances','/#finances','Finances',onDesk&&location.hash==='#finances');
     row('Reports',m.history,'Result');
+    row('Season record','/#season','Press',onDesk&&location.hash==='#season');
   }else if(m.club&&!m.club.frozen)row('Recruitment','/recruit.html');
   row('Club office','/club.html','Press');
 }
@@ -102,6 +104,8 @@ export async function loadDesk(){
   const training=league.club?.active?await get('/api/training').catch(()=>null):null;
   if(training && (training.wallet!==wallet || training.epoch!==office.epoch))throw Error('Sign in again.');
   const model=deskModel(league,office,training);
+  if(!model.club?.squad?.recruitment?.pending || location.pathname!=='/recruit.html')
+    clubBadge(model.club?.squad?.recruitment?.badge);
   if(model.club)preference(wallet).set(model.club.id);
   const scope=await visitScope(office,model.club,league.season);
   key=scope?'ballerz.read.'+scope:null;

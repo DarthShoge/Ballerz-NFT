@@ -212,7 +212,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     for(const player of players)if(player.kind==='coast-grant')player.resale=resaleExamples(player.grantClaimBB);
     const rolePlan=t.rolePlan && validPlan(players,t.rolePlan,formations,tactics)?t.rolePlan:null;
     const data={version:String(t.version),active:!!t.active,players,academy:t.academy,
-      ...(t.recruitment && {recruitment:t.recruitment.receipt??{pending:true}}),
+      ...(t.recruitment && {recruitment:t.recruitment.receipt??{pending:true,badge:t.recruitment.badge}}),
       rolePlan,planStale:!!t.revisitPlan || (!!t.rolePlan && !rolePlan),
       incoming:incomingStatus(db,t.id,clock()).status,
       legal:legalXI(t.roster),projected:legalXI(t.roster.filter(p=>!t.retiring?.includes(p.id))),

@@ -10,6 +10,7 @@ import {openStore} from '../src/local-store.js';
 import {a,b,addr,setup,origin} from '../test-support/club-office.mjs';
 import {aiPlan,draw} from '../src/recruitment-pool.js';
 import {signatureSkills,signingTier} from '../public/recruit-profiles.js';
+import {poolRows} from '../public/pool-browser.js';
 import {budget,choose,highSlots,poolFor,preset,shapes,spent,squad,validate} from '../public/recruitment-rules.js';
 
 test('the squad emphasises each actual signing’s two specialist skills on the same scale as recruitment',()=>{
@@ -54,6 +55,50 @@ function league(t){
   return {ctx,wallet,store,payer,id,team:squad,api,read:async()=>(await api()).json()};
 }
 
+test('private shortlist survives reopening without changing terms or trusting out-of-draw references',async t=>{
+  const {ctx,api,id,read}=league(t);
+  const {params,state}=await read();
+  const order=pins=>({club:id,version:params.version,action:{type:'shortlist',pins}});
+  for(const pins of [null,{},[1,1],[3.5],[-1],['1'],[162],Array.from({length:19},(_,i)=>i)]){
+    assert.equal((await api(order(pins))).status,409);
+  }
+  const pins=[161,0,41],request=order(pins);
+  assert.equal((await api(request,addr(b))).status,403);
+  assert.equal((await api({...request,action:{...request.action,picks:state.picks}})).status,409);
+  const race=await Promise.all([api(request),api(request)]);
+  assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
+  const after=await read();
+  assert.deepEqual(after.state,{...state,pins});
+  assert.notEqual(after.params.version,params.version);
+  assert.deepEqual(after.params,{...params,version:after.params.version});
+  assert.equal(ctx.find(a,id).squad.recruitment.pins,undefined);
+  assert.throws(()=>ctx.act(a,'squadDraft',params,id));
+  ctx.act(a,'squadDraft',after.params,id);
+  assert.equal((await api({...request,version:after.params.version})).status,409);
+  assert.equal(ctx.find(a,id).squad.recruitment.pins,undefined);
+});
+test('the full draft search ranks only shown attributes and honours both spending limits',()=>{
+  const pool=draw('directory');
+  const layout={slots:pool.map(t=>t[0][0].position),xi:Array.from({length:11},(_,i)=>i)};
+  const picks=preset('finish'),data={pool,layout,picks,pins:[0,161]};
+  const copy=structuredClone(data);
+  const all=poolRows(data);
+  assert.equal(all.length,162);
+  assert.equal(new Set(all.map(r=>r.key)).size,162);
+  assert.equal(all.filter(r=>r.selected).length,18);
+  assert.deepEqual(poolRows(data,{pinned:true}).map(r=>r.key).sort((a,b)=>a-b),[0,161]);
+  const fw=poolRows(data,{position:'FW',fee:'300000',sort:'finishing'});
+  assert.equal(fw.length,4);
+  assert.ok(fw.every((r,i)=>r.role==='Poacher' && (!i||fw[i-1].rank>=r.rank)));
+  assert.deepEqual(poolRows(data,{sort:'constructor'}),[]);
+  assert.equal(poolRows(data,{query:fw[0].name}).length,1);
+  assert.equal(poolRows(data,{fits:true,fee:'300000'}).length,6);
+  for(const row of all){
+    assert.equal(row.canPick,!!choose(picks,row.i,row.n));
+    assert.equal(row.attributes,undefined);
+  }
+  assert.deepEqual(data,copy);
+});
 test('draft cannot be reset, overdrawn, edited by another session or activated through a free squad',async t=>{
   const {ctx,store,wallet,payer,id,team,api,read}=league(t);
   assert.throws(()=>store.division({wallet,payer}));
@@ -82,6 +127,16 @@ test('draft cannot be reset, overdrawn, edited by another session or activated t
   const responses=await Promise.all([api(game),api(game)]);
   assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
   const after=await read();
+  const {appearances,shots}=after.state.game;
+  const trial=squad(poolFor(pool,pair),after.state.game.picks);
+  assert.ok(appearances.length>=11&&appearances.length<=16);
+  assert.equal(new Set(appearances.map(p=>p.playerId)).size,appearances.length);
+  assert.equal(appearances.reduce((n,p)=>n+p.shots,0),shots[0]);
+  for(const line of appearances){
+    assert.ok(trial.some(p=>p.id===line.playerId));
+    assert.deepEqual(Object.keys(line).sort(),['assists','chancesCreated','goals','minutes','playerId','rating','regains','saves','shots']);
+    assert.ok(Number.isFinite(line.rating)&&line.rating>=0&&line.rating<=10);
+  }
   assert.equal((await api({...game,version:after.params.version})).status,409);
   assert.deepEqual((await read()).state.game,after.state.game);
   const {params:final}=await (await api({club:id,version:after.params.version,action:select})).json();
@@ -92,6 +147,28 @@ test('draft cannot be reset, overdrawn, edited by another session or activated t
   assert.ok(active.players.every(p=>!p.grantClaimBB && p.kind==='club-bound'));
   assert.equal(active.recruitment.expiredBB,budget);
   assert.equal((await api()).status,409);
+});
+
+test('the season badge is a fixed design in the signed offer, separate from the pool, forecast and cost',async t=>{
+  const {ctx,api,id,read}=league(t);
+  const initial=await read(),version=initial.params.version;
+  const change=badge=>({club:id,version,action:{type:'badge',badge}});
+  for(const bad of ['constructor','<svg onload=alert()>','Alder Town',null,['Blue moon']]){
+    assert.equal((await api(change(bad))).status,409);
+  }
+  assert.equal((await api(change('Blue moon'),addr(b))).status,403);
+  assert.equal((await api(change('Blue moon'))).status,200);
+  const after=await read();
+  assert.deepEqual(after.pool,initial.pool);
+  assert.deepEqual(after.state.picks,initial.state.picks);
+  assert.equal(after.params.spendBB,initial.params.spendBB);
+  assert.equal(after.params.badge,'Blue moon');
+  assert.notEqual(after.params.offer,initial.params.offer);
+  assert.equal((await api(change('Red sails'))).status,409);
+  assert.throws(()=>ctx.act(a,'squadDraft',{...after.params,badge:'Red sails'},id));
+  ctx.act(a,'squadDraft',after.params,id);
+  ctx.restart();
+  assert.equal(ctx.find(a,id).squad.recruitment.badge,'Blue moon');
 });
 
 test('owner signs exact offer once, grants stay with paid recruits and cannot issue sale authority',async t=>{

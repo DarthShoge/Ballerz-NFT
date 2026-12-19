@@ -18,10 +18,13 @@
 <div class="heading"><div><small>Coast League &nbsp; / &nbsp; Founding squad</small><h1>Recruit your squad</h1></div>
 <div class="budget"><div><strong id="remaining"></strong> left <span id="stars"></span></div><div id="meter"></div></div></div>
 <p class="blurb">Spend up to <b>1,000,000 test BB</b> on 18 players. Select a shirt to compare recruits. Standard players are free. Unused funds expire when you sign.</p>
+<details id="colours"><summary><span id="badge-preview"></span><b id="badge-name"></b> · Choose your badge</summary>
+<div id="badge-options" role="group" aria-label="Club badge"></div>
+<p>Your badge follows the squad for this season. It has no effect on skills or cost.</p></details>
 <div class="actions">
 <label>Formation <select id="shape" aria-label="Formation"><option>4-4-2</option><option>4-3-3</option><option>4-2-3-1</option></select></label>
 <label>Start from <select id="preset" aria-label="Start from"><option value="" disabled>Custom XI</option><option value="free">Free squad</option><option value="finish">Attack first</option><option value="spread">Spread the budget</option><option value="back">Defence first</option></select></label>
-<button id="undo" disabled>Undo</button>
+<button id="undo" disabled>Undo</button><button id="browse">Browse 162 players</button>
 <button id="exhibit">Exhibition · 1 left</button><button id="review" class="go">Review squad →</button></div>
 <div class="row notes"><p id="advice"></p><p id="save" role="status"></p></div>
 
@@ -41,6 +44,7 @@
 <h2 id="position"></h2>
 <p class="intro">Pick a tier, then compare three players. Changing your pick returns its cost.</p>
 <div id="tiers"></div>
+<div id="incumbent"></div>
 <div id="shortlist"></div>
 <p class="story" id="hint" aria-live="polite"></p>
 </section>
@@ -49,6 +53,7 @@
 <p>Attributes are out of 100. Potential is a forecast out of 1,000. Two starred positions get the highest potential band. Free players stay club-bound. Paid players carry a treasury claim equal to their signing cost. This demo issues no tradeable titles.</p>
 <p>No wallet funds are spent. Only the league draw and round results receive Devnet receipts.</p></footer>
 </main>
+<dialog id="directory" aria-labelledby="pool-title"></dialog>
 <dialog id="exchange" aria-labelledby="swapTitle">
 <small>One swap per draft</small><h2 id="swapTitle">Move high potential</h2>
 <p>Swap future potential across two shortlists. Names, ages, skills and costs stay the same. The new ranges apply to all three tiers.</p>
