@@ -103,7 +103,8 @@ test('scheduled kickoff keeps the last valid pre-deadline sheet and resolves onc
     await playDueFixtures(db, kickoffAt + 720_000);
     const {data: completed} = await call(db, path, {token: away, time: kickoffAt + 720_000});
     assert.ok(completed.result.events.length > 0);
-    assert.deepEqual(completed.plans, [revised, awayPlan]);
+    assert.deepEqual(completed.plans, [{xi:revised.xi,formation:revised.formation}, awayPlan]);
+    assert.deepEqual((await call(db,path,{token:home,time:kickoffAt+720_000})).data.plans[0],revised);
     await playDueFixtures(db, kickoffAt + day);
     assert.deepEqual((await call(db, path, {token: home, time: kickoffAt + day})).data.result, completed.result);
   } finally {
@@ -166,7 +167,11 @@ test('playtest time controls start a prepared fixture early and stop at halftime
     assert.equal(live.halfTimeUntil, time + 60_000);
     const guest = await call(db, path, {token: away, time, playtest: true});
     assert.equal(guest.data.playtestControls, undefined);
-    assert.deepEqual(guest.data.live, live);
+    const common=({teams,incidents,setPieces,...broadcast})=>broadcast;
+    assert.deepEqual(common(guest.data.live),common(live));
+    assert.equal(guest.data.live.teams[0].playerRoles,undefined);
+    assert.equal(live.teams[1].playerRoles,undefined);
+    assert.deepEqual(guest.data.live.teams.map(t=>t.players.map(p=>p.id)),live.teams.map(t=>t.players.map(p=>p.id)));
     const resumed = (await order('fast-forward')).data.live;
     assert.equal(resumed.period, 2);
     assert.ok(resumed.elapsed < 60);

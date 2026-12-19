@@ -32,7 +32,9 @@ export function moments(model){
   if(model.live || !Number.isFinite(result?.durationSeconds) || !Array.isArray(result.events) ||
     !Array.isArray(result.timeline))return [];
   const duration=result.durationSeconds;
-  const events=[...result.events,...result.timeline.filter(e=>highlights.has(e.type))]
+  const notes=new Map((model.tacticalNotes??[]).map(n=>[n.index,n.text]));
+  const released=result.timeline.map((e,i)=>e.type==='tactics'&&e.side===sides[side]&&notes.has(i)?{...e,text:notes.get(i)}:e);
+  const events=[...result.events,...released.filter(e=>highlights.has(e.type))]
     .filter(e=>valid(e,duration)&&Number.isFinite(e.minute)).sort(order);
   const score=[0,0];
   const requests=new Map();
