@@ -169,9 +169,10 @@ const server = http.createServer(async (req, res) => {
       res.end(await response.text());
       return;
     }
-    let path=url.pathname==='/'?'/index.html':url.pathname;
+    let path=['/','/desk.html'].includes(url.pathname)?'/index.html':url.pathname;
     // Preserve match and invitation links issued before manager home.
     if(path==='/index.html' && url.searchParams.has('fixture'))path='/practice.html';
+    if(recruitment && path==='/index.html')path='/desk.html';
     if(!session && !entryAssets.has(path)){
       if(!path.endsWith('.html')){res.writeHead(401).end();return;}
       path='/sign-in.html';
@@ -182,7 +183,10 @@ const server = http.createServer(async (req, res) => {
     if(session && asset.type==='text/html' && path!=='/sign-in.html'){
       const {wallet,expires}=session;
       const local=['/index.html','/club.html','/squad.html','/role-planner.html','/market.html','/matches.html'].includes(path);
-      const bar='<link rel="stylesheet" href="/session.css"><script type="module" src="/session.js"></script></head>'+
+      const coast=recruitment && ['/desk.html','/division.html','/club.html','/squad.html','/role-planner.html',
+        '/weekly.html','/market.html','/matches.html','/recruit.html','/practice.html'].includes(path);
+      const shell=coast?'<link rel="stylesheet" href="/club-shell.css"><script type="module" src="/club-shell.js"></script>':'';
+      const bar='<link rel="stylesheet" href="/session.css"><script type="module" src="/session.js"></script>'+shell+'</head>'+
         '<body data-wallet="'+wallet+'" data-expires="'+expires+'"><aside id="wallet-session">'+
         (division?'<a href="/division.html" id="division-link">Devnet league</a>':'')+
         '<span>'+(local?'Local test':'Devnet')+'</span><span title="'+wallet+'">'+wallet.slice(0,5)+'…'+wallet.slice(-5)+'</span>'+
