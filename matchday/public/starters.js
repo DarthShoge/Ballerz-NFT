@@ -18,6 +18,12 @@ export function squadPanel(c,now,{el,p,button,details,date,sign}){
     return details(title,...players.map(x=>row(x,action?.(x))));
   }
   box.append(el('h3',t.active?'First team':'Choose your first squad'));
+  if(t.recruitment?.pending){
+    box.append(p('Spend up to 1,000,000 test BB on 18 players. The treasury has first claim on grant-funded purchases.'),
+      Object.assign(el('a','Open recruitment'),{href:'/recruit.html'}));
+    return box;
+  }
+  if(t.recruitment)box.append(p('Recruitment closed · '+bb(t.recruitment.spentBB)+' spent · '+bb(t.recruitment.expiredBB)+' expired.'));
   if(!t.active && !g?.neutral){
     box.append(p('Start with 18 free players and 12 academy reserves. They stay with your club and have no wages or resale value.'));
     if(owner)box.append(button('Use free squad',()=>send('squadFree',{offer:t.free})));

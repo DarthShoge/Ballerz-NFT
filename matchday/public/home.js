@@ -41,6 +41,8 @@ function render(data){
     result:['Match complete','Your latest match against '+sheet?.opponent+' has finished.','View result'],
     active:['First team','Review your players, academy reserves and upcoming matches.','Manage squad']
   };
+  const recruiting=team?.recruitment?.pending && state==='choose';
+  if(recruiting)instructions.choose=['Coast League','Build your squad with 1,000,000 test BB. Your choices save automatically.','Resume recruitment'];
   const league=$('division-link') && team?.active && !c.frozen;
   const [label,guide,action]=league?['Coast League','Your league is saved on this computer. View the table and play your next match.','Open Devnet league']:instructions[state];
   const squadNav=document.querySelector('.club-nav a[data-team]');
@@ -50,7 +52,7 @@ function render(data){
   $('role').textContent=[label,tag].filter(Boolean).join('  /  ');
   $('identity').textContent=title;
   $('guidance').textContent=guide;
-  $('next').href=league?'/division.html':url;
+  $('next').href=league?'/division.html':recruiting?'/recruit.html':url;
   $('next').textContent=action;
   $('next').setAttribute('aria-label',action);
   $('switch').replaceChildren();
@@ -68,7 +70,7 @@ function render(data){
     const pending=state==='review',reserved=state==='reserved';
     row(summary,'01   Choose a name',pending?'Open your reservation to review a different name or wait for a decision.':reserved?'Reserved until '+deadline:'Use a suggestion or enter your own.');
     row(summary,'02   Register your club',reserved?'Ready for your signature.':'Confirm the reservation with your connected wallet.');
-    row(summary,'03   Pick your squad','Prepare your first team for the opening cup.');
+    row(summary,'03   Pick your squad',$('division-link')?'Prepare your first team for the Coast League.':'Prepare your first team for the opening cup.');
   }else{
     if(team && !c.frozen){
       const match=resumeFriendly(c.matches);

@@ -61,11 +61,14 @@ function render(data){
     $('guide').textContent=guide;
   }
   if(!club){
-    lead('Step 1 of 2','Register your club','Choose a new name, reserve it and sign the registration in Solflare. Your place in the draw is saved.');
+    lead('Step 1 of 2','Register your club',data.recruitment?'Choose a name, register in Solflare, then recruit 18 players with 1,000,000 test BB. Your season waits for you.':'Choose a new name, reserve it and sign the registration in Solflare. Your place in the draw is saved.');
     action.append(link('Choose a name','/club.html#registration'));
   }else if(club.frozen){
     lead('Club office',club.name,'Resolve the pending change before selecting a team.');
     action.append(link('Check club',destination(club)));
+  }else if(!club.active && data.recruitment){
+    lead('Step 2 of 2 · Recruitment',club.name,'Choose your 18 players. Your recruitment allowance is 1,000,000 test BB.');
+    action.append(link('Resume recruitment','/recruit.html'));
   }else if(!club.active){
     lead('Step 2 of 2',club.name,'Choose “Use free squad” to activate your players. Return via Devnet league at the top of the page.');
     action.append(link('Choose your squad',destination(club,'squad')));

@@ -1,4 +1,5 @@
 import {shape,digest} from './starter-stock.js';
+import {friendlyAttributes} from './friendly-ratings.js';
 import {requireClub as check} from './club-names.js';
 import {matchTeams,clubs} from './football.js';
 import {simulateMatch} from './match-engine.js';
@@ -31,9 +32,9 @@ export function allowance(registered,absence,used,required=shape){
 }
 export function matchPlayer(p,i){
   const template=clubs[0].squad.find(x=>x.position===p.position);
-  const attributes={};
+  const attributes=p.draftAttributes?friendlyAttributes(p):{};
   const strength=p.kind==='stand-in'?1:Math.max(2,Math.round(p.ability/30));
-  for(const [k,v] of Object.entries(template.attributes)){
+  if(!p.draftAttributes)for(const [k,v] of Object.entries(template.attributes)){
     attributes[k]=p.kind==='stand-in'?1:Math.max(1,Math.min(20,Math.round(v*strength/14)+(p.profile===k?2:0)+Math.trunc((p.skillGains?.[k]??0)/1000)));
   }
   return {id:p.id,name:p.name,number:i+1,position:p.position,attributes,

@@ -10,7 +10,9 @@ export function officeIdentity(db){
   const retired=db.prepare('SELECT 1 FROM career_year_ends WHERE mint=? AND retired=1');
   const pending=db.prepare('SELECT 1 FROM prospect_issues WHERE mint=? AND slot IS NULL');
   return player=>{
-    const bound=player.kind==='club-bound';
+    // A Coast demo contract has a local sporting ID only. Never substitute
+    // this ID for a mint in delivery, title or transfer checks.
+    const bound=player.kind==='club-bound' || (player.kind==='coast-grant' && !player.mint);
     const mint=bound?player.id:player.mint;
     if(!mint || (!bound && !delivery.get(mint,player.id)))return {reason:'Delivery pending'};
     if(retired.get(mint))return {reason:'Retired'};

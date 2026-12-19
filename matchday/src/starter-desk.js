@@ -1,9 +1,10 @@
 import {clubReports} from './club-reports.js';
+import {recruitment,signDraft,startDraft,resaleExamples} from './coast-recruitment.js';
 import {playerMoves} from './player-moves.js';
 import {tactics} from './football.js';
 import {validPlan} from '../public/club-plan.js';
 import {formationSlots,formations} from './match-formations.js';
-import {randomBytes} from 'node:crypto';
+import {randomBytes,randomInt} from 'node:crypto';
 import {PublicKey} from '@solana/web3.js';
 import {stock,clubStock,digest,draw,drawWinner,replace,quote} from './starter-stock.js';
 import {rateSquad} from './friendly-ratings.js';
@@ -27,6 +28,8 @@ const key=s=>typeof s==='string' && new PublicKey(s).toBase58()===s && s!==Strin
 export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
   db.exec(`
     CREATE TABLE IF NOT EXISTS starter_teams(club TEXT PRIMARY KEY, doc TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS coast_intake(id INTEGER PRIMARY KEY CHECK(id=1), season TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS coast_development(player TEXT PRIMARY KEY, ceiling INTEGER NOT NULL CHECK(ceiling BETWEEN 0 AND 1000));
     CREATE TABLE IF NOT EXISTS starter_rounds(id TEXT PRIMARY KEY, doc TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS starter_games(id TEXT PRIMARY KEY, doc TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS starter_due ON starter_games(json_extract(doc,'$.deadline'))
@@ -51,6 +54,8 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     if(prior)return prior;
     check(club(id));
     const t={id,version:0,roster:clubStock(id),academy:clubStock(id,true),absence:{},usage:{},history:[]};
+    const intake=one('SELECT season FROM coast_intake WHERE id=1');
+    if(intake)t.recruitment=startDraft(intake.season);
     save(t);return t;
   }
   function putGame(g){
@@ -157,6 +162,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
   function friendly(id,fixture){
     moves.requireClear(id);
     const t=ensure(id);
+    check(!t.recruitment || t.active,'Use the draft exhibition before signing your team.');
     const {roster,absence}=readRoster(t,clock());
     const saved=t.rolePlan;
     if(saved && validPlan(profiles(roster),saved,formations,tactics)){
@@ -203,8 +209,10 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const proposed=r?pack(t):catalogue.squads[0];
     const {roster}=readRoster(t,clock());
     const players=profiles(roster);
+    for(const player of players)if(player.kind==='coast-grant')player.resale=resaleExamples(player.grantClaimBB);
     const rolePlan=t.rolePlan && validPlan(players,t.rolePlan,formations,tactics)?t.rolePlan:null;
     const data={version:String(t.version),active:!!t.active,players,academy:t.academy,
+      ...(t.recruitment && {recruitment:t.recruitment.receipt??{pending:true}}),
       rolePlan,planStale:!!t.revisitPlan || (!!t.rolePlan && !rolePlan),
       incoming:incomingStatus(db,t.id,clock()).status,
       legal:legalXI(t.roster),projected:legalXI(t.roster.filter(p=>!t.retiring?.includes(p.id))),
@@ -230,6 +238,16 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const t=ensure(c.id),r=round(t.round),now=clock();
     moves.requireClear(t.id);
     check(p.version===String(t.version) && !c.pending,'Refresh your squad before signing.');
+    if(action==='squadDraft'){
+      check(owner && t.recruitment && t.recruitment.season===one('SELECT season FROM coast_intake WHERE id=1')?.season);
+      signDraft(t,p,now);
+      // Draw once inside the signed transaction. Never expose the actual
+      // development limit in profiles, terms, match sheets or public memos.
+      const insert=db.prepare('INSERT INTO coast_development VALUES(?,?)');
+      for(const player of t.roster)insert.run(player.id,randomInt(player.range[0],player.range[1]+1));
+      save(t);return;
+    }
+    check(!t.recruitment || t.active,'Recruit and sign your squad first.');
     if(action==='squadPlan'){
       const plan={formation:p.formation,tactic:p.tactic,xi:p.xi.split(','),promises:p.promises};
       check(t.active && validPlan(profiles(readRoster(t,now).roster),plan,formations,tactics),
@@ -524,7 +542,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
       !t.approved.recheck && receipts?.length===18 && receipts.every(x=>x.title && x.wage);
     const approved=delivered?pack(t):[];
     const original=delivered && t.approved.order===digest(t.round,t.id,approved);
-    return squad.players.filter(p=>p.mint && !p.unavailable && !t.retiring?.includes(p.id) &&
+    return squad.players.filter(p=>p.kind!=='coast-grant' && p.mint && !p.unavailable && !t.retiring?.includes(p.id) &&
       p.mint===p.trainingId && p.kind!=='club-bound' && (p.arrival?moves.acquired(id,p,group):
         original && approved.some(x=>x.id===p.id && x.mint===p.mint && x.name===p.name &&
           x.fee===p.fee && x.wage===p.wage && x.position===p.position)));
@@ -542,7 +560,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
   }
   function marketTitle(id,player){
     const p=read(id)?.roster.find(p=>p.id===player);
-    check(p?.mint && p.kind!=='club-bound' && p.mint===title(player),'Club-bound players cannot be sold or loaned.');
+    check(p?.mint && p.kind!=='coast-grant' && p.kind!=='club-bound' && p.mint===title(player),'A verified tradeable title is required.');
     return p.mint;
   }
   function due(){
@@ -570,5 +588,6 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     }
     db.prepare('DELETE FROM starter_games WHERE id=?').run(g.id);
   }
-  return {reports,moves,admin,sign,view,friendly,ensure,rotate,payment,marketPlayers,marketTitle,transferBasis,due,league:{assign,release,play,open,publish}};
+  return {reports,moves,admin,sign,view,friendly,ensure,rotate,payment,marketPlayers,marketTitle,transferBasis,due,
+    draft:(id,body)=>recruitment(ensure(id),body,save),league:{assign,release,play,open,publish}};
 }

@@ -28,10 +28,12 @@ if(divisionDir || divisionWallet){
     process.env.BALLERZ_LISTING_SPONSOR || (process.env.HOST || '127.0.0.1')!=='127.0.0.1')
     throw Error('Use an isolated loopback division with a dedicated directory and manager.');
 }
-const fixtureFile = divisionDir?join(divisionDir,'division.sqlite'):
+const recruitment=process.env.BALLERZ_COAST_RECRUITMENT==='1';
+if(recruitment && !divisionDir)throw Error('Recruitment requires an isolated Coast League.');
+const fixtureFile = divisionDir?join(divisionDir,recruitment?'recruitment.sqlite':'division.sqlite'):
   process.env.FIXTURE_DB || fileURLToPath(new URL('fixtures.sqlite', dataDir));
 const db = openStore(fixtureFile);
-const division=divisionDir && db.division({wallet:divisionWallet,payer:readDemoKey(divisionDir,'payer'),
+const division=divisionDir && db.division({wallet:divisionWallet,recruitment,payer:readDemoKey(divisionDir,'payer'),
   rpc:new Connection('https://api.devnet.solana.com',{commitment:'finalized',disableRetryOnRateLimit:true})});
 if(division){
   const publish=()=>division.publish().catch(()=>console.warn('Division receipt pending. Will reconcile on Devnet.'));
@@ -133,7 +135,7 @@ const server = http.createServer(async (req, res) => {
       const headers=new Headers(req.headers);
       headers.delete('cookie');
       const request = new Request(url, {method:req.method, headers, body: parts.length ? Buffer.concat(parts) : undefined});
-      if(url.pathname==='/api/division'){
+      if(url.pathname==='/api/division' || url.pathname==='/api/division/draft'){
         if(!division){res.writeHead(404).end();return;}
         const reply=await division.api(request,session);
         res.writeHead(reply.status,Object.fromEntries(reply.headers)).end(await reply.text());

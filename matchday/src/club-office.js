@@ -25,6 +25,7 @@ const fields={
   friendlyInvite:['opponent','handle','revision'],
   friendlyAccept:['opponent','handle','revision','ticket'],friendlyDismiss:['opponent','handle','revision','ticket'],
   squadPlan:['version','formation','tactic','xi','promises'],
+  squadDraft:['version','season','formation','spendBB','unusedBB','players','offer'],
   scout:['mint'],squadTactics:['version','fixture','xi','formation','tactic'],
   qualifierSheet:['version','fixture','xi','tactic'],squadFree:['version','offer'],squadSheet:['version','fixture','xi'],squadPromote:['version','player'],
   squadKeep:['version','round'],squadBid:['version','round','option','out','terms'],
@@ -375,6 +376,8 @@ export function clubOffice(db,clock=Date.now,treasury){
   }
   function team(id,w,creating=false){
     const c=typeof id==='string' && club(id);
+    if(creating && c && one(`SELECT 1 FROM starter_teams WHERE club=? AND
+      json_extract(doc,'$.recruitment') IS NOT NULL AND json_extract(doc,'$.active') IS NOT 1`,id))return null;
     if(w && c && (!creating || !c.pending) && (w===c.owner || w===c.manager))return {name:c.name,shortName:c.handle.slice(0,3).toUpperCase()};
     return null;
   }

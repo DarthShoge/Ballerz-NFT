@@ -79,8 +79,13 @@ function showProfile(){
   const stat=(name,value)=>info.append(el('dt',name),el('dd',value));
   stat('Current ability',p.ability+' / 1,000');
   stat('Scouted potential',p.range.join('–'));
+  if(p.draftAttributes){
+    stat('Speciality',p.profile);
+    stat('Recruitment cost',number(p.recruitmentBB)+' test BB');
+  }
   stat('Annual wage',number(p.wage)+' test BB');
-  if(p.fee)stat('Signing fee',number(p.fee)+' test BB');
+  if(p.grantClaimBB)stat('Treasury claim',number(p.grantClaimBB)+' test BB');
+  else if(p.fee)stat('Signing fee',number(p.fee)+' test BB');
   const plan=club.squad.rolePlan;
   if(plan){
     stat('Saved '+plan.formation,plan.xi.includes(p.id)?'Starting XI':'Reserve');
@@ -88,7 +93,17 @@ function showProfile(){
   }
   const sale=club.market?.sales.find(o=>o.player===p.id);
   if(sale)stat('Transfer listing',sale.selected?'Buyer selected':sale.responses?sale.responses+' interested':'Open');
-  box.append(info,el('small',p.kind==='club-bound'?'Club-bound · No transfer or loan':'Tradeable title · Subject to registration checks'));
+  box.append(info,el('small',p.grantClaimBB?'Startup grant · Demo registration only':p.kind==='club-bound'?'Club-bound · No transfer or loan':'Tradeable title · Subject to registration checks'));
+  if(p.resale){
+    const details=el('details','');
+    details.append(el('summary','How much would my club keep on resale?'));
+    for(const {price,independent:s,connected} of p.resale){
+      details.append(el('p','Sale at '+number(price)+' BB · Treasury '+number(s.recovered)+' · Club '+number(s.sellerProceeds)));
+      if(s.writtenOff)details.append(el('p','Independent buyer · '+number(s.writtenOff)+' BB written off without debt or a ban. Connected buyer · '+number(connected.carried)+' BB follows the player.'));
+    }
+    details.append(el('p','A sale never refills your grant. Wages remain due separately. Suspected collusion requires review and an appeal route.'));
+    box.append(details);
+  }
   const bar=document.createElement('div');bar.className='squad-tools';
   if(club.squad.active && p.trainingId)bar.append(link('Train this player',trainingPath(club.id,p.trainingId),true));
   if(club.squad.active)bar.append(link('Plan role',plannerPath(club.id,p.id)),link('Transfer status',marketPath(club.id,p.id)));
@@ -100,10 +115,10 @@ function showProfile(){
     for(const [skill,score] of Object.entries(p.attributes)){
       const dd=document.createElement('dd'),meter=document.createElement('meter');
       meter.min=0;meter.max=20;meter.value=score;meter.setAttribute('aria-hidden','true');
-      dd.append(meter,String(score));
+      dd.append(meter,String(p.draftAttributes?Math.round(score*5):score));
       stats.append(el('dt',pretty(skill)),dd);
     }
-    box.append(el('h3','Match attributes'),el('small','Out of 20 · Current training included'),stats);
+    box.append(el('h3','Match attributes'),el('small','Out of '+(p.draftAttributes?100:20)+' · Current training included'),stats);
     for(const [skill,gain] of Object.entries(p.skillGains??{})){
       box.append(el('p',pretty(skill)+' · '+(gain/1000).toFixed(3)+' points from focused training'));
     }
