@@ -185,16 +185,17 @@ function render(){
     available<costs[tier]?'You need '+money(costs[tier]-available)+' more. Choose a cheaper player elsewhere or change tier.':
     'Figures show each skill out of 100 and the difference from '+p.name+'. Compare '+label(p.keys[0]).toLowerCase()+' and '+label(p.keys[1]).toLowerCase()+' before changing your pick.';
 }
+function inspect(i,n){
+  slot=i;tier=Math.floor(n/3);render();
+  const card=$('shortlist').children[n%3];
+  card.focus({preventScroll:true});
+  card.scrollIntoView({block:'center'});
+}
 $('top').onclick=()=>$('pitch').scrollIntoView({block:'center'});
 const directory=explorePool($('directory'),{
   read:()=>({pool:poolFor(state.swap),picks:state.picks,pins:state.pins??[],layout:lineup(state.shape)}),
   save:pins=>commit({type:'shortlist',pins}),
-  inspect:(i,n)=>{
-    slot=i;tier=Math.floor(n/3);render();
-    const card=$('shortlist').children[n%3];
-    card.focus({preventScroll:true});
-    card.scrollIntoView({block:'center'});
-  }
+  inspect
 });
 $('browse').onclick=()=>{if(!busy)directory();};
 $('preset').onchange=e=>select(preset(e.target.value,state.shape));
@@ -241,16 +242,44 @@ function showExhibition(){
   const report=game;
   const squadForGame=squad(poolFor(null),game.picks);
   const changed=game.shape!==state.shape||String(game.picks)!==String(state.picks);
-  out.replaceChildren(el('h3','Full time · '+(report.score?.join(' – ')??'Abandoned')),
+  out.replaceChildren(el('h3',(report.kind?'Abandoned · ':'Full time · ')+(report.score?.join(' – ')??'No score')),
     el('p',tactics[game.tactic]+' · '+money(spent(game.picks))+' spent · Exhibition played'),
     el('p','Shots '+report.shots.join(' – ')+' · Expected goals '+report.xg.map(n=>n.toFixed(2)).join(' – ')),
-    el('p',changed?'You’ve changed the draft since kick-off. This report shows the original XI.':'Starting XI at kick-off'),
-    el('p',lineup(game.shape).xi.map(i=>squadForGame[i].name).join(' · ')));
+    el('p',changed?'You’ve changed the draft since kick-off. This report shows the original XI.':'Starting XI at kick-off'));
+  const {xi,slots,bench}=lineup(game.shape);
+  if(!report.appearances){
+    out.append(el('p',xi.map(i=>squadForGame[i].name).join(' · ')));
+    return;
+  }
+  out.append(el('p','Trial ratings out of 10. These minutes do not count towards promises or the league. Select a name to compare alternatives without changing your picks.'));
+  const lines=el('div','','exhibition-lines');
+  for(const i of [...xi,...bench]){
+    const p=squadForGame[i],r=report.appearances.find(a=>a.playerId===p.id);
+    if(i===bench[0])lines.append(el('h3','Substitutes'));
+    const row=el('button'),info=el('span');
+    info.append(el('b',slots[i]+' · '+p.name),el('span',money(p.cost)+(game.picks[i]!==state.picks[i]?' · Replaced in draft':'')));
+    if(r){
+      const count=(n,word)=>n+' '+word+(n===1?'':'s');
+      const detail=p.position==='GK'?count(r.saves,'save'):p.position==='DF'?count(r.regains,'regain'):
+        p.position==='MF'?count(r.chancesCreated,'chance')+' created':count(r.shots,'shot');
+      info.append(el('span',r.minutes+' min · '+detail+
+        (r.goals?' · '+count(r.goals,'goal'):'')+(r.assists?' · '+count(r.assists,'assist'):'')));
+    }
+    row.type='button';
+    row.append(portrait(p.id),info,el('b',r?r.rating.toFixed(1):'Unused'));
+    row.onclick=()=>{$('friendly').close();inspect(i,game.picks[i]);};
+    lines.append(row);
+  }
+  out.append(lines);
 }
 $('exhibit').onclick=()=>{showExhibition();$('friendly').showModal();};
 $('kick').onclick=async()=>{
   $('kick').disabled=true;
-  if(await submitDialog('friendly',{type:'play',tactic:$('style').value}))showExhibition();
+  if(await submitDialog('friendly',{type:'play',tactic:$('style').value})){
+    showExhibition();
+    const result=$('report').querySelector('h3');
+    result.tabIndex=-1;result.focus();$('friendly').scrollTop=0;
+  }
   $('kick').disabled=false;
 };
 

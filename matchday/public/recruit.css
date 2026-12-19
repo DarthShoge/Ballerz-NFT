@@ -195,3 +195,11 @@ select:disabled{opacity:.62;cursor:default}
  .candidate-buttons button{flex:1}
  .actions #browse{grid-column:1/-1}
 }
+.exhibition-lines button{display:grid;grid-template-columns:40px 1fr auto;gap:10px;width:100%;padding:10px 0;align-items:center;text-align:left;background:transparent;color:inherit;border:0;border-top:1px solid #c4cab7;white-space:normal;line-height:1.45}
+.exhibition-lines button:hover,.exhibition-lines button:focus-visible{background:#eff5d9}
+.exhibition-lines button>span{display:grid;font-size:13px;font-weight:400}
+.exhibition-lines button>span b{font-size:15px}
+.exhibition-lines .player-art{width:40px;height:46px}
+.exhibition-lines button>b{background:#e6ebd9;padding:4px;border-radius:3px;font-variant-numeric:tabular-nums}
+.exhibition-lines h3{margin:14px 0 6px}
+#friendly .actions{position:sticky;bottom:0;background:#fffdf5;padding-block:8px}

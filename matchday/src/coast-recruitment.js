@@ -38,8 +38,12 @@ function exhibition(t,players,tactic){
   const away={id:'exhibition',name:'Harbour Vale',friendlyMovement:2,squad:recruitedOpponent('exhibition',7)};
   let seed=randomBytes(4).readUInt32LE();
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  const {score,stats,kind}=simulateMatch(matchTeams([plan(t,players,tactic),defaultPlan(away,'4-4-2','wing')],[home,away]),random);
-  return {score,kind,shots:stats.shots,xg:stats.xg,tactic,shape:t.recruitment.shape,picks:t.recruitment.picks};
+  const {score,stats,kind,performances}=simulateMatch(matchTeams([plan(t,players,tactic),defaultPlan(away,'4-4-2','wing')],[home,away]),random);
+  // Only actual appearances for the trial squad. Never append to league form,
+  // development, promise evidence, appearance payments or the receipt queue.
+  const appearances=performances[0].map(({playerId,minutes,rating,shots,goals,assists,saves,regains,chancesCreated})=>
+    ({playerId,minutes,rating,shots,goals,assists,saves,regains,chancesCreated}));
+  return {score,kind,shots:stats.shots,xg:stats.xg,tactic,shape:t.recruitment.shape,picks:t.recruitment.picks,appearances};
 }
 // Called only inside the manager's isolated season transaction. No roster,
 // costs, skill values, match results or seeds are accepted from the browser.
