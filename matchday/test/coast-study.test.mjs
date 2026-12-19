@@ -22,6 +22,7 @@ test('Coast study reproduces a live game with the same coach, substitutions, rol
 });
 test('the matched control uses the same opening style and an equal number of matches per preset',()=>{
   assert.throws(()=>study({runs:0}));
+  assert.throws(()=>study({rotate:true,peers:true}));
   const sample=study({peers:true});
   const all=sample.groups.all;
   assert.equal(all.games+all.abandoned,108);
@@ -30,6 +31,15 @@ test('the matched control uses the same opening style and an equal number of mat
     const group=sample.groups['template/'+type];
     assert.equal(group.games+group.abandoned,27);
   }
+});
+test('rotating opponents cover all nine shape pairs with no manager changes when disabled',()=>{
+  const s=study({rotate:true,noCoach:true});
+  const rows=Object.entries(s.groups).filter(([name])=>name.startsWith('shapes/'));
+  assert.equal(rows.length,9);
+  for(const [,r] of rows)assert.equal(r.games+r.abandoned,12);
+  assert.equal(s.noCoach,true);
+  assert.equal(s.rotate,true);
+  assert.equal(s.peers,false);
 });
 test('paired summaries preserve manager perspective and exclude abandoned matches from scoreless draws',()=>{
   const total={games:0,abandoned:0,blank:0,points:0,ballInPlaySeconds:0,score:[0,0],shots:[0,0],
