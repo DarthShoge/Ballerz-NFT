@@ -13,6 +13,7 @@ import { loanApi, openLoanDesk } from './src/loan-desk.js';
 import { buyerReviewApi } from './src/buyer-review.js';
 import { walletAccess } from './src/wallet-access.js';
 import { readDemoKey } from './scripts/devnet-demo-key.mjs';
+import {coastRecovery} from './src/coast-recovery.js';
 
 const configuredEpoch = process.env.WORLD_START_UTC;
 const configuredStart = configuredEpoch === undefined ? null : Date.parse(configuredEpoch);
@@ -33,9 +34,16 @@ if(recruitment && !divisionDir)throw Error('Recruitment requires an isolated Coa
 const fixtureFile = divisionDir?join(divisionDir,recruitment?'recruitment.sqlite':'division.sqlite'):
   process.env.FIXTURE_DB || fileURLToPath(new URL('fixtures.sqlite', dataDir));
 const db = openStore(fixtureFile);
-const division=divisionDir && db.division({wallet:divisionWallet,recruitment,payer:readDemoKey(divisionDir,'payer'),
+const divisionPayer=divisionDir && readDemoKey(divisionDir,'payer');
+const recovery=recruitment && coastRecovery(divisionDir,divisionWallet,divisionPayer.publicKey.toBase58());
+const division=divisionDir && db.division({wallet:divisionWallet,recruitment,payer:divisionPayer,
+  recoveryStatus:recovery?recovery.status:null,
   rpc:new Connection('https://api.devnet.solana.com',{commitment:'finalized',disableRetryOnRateLimit:true})});
 if(division){
+  if(recovery){
+    await recovery.tick();
+    setInterval(()=>recovery.tick(),30000).unref();
+  }
   const publish=()=>division.publish().catch(()=>console.warn('Division receipt pending. Will reconcile on Devnet.'));
   publish();
   setInterval(publish,10000).unref();

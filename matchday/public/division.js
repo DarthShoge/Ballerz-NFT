@@ -3,6 +3,7 @@ import {destination} from './manager-context.js';
 import {squadPath} from './squad-links.js';
 import {crest} from './coast-badge.js';
 import {clubForm} from './coast-form.js';
+import {localTime} from './club-time.js';
 
 const $=id=>document.getElementById(id);
 const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
@@ -161,6 +162,15 @@ function render(data){
   $('season').hidden=false;
   if(saved.recruitment){
     calendar();
+    const copy=saved.recovery;
+    $('recovery').hidden=!copy;
+    if(copy){
+      const final=saved.receipts.filter(r=>r.slot).length;
+      const where=copy.at?'Last verified copy · '+localTime(copy.at)+' · '+(copy.round?'Round '+copy.round:'Preseason'):'Waiting for the first recovery copy.';
+      $('recovery').replaceChildren(el('strong','Local recovery'),el('p',where),
+        el('p',final+' of '+saved.receipts.length+' Devnet receipts finalized. Recovery copies stay on this computer.'));
+      if(copy.state==='warning')$('recovery').prepend(el('p','Recovery copy failed. Keep the original save and check local storage.'));
+    }
     if(change)followLink();else guide();
   }
 }

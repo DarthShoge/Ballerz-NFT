@@ -176,6 +176,7 @@ function rail(){
       item('Role planner','Check the XI and playing time',plannerPath(m.club.id)));
   }else week.append(item('Recruitment budget','1,000,000 test BB · Up to two cornerstones',m.href));
   const rail=group('rail',fixture(),result,form,week);
+  if(m.league.recovery?.state==='warning')rail.append(item('Check save recovery','The last recovery check failed. Keep your original save.','/division.html','Inbox'));
   rail.append(link('Open Devnet league','/division.html','league-link'));
   return rail;
 }

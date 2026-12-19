@@ -30,6 +30,16 @@ Run `node --test test/coast-recruitment.test.mjs test/devnet-division.test.mjs` 
 
 The required regression job also runs `node --test integration/manager-return.mjs integration/manager-week.mjs` for #235, #238 and the Coast subset of #244. These exercise separate appointments with revocation and a week of accelerated server restarts, 18 rounds and 19 distinct pending receipts offline. The second test controls the clock only in disposable processes and uses a new browser context at each return. A pass does not count as a human usability session or a public settlement.
 
+#### Local recovery for the recruitment week
+
+Your club saves to the live database as you play. Open **Coast League → Local recovery** to see the last checked copy and how many public receipts have finalized. A recent save can still have pending receipts. Keep playing from the same wallet and port after a normal restart.
+
+The recruitment server uses SQLite online backup at startup and checks for committed changes every 30 seconds. It keeps one rolling copy per UTC weekday under the private division directory in `recovery`. Each candidate must pass SQLite checks and agree with the assigned wallet, signer, season draw, completed results and receipt chain before replacing the corresponding copy. These local checks detect inconsistencies but cannot authenticate a compromised computer or prove public finality. A crash may lose changes since the last copy if the main database also fails.
+
+Treat the directory as private. It contains squad, session and signed transaction records. Keep it on a local disk outside synced or served directories with only the operator account able to write. No separate key files are copied. A warning leaves the original save in use. Check private disk space and permissions. Do not delete the live file, upload the database or start a second server from a snapshot.
+
+In case of corruption, stop the recruitment process, preserve the database and its WAL together with all recovery copies and investigate offline. Inspect a copy read-only. Compare its season, club, latest round, receipt hashes and signed bytes against retained records and every published signature on Devnet. Stop on gaps or unresolved signatures. Restoring older records could discard a signed submission and cause duplicate spending. Recovery never automatically rolls back the league, recreates a payer or resubmits a receipt. A verified operator restore remains a separate procedure.
+
 ### Division setup
 
 [Playtest #255](https://github.com/DarthShoge/Ballerz-NFT/issues/255) runs a private season for one manager on loopback. Set `BALLERZ_DIVISION_MANAGER` to the manager's **public** Solana address and `BALLERZ_DIVISION_DIR` to a private, persistent directory outside the checkout. Provision a dedicated low-balance Devnet test key as `payer.json` there. Never point this at a sponsor or personal wallet. Leave the fixture, loan operator and listing sponsor overrides unset. Start `node server.js` and visit `/division.html`. The optional `BALLERZ_PLAYTEST_CONTROLS=1` enables ten-minute jumps.

@@ -42,7 +42,7 @@ function simulate(world,game){
 }
 const mine=(world,round)=>world.games.find(g=>g.round===round && g.sides.includes(seat));
 
-export function devnetDivision(db,office,{wallet,payer,rpc,recruitment=false}){
+export function devnetDivision(db,office,{wallet,payer,rpc,recruitment=false,recoveryStatus}){
   const signer=payer.publicKey.toBase58();
   check(new PublicKey(wallet).toBase58()===wallet && wallet!==signer);
   const receipts=receiptQueue(db,payer,rpc);
@@ -86,6 +86,7 @@ export function devnetDivision(db,office,{wallet,payer,rpc,recruitment=false}){
     const current=mine(world,world.completed+1);
     const table=standings(world.order,world.games);
     const data={...world,club,table,signer,receipts:receipts.list(),fixture:current?.fixture};
+    if(recruitment && recoveryStatus)data.recovery=recoveryStatus();
     if(recruitment && current?.fixture && club && !club.frozen){
       // Only expose the lock bit for the current fixture, never the plans.
       const status=db.prepare(`SELECT json_extract(state,'$.plans[0].formation') IS NOT NULL locked FROM fixtures

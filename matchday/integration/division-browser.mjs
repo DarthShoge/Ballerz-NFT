@@ -124,6 +124,7 @@ for(const draft of [false,true])test('private division from registration through
     await clubReport.click();
     await page.locator('#form-guide').filter({hasText:'Club report'}).waitFor();
     assert.equal(await page.locator('#table .coast-badge').count(),10);
+    await page.locator('#recovery').filter({hasText:'Last verified copy'}).waitFor();
     assert.equal(await page.locator('#table .coast-badge').evaluateAll(ns=>new Set(ns.map(n=>n.outerHTML)).size),10);
     await screen('league-mobile');
     await page.locator('#season-list summary').click();

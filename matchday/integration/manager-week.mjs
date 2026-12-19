@@ -68,6 +68,9 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
     assert.equal(league.season,season);
     assert.equal(league.club.id,club);
     assert.equal(league.completed,n);
+    assert.equal(league.recovery.state,'verified');
+    assert.ok(league.recovery.round<=n);
+    assert.deepEqual(Object.keys(league.recovery).sort(),['at','round','state']);
     assert.equal(league.games.filter(g=>g.final).length,n*5);
     assert.equal(league.table.length,10);
     assert.ok(league.table.every(row=>row.played===n));
@@ -157,6 +160,7 @@ test('manager week · seven sign-ins, recurring training, all 18 rounds and a fi
   }
   await login(7);
   await checkSeason(18);
+  assert.equal((await get('division')).recovery.round,18);
   await page.getByRole('link',{name:'View final table'}).waitFor();
   assert.equal(await button('Pick team').count(),0);
   assert.equal(signatures,4);
