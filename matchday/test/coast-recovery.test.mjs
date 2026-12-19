@@ -86,6 +86,26 @@ test('broken receipt links, altered identities and a rolled-back finality marker
   await copy.tick();
   assert.equal(copy.status().state,'verified');
 });
+test('on restarting the next day a stale database cannot replace the verified chain',async t=>{
+  const {db,dest,copy,path,root,wallet,signer,clock,advance}=setup(t);
+  db.exec("UPDATE division_receipts SET signature='first',slot=110");
+  await copy.tick();
+  const prior=path(),bytes=readFileSync(prior);
+  await copy.close();
+  advance(86400000);
+  db.exec('UPDATE division_receipts SET slot=NULL');
+  const resumed=coastRecovery(root,wallet,signer,clock);
+  try{
+    await resumed.tick();
+    assert.equal(resumed.status().state,'warning');
+    assert.equal(readdirSync(dest).length,1);
+    assert.deepEqual(readFileSync(prior),bytes);
+    db.exec('UPDATE division_receipts SET slot=110');
+    await resumed.tick();
+    assert.equal(resumed.status().state,'verified');
+    assert.equal(snapshot(path())[0].slot,110);
+  }finally{await resumed.close();}
+});
 test('a missing copy is recreated even without another match, but links and unrelated files are preserved',async t=>{
   const {root,copy,advance,path,clock}=setup(t);
   await copy.tick();
