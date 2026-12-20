@@ -106,6 +106,8 @@ export function fixtureRosters(state) {
     }
     return [home,state.computerAway && state.computerRoster ? state.computerRoster : clubs[1]];
   }
+  if(state.demoPractice && state.computerAway && !state.schedule && !state.registrations)
+    return [clubs[0],state.demoPractice];
   return fixtureClubs(state.registrations);
 }
 
@@ -149,6 +151,7 @@ export function matchTeams(plans, rosters = clubs) {
     const team = { side: index, formation: plan.formation, defensiveFormation: plan.defensiveFormation ?? 'same',
       bench: club.squad.filter(player => !plan.xi.includes(player.id)),
       ...(Object.keys(setPieces).length && {setPieces}),
+      ...(club.execution===1 && {execution:1}),
       ...(club.friendlyMovement === 2 && {friendlyMovement:2}),
       ...instructionValues(plan, preset)
     };

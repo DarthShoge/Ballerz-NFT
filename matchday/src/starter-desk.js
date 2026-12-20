@@ -1,3 +1,4 @@
+import {appointment,assistantXI,modes} from './coast-assistant.js';
 import {clubReports} from './club-reports.js';
 import {recruitment,signDraft,startDraft,resaleExamples} from './coast-recruitment.js';
 import {playerMoves} from './player-moves.js';
@@ -49,13 +50,18 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
   }
   const reports=clubReports(db);
   const moves=playerMoves(db,{read,save,game,readRoster,clock});
+  function staff(t){
+    if(!t.assistant)return null;
+    const c=club(t.id);
+    return c.pending?null:appointment(t,c.owner,one('SELECT epoch FROM office_versions WHERE wallet=?',c.owner)?.epoch??0);
+  }
   function ensure(id){
     const prior=read(id);
     if(prior)return prior;
     check(club(id));
     const t={id,version:0,roster:clubStock(id),academy:clubStock(id,true),absence:{},usage:{},history:[]};
     const intake=one('SELECT season FROM coast_intake WHERE id=1');
-    if(intake)t.recruitment=startDraft(intake.season);
+    if(intake){t.recruitment=startDraft(intake.season);t.forecastKey=randomBytes(32).toString('hex');}
     save(t);return t;
   }
   function putGame(g){
@@ -164,7 +170,8 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const t=ensure(id);
     check(!t.recruitment || t.active,'Use the draft exhibition before signing your team.');
     const {roster,absence}=readRoster(t,clock());
-    const saved=t.rolePlan;
+    const auto=['selection','both'].includes(staff(t)?.mode);
+    const saved=(auto && assistantXI(roster,absence,t.rolePlan??{formation:t.recruitment.shape,tactic:'balanced'})) || t.rolePlan;
     if(saved && validPlan(profiles(roster),saved,formations,tactics)){
       const {formation,tactic,xi}=saved;
       return {active:true,selection:{formation,tactic,xi},ratings:rateSquad(roster.filter(p=>!absence[p.id])),
@@ -209,10 +216,12 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const proposed=r?pack(t):catalogue.squads[0];
     const {roster}=readRoster(t,clock());
     const players=profiles(roster);
+    const assistant=staff(t);
+    if(t.recruitment && !assistant)for(const player of players)delete player.range;
     for(const player of players)if(player.kind==='coast-grant')player.resale=resaleExamples(player.grantClaimBB);
     const rolePlan=t.rolePlan && validPlan(players,t.rolePlan,formations,tactics)?t.rolePlan:null;
     const data={version:String(t.version),active:!!t.active,players,academy:t.academy,
-      ...(t.recruitment && {recruitment:t.recruitment.receipt??{pending:true,badge:t.recruitment.badge}}),
+      ...(t.recruitment && {assistant:assistant?.mode??'off',recruitment:t.recruitment.receipt??{pending:true,badge:t.recruitment.badge,season:t.recruitment.season}}),
       rolePlan,planStale:!!t.revisitPlan || (!!t.rolePlan && !rolePlan),
       incoming:incomingStatus(db,t.id,clock()).status,
       legal:legalXI(t.roster),projected:legalXI(t.roster.filter(p=>!t.retiring?.includes(p.id))),
@@ -234,10 +243,17 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     }
     return data;
   }
-  function sign(c,action,p,owner){
+  function sign(c,action,p,owner,proof){
     const t=ensure(c.id),r=round(t.round),now=clock();
     moves.requireClear(t.id);
     check(p.version===String(t.version) && !c.pending,'Refresh your squad before signing.');
+    if(action==='squadAssistant'){
+      check(owner && proof && modes.includes(p.mode) && t.recruitment && p.season===t.recruitment.season &&
+        p.season===one('SELECT season FROM coast_intake WHERE id=1')?.season,'Check the assistant appointment.');
+      if(p.mode==='off')delete t.assistant;
+      else t.assistant={owner:c.owner,epoch:proof.order.epoch,season:p.season,mode:p.mode,proof};
+      save(t);return;
+    }
     if(action==='squadDraft'){
       check(owner && t.recruitment && t.recruitment.season===one('SELECT season FROM coast_intake WHERE id=1')?.season);
       signDraft(t,p,now);
@@ -526,6 +542,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const t=read(id);
     if(!t)return;
     t.choice=null;
+    delete t.assistant;
     delete t.rolePlan;delete t.revisitPlan;
     // Partly paid titles remain reserved. Only a verified current controller
     // can sign again for the same order after transfer or wallet recovery.
@@ -589,5 +606,5 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     db.prepare('DELETE FROM starter_games WHERE id=?').run(g.id);
   }
   return {reports,moves,admin,sign,view,friendly,ensure,rotate,payment,marketPlayers,marketTitle,transferBasis,due,
-    draft:(id,body)=>recruitment(ensure(id),body,save),league:{assign,release,play,open,publish}};
+    draft:(id,body)=>{const t=ensure(id);return recruitment(t,body,save,!!staff(t));},league:{assign,release,play,open,publish}};
 }

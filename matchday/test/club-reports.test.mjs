@@ -193,8 +193,12 @@ for(const computer of [false,true])test('friendly ratings share the winning fixt
   assert.equal(store.update(id,row.version,{...state,friendlyRatings:undefined}),false);
   if(computer){
     const [us,ai]=fixtureRosters(state);
-    assert.deepEqual(ai.squad,clubStock('eastport-practice').map(matchPlayer));
-    assert.deepEqual(state.plans[1],{...computerPlan(ai),tactic:'press'});
+    const identity=({name,id,position,number})=>({name,id,position,number});
+    assert.deepEqual(ai.squad.map(identity),clubStock('eastport-practice').map(matchPlayer).map(identity));
+    for(const p of ai.squad)for(const [k,n] of Object.entries(p.attributes)){
+      assert.equal(n,Math.round(state.friendlyRatings.sides[1][p.id][k]));
+    }
+    assert.deepEqual(state.plans[1],{...computerPlan(ai),tactic:'balanced'});
     assert.ok(!validatePlan(ai,state.plans[1],us));
     assert.ok(!ai.squad.some(p=>us.squad.some(q=>q.id===p.id)));
     const legacy={...state};delete legacy.computerRoster;

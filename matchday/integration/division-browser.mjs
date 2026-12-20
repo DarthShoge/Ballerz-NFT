@@ -150,6 +150,12 @@ for(const draft of [false,true])test('private division from registration through
     await page.locator('#shapeName').filter({hasText:'4-2-3-1'}).waitFor();
     await page.selectOption('#preset','finish');
     await page.locator('#remaining').filter({hasText:/^0 BB$/}).waitFor();
+    assert.equal(await page.locator('#swap').isVisible(),false);
+    assert.equal(await page.locator('#shortlist .range').first().textContent(),'Unscouted');
+    await page.click('#staff summary');
+    await button('Hire assistant').click();
+    await page.locator('#swap').waitFor();
+    assert.equal(await page.inputValue('#shape'),'4-2-3-1');
     await page.click('#swap');await page.click('#apply');
     await page.locator('#exchange').waitFor({state:'hidden'});
     await page.click('#exhibit');await page.click('#kick');
@@ -180,7 +186,7 @@ for(const draft of [false,true])test('private division from registration through
     await link('Reload saved squad').press('Enter');
     await page.waitForURL('**/division.html');
     assert.deepEqual(signed,[200]);
-    assert.equal(approvals,3);
+    assert.equal(approvals,4);
     await page.unroute(origin+'/api/office');
     await link('View squad').click();
     await page.getByLabel('Find a player').fill('Cornerstone');
@@ -200,6 +206,11 @@ for(const draft of [false,true])test('private division from registration through
     await page.getByText('Team sheet locks when you confirm the XI').waitFor();
     assert.equal(await page.locator('.duel .candidate').count(),2);
     await screen('desk-mobile');
+    await page.click('.staff summary');
+    await page.selectOption('.staff select','off');
+    await button('Dismiss assistant').click();
+    await page.locator('.staff summary').filter({hasText:'No assistant'}).waitFor();
+    await button('Practice friendly').waitFor();
     await page.locator('.rail a[href="/#week"]').click();
     await page.locator('.week-nav [aria-current="step"]').filter({hasText:'Day 1'}).waitFor();
     await page.locator('.week-nav button').nth(6).press('Enter');
@@ -293,6 +304,7 @@ for(const draft of [false,true])test('private division from registration through
   if(draft){
     await page.getByRole('button',{name:/Lock team sheet/}).waitFor();
     await page.getByText('Attributes 1–100').waitFor();
+    await page.locator('#technical-fit').filter({hasText:'Outfield averages / 100'}).waitFor();
     assert.equal(await page.locator('.board .coast-badge').count(),2);
     await page.locator('.comparison-stats table').waitFor();
     assert.deepEqual(await page.locator('.comparison-stats tr:first-child th:not(:first-child)').allTextContents(),suggested);
@@ -336,6 +348,7 @@ for(const draft of [false,true])test('private division from registration through
   await page.getByRole('button',{name:/Lock team sheet/}).click();
   const id=new URL(page.url()).searchParams.get('fixture');
   await page.locator('[data-action="fast-forward"]').waitFor();
+  if(draft)await page.locator('#live-fit').filter({hasText:'Outfield averages'}).waitFor({state:'attached'});
   await page.close();
   await stop();
   page=await start();
@@ -454,8 +467,9 @@ for(const draft of [false,true])test('private division from registration through
     await link('Selection review').click();
     await page.getByText('Try more pace in behind').waitFor();
     await page.locator('.comparison-room').press('Escape');
-    await page.goto(origin+'/club.html');
-    await button('Play club friendly').click();
+    await page.goto(origin);
+    await button('Practice friendly').click();
+    await page.getByText(/Eastport field a slightly weaker practice team/).waitFor();
     await page.setViewportSize({width:390,height:844});
     await button('Compare starters').press('Enter');
     await page.locator('.comparison-stats table').waitFor();

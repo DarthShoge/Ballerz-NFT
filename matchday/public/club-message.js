@@ -1,6 +1,11 @@
 export function clubMessage(order){
   const {action,params}=order;
-  const message=action==='squadDraft'?
+  const message=action==='squadAssistant'?
+    (params.mode==='off'?'Dismiss assistant and stop pending assistant work.':
+    'Appoint free Coast assistant for scouting'+(['both','selection'].includes(params.mode)?', automatic starting XI for new fixtures':'')+
+    (['both','training'].includes(params.mode)?', automatic focused training each week using all remaining sessions':'')+
+    ' until dismissed. No spending, signings or kickoff authority.')+' No tokens will move.':
+    action==='squadDraft'?
     'Lock 18 players. Club badge · '+params.badge+'. Spend '+params.spendBB+' test BB. Treasury first claim equals each listed cost. Free players stay club-bound. Unused BB expire. No tokens will move.':
     action==='replaceReservation'?
     'Withdraw the name review for @'+params.previousHandle+' and reserve @'+params.handle+' instead. Registration requires a separate signature. No tokens will move.':

@@ -1,3 +1,4 @@
+import {technicalFit} from './technical-fit.js';
 import { animatePitch } from './live-pitch.js';
 import {compactSummary,mountReplay} from './match-moments.js';
 import {openSelection} from './selection-review.js';
@@ -367,7 +368,7 @@ function heading() {
     (!model.division && model.friendlyRatingVersion===1 && !model.live && !model.result?
       '<p class="hint">Friendly playtest · Both teams use the same match scale. Club attributes stay unchanged.'+
       (model.friendlyMovementVersion===2?' Wide midfielders support earlier. Wingers drop closer to the ball during build-up.':'')+
-      (model.computerAway?' Eastport starts in a pressing 4-4-2.':'')+'</p>':'')+
+      (model.practice?' Eastport field a slightly weaker practice team in a balanced 4-4-2. No league points are at stake.':model.computerAway?' Eastport starts in a pressing 4-4-2.':'')+'</p>':'')+
     (!active() && recent?'<p class="hint" style="margin:-5px 0 12px;text-align:right"><a href="?fixture='+encodeURIComponent(recent)+'">Reopen last fixture</a></p>':'');
 }
 function scheduleTiming() {
@@ -613,6 +614,7 @@ function tacticsCard() {
     <div class="shape-fields"><div class="tactic-field"><label for="sheet-formation">In possession shape</label>
     <select id="sheet-formation"${disable}>${formationOptions(draft.formation)}</select></div>
     ${defensiveShapeField(draft.defensiveFormation,false)}</div>${presetField(draft,false)}
+    ${model.execution===1?'<p id="technical-fit" class="hint">'+esc(technicalFit(sheetPlayers(draft),instructionValue(draft,'tempo'),instructionValue(draft,'buildUp')))+'</p>':''}
     ${instructionFields()}${takerFields()}<div class="actions">${footer}</div></section>`;
 }
 function attributeValue(player, key) {
@@ -622,7 +624,7 @@ function attributeValue(player, key) {
   if (Number.isFinite(player[legacyKey])) return Math.max(1, Math.round(player[legacyKey] / 5));
 }
 const ratingMax=()=>document.getElementById('coast-side')?100:20;
-const displayRating=value=>ratingMax()===100?Math.round(value*5):value;
+const displayRating=value=>ratingMax()===100?Math.round(value*5):Math.round(value);
 function attributeCell(value) {
   if (!Number.isFinite(value)) return '<span class="unrated" aria-label="Not rated">—</span>';
   const emphasis = value >= 15 ? " strong-attribute" : "";
@@ -1024,6 +1026,7 @@ function livePanel() {
         <div class="live-panel-heading"><h2>Touchline</h2><p class="hint">${esc(model.clubs[side()].name)}</p></div>
         <section id="touchline-brief" hidden><h3></h3><b></b><p></p><button type="button" class="secondary" id="review-cover" hidden></button></section>
         <form id="live-tactics" class="live-form">${defensiveShapeField(model.live.teams[side()].defensiveFormation,true)}${presetField(model.live.teams[side()],true)}
+          ${model.execution===1?'<p class="hint" id="live-fit"></p>':''}
           <div id="live-role-editor"></div><div class="tactic-groups">${instructionFields(true)}${takerFields(true)}</div>${dutyPanel(true)}<button class="primary" type="submit">Apply tactics</button></form>
         <form id="live-substitution" class="live-form">
           <h3>Substitution</h3>
@@ -1201,6 +1204,12 @@ function updateLivePanel() {
     if (select.value === team[id]) delete select.dataset.instructionEdited;
     select.disabled = busy;
     get("live-" + id + "-help").textContent = model.instructions[id][select.value]?.description ?? "";
+  }
+  const fit=get('live-fit');
+  if(fit){
+    const ids=new Set(team.players.filter(p=>p.active).map(p=>p.id));
+    fit.textContent=technicalFit(model.clubs[side()].squad.filter(p=>ids.has(p.id)),
+      tactics.elements.tempo.value,tactics.elements.buildUp.value,live.stats.offsides?.[side()]);
   }
   const style = Object.entries(model.tactics).find(([,preset]) => matchInstructions.every(({id}) => tactics.elements[id].value === preset[id]));
   get("live-preset").value = style?.[0] ?? "";

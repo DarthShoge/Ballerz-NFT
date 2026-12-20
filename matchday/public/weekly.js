@@ -64,7 +64,7 @@ function render(mint){
     const entry=node('article',''),button=node('button',p.repeat?'Stop plan':'Cancel session');
     button.className='secondary';
     button.onclick=()=>sign({action:'stop',id:p.id});
-    entry.append(node('strong',describe(p.primary)),node('p',p.repeat?'Every game week':'This week only'));
+    entry.append(node('strong',describe(p.primary)),node('p',p.assistant?'Assistant manager · This week only':p.repeat?'Every game week':'This week only'));
     if(p.backup)entry.append(node('p','Backup · '+describe(p.backup)));
     entry.append(button);$('plans').append(entry);
   }

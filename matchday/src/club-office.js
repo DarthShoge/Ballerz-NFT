@@ -25,6 +25,7 @@ const fields={
   friendlyInvite:['opponent','handle','revision'],
   friendlyAccept:['opponent','handle','revision','ticket'],friendlyDismiss:['opponent','handle','revision','ticket'],
   squadPlan:['version','formation','tactic','xi','promises'],
+  squadAssistant:['version','season','mode'],
   squadDraft:['version','season','badge','formation','spendBB','unusedBB','players','offer'],
   scout:['mint'],squadTactics:['version','fixture','xi','formation','tactic'],
   qualifierSheet:['version','fixture','xi','tactic'],squadFree:['version','offer'],squadSheet:['version','fixture','xi'],squadPromote:['version','player'],
@@ -179,7 +180,7 @@ export function clubOffice(db,clock=Date.now,treasury){
     }
     if(action.startsWith('squad')){
       check(owner);
-      return starters.sign(c,action,p,owner);
+      return starters.sign(c,action,p,owner,proof);
     }
     if(action.startsWith('founder')){
       check(owner && !c.pending);

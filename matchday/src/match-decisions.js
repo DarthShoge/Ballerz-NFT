@@ -71,6 +71,14 @@ function betterSquareBall(carrier, attack, opponents, context, geometry) {
   return best;
 }
 
+// For newly opened Coast and practice fixtures only. Replace the flat
+// release cost with a bounded interaction, preserving the old midfield
+// reference at 12/20. No bonus on unpressured or dead-ball deliveries.
+export function releaseCost(passer,receiver,pressure){
+  const technique=(passer.decisions+passer.passing+receiver.firstTouch)/3;
+  return pressure*clamp(0.025+(12-technique)*0.004,0.005,0.065);
+}
+
 function passOption(carrier, recipient, opponents, context, leading, emergency = false) {
   const {side, style, pressure, chainLength, restart, lastPass, outlet, shootingValue = 0} = context;
   const direction = side === 0 ? 1 : -1;
@@ -96,10 +104,19 @@ function passOption(carrier, recipient, opponents, context, leading, emergency =
   // A passer can misread a marginal run, particularly when pressed. An
   // obviously offside receiver remains a poor choice.
   const judgement = 0.9 + pressure * 1.4 + (20 - carrier.attributes.vision) * 0.10;
-  const offsidePenalty = offside ? 0.68 * clamp(margin / judgement, 0, 1) : 0;
+  // A direct instruction used to outweigh even a plainly offside run.
+  // Keep marginal errors possible, particularly under pressure. The
+  // offence itself is still judged from the actual positions at the kick.
+  if(context.execution && offside && margin>=judgement && !emergency)return null;
+  const offsidePenalty = offside
+    ? context.execution ? 0.14 + 2.3 * margin / judgement : 0.68 * clamp(margin / judgement, 0, 1)
+    : 0;
+  const rush=context.quickRelease && !restart
+    ?context.execution && !airborne?releaseCost(carrier.attributes,recipient.attributes,pressure):pressure*0.025
+    :0;
   const laneRisk = lane.risk * (airborne ? 0.35 : 0.53);
   const control = clamp(0.982 - lengthPenalty + ability - fatigue - pressure * 0.038 - laneRisk
-    - (leading ? 0.055 : 0) - (cross ? 0.10 : 0) - (context.quickRelease && !restart ? pressure * 0.025 : 0), 0.16, 0.993);
+    - (leading ? 0.055 : 0) - (cross ? 0.10 : 0) - rush, 0.16, 0.993);
   const fromDepth = attackingX(carrier.x, side);
   const crossed = player => player.position !== 'GK' &&
     attackingX(player.x, side) > fromDepth + 2 && attackingX(player.x, side) < fromDepth + progress - 2;
@@ -154,7 +171,7 @@ export function choosePlay(carrier, attack, opponents, state, rng) {
   const style = transition === 'counter' ? decisionStyles.direct : transition === 'hold' ? decisionStyles.short : decisionStyles[attack.buildUp];
   const riskAppetite = attack.mentality === 'attacking' ? 0.14 : attack.mentality === 'cautious' ? -0.14 : 0;
   const outlet = state.countering ? counterOutlet(attack) : null;
-  const passingContext = {side, style, pressure, chainLength, restart, lastPass, outlet, carrierRole,
+  const passingContext = {execution:attack.execution===1,side, style, pressure, chainLength, restart, lastPass, outlet, carrierRole,
     attackingFocus: attack.attackingFocus, distribution: attack.distribution, crossing: attack.crossing,
     offsideLine: offsideLine(carrier, side, opponents), riskAppetite, quickRelease: attack.tempo === 'quick'};
   const decisionNoise = 0.31 - carrier.attributes.decisions * 0.008;

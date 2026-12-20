@@ -102,7 +102,7 @@ function showProfile(){
   const info=document.createElement('dl');
   const stat=(name,value)=>info.append(el('dt',name),el('dd',value));
   stat('Current ability',p.ability+' / 1,000');
-  stat('Scouted potential',p.range.join('–'));
+  stat('Scouted potential',p.range?.join('–')??'Unscouted');
   if(p.draftAttributes){
     stat('Recruitment cost',number(p.recruitmentBB)+' test BB');
   }

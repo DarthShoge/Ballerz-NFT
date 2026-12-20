@@ -1,3 +1,5 @@
+import {startFriendly} from './club-workspace.js';
+import {staffPanel} from './assistant.js';
 import {initial,el,link,group,icon,crest,markSeen,isRead} from './club-shell.js';
 import {ordinal,rounds} from './desk-model.js';
 import {squadPath,plannerPath} from './squad-links.js';
@@ -87,6 +89,15 @@ function lead(){
   if(m.pair?.length===2 && !m.next.fixture)controls.append(button('Compare starters',compare));
   if(m.feature)controls.append(link('View '+m.feature.name,squadPath(m.club.id,m.feature.id)));
   if(m.ready)controls.append(link('View squad',squadPath(m.club.id)));
+  if(m.ready){
+    if(m.brief.friendly)controls.append(link('Resume friendly',m.brief.friendly.href));
+    else controls.append(button('Practice friendly',async e=>{
+      const b=e.currentTarget;
+      b.disabled=true;
+      try{await startFriendly(m.club.id);}
+      catch{b.replaceWith(link('Check friendly status','/matches.html#club='+encodeURIComponent(m.club.id)));}
+    }));
+  }
   const art=el('figure','','ground');
   art.append(crest(),el('figcaption',m.club?m.title+' · Coast League':'Coast League · Season one'));
   const headline=group('headline',el('small',m.tag,'over'),el('h2',m.headline),el('p',m.summary),controls);
@@ -181,6 +192,7 @@ function rail(){
     week.append(item('Training report',m.work?m.work.available+' of 6 sessions left · Week ends '+localTime(m.training.end):'Check training availability','/weekly.html'),
       item('Role planner','Check the XI and playing time',plannerPath(m.club.id)));
   }else week.append(item('Recruitment budget','1,000,000 test BB · Up to two cornerstones',m.href));
+  if(m.club?.squad?.recruitment && !m.club.frozen)week.append(staffPanel(m.office,m.club));
   const rail=group('rail',fixture(),result,form,week);
   if(m.league.recovery?.state==='warning')rail.append(item('Check save recovery','The last recovery check failed. Keep your original save.','/division.html','Inbox'));
   rail.append(link('Open Devnet league','/division.html','league-link'));

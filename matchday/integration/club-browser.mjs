@@ -378,7 +378,7 @@ test('Solflare playtest from manager home through name review, appointment, frie
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.getByRole('button',{name:'Play club friendly'}).click();
     await page.locator('.team-name').filter({hasText:'Hazel Athletic'}).waitFor();
-    await page.getByText(/Eastport starts in a pressing 4-4-2/).waitFor();
+    await page.getByText(/Eastport field a slightly weaker practice team/).waitFor();
     const mobile=page.viewportSize();
     await page.setViewportSize({...mobile,width:1440});
     const shirtRatio=await textContrast(page.locator('.selected-player > .shirt'));

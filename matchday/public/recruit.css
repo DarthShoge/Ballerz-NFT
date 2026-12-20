@@ -203,3 +203,10 @@ select:disabled{opacity:.62;cursor:default}
 .exhibition-lines button>b{background:#e6ebd9;padding:4px;border-radius:3px;font-variant-numeric:tabular-nums}
 .exhibition-lines h3{margin:14px 0 6px}
 #friendly .actions{position:sticky;bottom:0;background:#fffdf5;padding-block:8px}
+
+.staff{padding:12px 0;border-top:1px solid #b6bfaa;font-size:14px;line-height:1.5}
+.staff summary{cursor:pointer;font-weight:700;color:#194a39}
+.staff p{margin:9px 0}
+.staff select{display:block;width:100%;font:inherit;padding:7px;background:#fffdf6;color:#19392b;border:1px solid #899987;margin:5px 0 10px}
+.staff button.solid{padding:9px 13px;background:#184535;color:#fff;border-radius:3px}
+.prospects[hidden]{display:none}
