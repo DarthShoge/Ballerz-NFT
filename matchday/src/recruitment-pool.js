@@ -15,18 +15,20 @@ function shuffle(values,next){
   for(let j=a.length-1;j>0;j--){const h=next(j+1);[a[j],a[h]]=[a[h],a[j]];}
   return a;
 }
-export function draw(club){
+export function draw(club,forecastKey){
   const seed=parseInt(digest('coast-recruitment-v1',club).slice(0,8),16);
   const next=random(seed);
   const development=shuffle([0,0,0,0,0,1,1,1,1,1,1,1,2,2,2,2,3,3],next);
+  // Age and skills remain stable. A separate private shuffle keeps the public club ID from revealing the reports.
+  const bands=forecastKey?shuffle(development,random(parseInt(digest('staff',forecastKey).slice(0,8),16))):development;
   const names=shuffle(Array.from({length:first.length*last.length},(_,i)=>i),next);
   const path=random(seed^0x273A91);
   return positions.map((position,i)=>costs.map((cost,tier)=>{
     const experience=shuffle([0,1,2],path);
     return types[family(i)].map(([role,keys],variant)=>{
-    const index=names.pop(), band=development[i];
+    const index=names.pop(), band=bands[i];
     const name=first[index%first.length]+' '+last[Math.floor(index/first.length)];
-    const stage=experience[variant],age=[25,22,19,17][band]+stage*2+next(2);
+    const stage=experience[variant],age=[25,22,19,17][development[i]]+stage*2+next(2);
     const range=forecast(band,stage);
     const attributes=friendlyAttributes({position,ability:200,profile:'passing'});
     const [a,b,c,d]=keys.split(' ');

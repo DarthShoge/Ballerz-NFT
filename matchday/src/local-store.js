@@ -1,6 +1,6 @@
 import {clubs,fixtureRosters} from './football.js';
 import {clubStock} from './starter-stock.js';
-import {friendlyPlan,friendlySetup,playingRosters,rateSquad} from './friendly-ratings.js';
+import {friendlyPlan,friendlySetup,playingRosters,practiceSide,matchRatings} from './friendly-ratings.js';
 import {matchPlayer} from './squad-cover.js';
 import {isDeepStrictEqual} from 'node:util';
 import {treasuryJournal} from './treasury-journal.js';
@@ -61,13 +61,24 @@ export function openStore(filename,clock=Date.now) {
         const {selection,ratings,...squad}=office.starters.friendly(state.officeClub,id);
         state.officeHome={id:state.officeClub,...home,...squad};
         if(selection)state.officeSelection=selection;
-        // Start new club friendlies against a fixed starter squad. Keep the
+        // Scale new AI practice fixtures only. Keep the
         // snapshot and XI with the fixture, independent of future development.
         if(squad.active){
           const opposition=clubStock('eastport-practice');
-          state.computerRoster={...clubs[1],squad:opposition.map(matchPlayer)};
-          state.friendlyRatings=friendlySetup(ratings,rateSquad(opposition));
-          state.plans[1]=friendlyPlan(playingRosters(state)[1]);
+          const practice=practiceSide(squad.squad,ratings,opposition.map(matchPlayer));
+          // Keep the exact opponent ratings private alongside the home map.
+          // Publish ordinary whole-point profiles, as for other Eastport fixtures.
+          state.computerRoster={...clubs[1],squad:practice.map(p=>{
+            const attributes=Object.fromEntries(Object.entries(p.attributes).map(([k,v])=>[k,Math.round(v)]));
+            return {...p,attributes,passing:attributes.passing*5,finishing:attributes.finishing*5,
+              defending:(attributes.handling??attributes.tackling)*5,stamina:attributes.stamina*5};
+          })};
+          state.friendlyRatings={...friendlySetup(ratings,matchRatings(practice)),practice:true,execution:1};
+          state.plans[1]={...friendlyPlan(playingRosters(state)[1]),tactic:'balanced'};
+        }else{
+          const practice=practiceSide(squad.squad,matchRatings(squad.squad),clubs[1].squad);
+          state.computerRoster={...clubs[1],squad:practice};
+          state.plans[1]={...friendlyPlan(state.computerRoster),tactic:'balanced'};
         }
       }
       return create.run(id, JSON.stringify(state));

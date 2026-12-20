@@ -111,3 +111,10 @@ body{font:15px/1.45 'Segoe UI',Arial,sans-serif}
 @media(max-width:1120px){.paper{gap:20px}.rail{padding-left:18px}}
 @media(max-width:800px){.paper{display:block}.rail{padding:16px 0;border:0;border-top:2px solid var(--ink)}.desk-title{flex-wrap:wrap}.desk .headline h2{font-size:clamp(36px,8vw,49px)}.desk .headline p{font-size:18px}}
 @media(max-width:540px){.desk{padding-top:14px}.desk-title{margin-bottom:17px;gap:10px}.desk .views button{padding:6px 10px;font-size:13px}.entry .copy b{font-size:18px}.ground{aspect-ratio:2.35}.ground figcaption{font-size:12px}.story h2{font-size:24px}}
+
+.staff{padding:12px 0;border-top:1px solid #b6bfaa;font-size:14px;line-height:1.5}
+.staff summary{cursor:pointer;font-weight:700;color:#194a39}
+.staff p{margin:9px 0}
+.staff select{display:block;width:100%;font:inherit;padding:7px;background:#fffdf6;color:#19392b;border:1px solid #899987;margin:5px 0 10px}
+.staff button.solid{padding:9px 13px;background:#184535;color:#fff;border-radius:3px}
+.prospects[hidden]{display:none}

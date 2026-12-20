@@ -7,7 +7,7 @@ import { recordedMatchReport } from './match-statistics.js';
 import { releaseLive,releaseResult,releasedPlans } from './fixture-release.js';
 import { takerKinds, takers } from './set-piece-takers.js';
 import { playerDuties } from './match-tactics.js';
-import { playingRosters } from './friendly-ratings.js';
+import { matchRatings, practiceSide, playingRosters } from './friendly-ratings.js';
 import { tacticalPreview } from './tactical-preview.js';
 import { computerPlan } from './computer-manager.js';
 import { markingPositions, markingTarget } from './marking-targets.js';
@@ -138,7 +138,11 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
     if (computerAway) {
       state.computerAway = true;
       state.invite = null;
-      state.plans[1] = computerPlan(clubs[1]);
+      if(!schedule && clubId===undefined){
+        const home=clubs[0].squad;
+        state.demoPractice={...clubs[1],squad:practiceSide(home,matchRatings(home),clubs[1].squad)};
+      }
+      state.plans[1] = computerPlan(state.demoPractice??clubs[1]);
     }
     if (schedule) state.schedule = schedule;
     if(clubId!==undefined){
@@ -166,6 +170,8 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
       data.clubs=[{...data.clubs[0],...home},{...data.clubs[1],...away}];
       if(state.result && store.office.starters?.reports?.has(side===0?state.officeClub:state.awayClub,state.division?'division':'friendly',id))
         data.clubReport=true;
+      if(state.friendlyRatings?.execution===1)data.execution=1;
+      if(state.friendlyRatings?.practice)data.practice=true;
       if(state.friendlyRatings)data.friendlyRatingVersion=state.friendlyRatings.version;
       if(state.friendlyRatings?.movement===2)data.friendlyMovementVersion=2;
       data.friendlySquad=state.officeHome?(state.officeHome.active?'first team':'preview'):'legacy demo';

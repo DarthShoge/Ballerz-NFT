@@ -1,3 +1,4 @@
+import {matchRatings,practiceSide} from './friendly-ratings.js';
 import {randomBytes} from 'node:crypto';
 import {requireClub as check} from './club-names.js';
 import {digest} from './starter-stock.js';
@@ -34,11 +35,12 @@ function terms(t,pool){
     offer:digest('draft-v2',season,t.id,badge,shape,players)};
 }
 function exhibition(t,players,tactic){
-  const home={id:t.id,name:'Home',friendlyMovement:2,squad:players};
-  const away={id:'exhibition',name:'Harbour Vale',friendlyMovement:2,squad:recruitedOpponent('exhibition',7)};
+  const home={id:t.id,name:'Home',friendlyMovement:2,execution:1,squad:players};
+  const away={id:'exhibition',name:'Harbour Vale',friendlyMovement:2,execution:1,
+    squad:practiceSide(players,matchRatings(players),recruitedOpponent('exhibition',7))};
   let seed=randomBytes(4).readUInt32LE();
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  const {score,stats,kind,performances}=simulateMatch(matchTeams([plan(t,players,tactic),defaultPlan(away,'4-4-2','wing')],[home,away]),random);
+  const {score,stats,kind,performances}=simulateMatch(matchTeams([plan(t,players,tactic),defaultPlan(away,'4-4-2','balanced')],[home,away]),random);
   // Only actual appearances for the trial squad. Never append to league form,
   // development, promise evidence, appearance payments or the receipt queue.
   const appearances=performances[0].map(({playerId,minutes,rating,shots,goals,assists,saves,regains,chancesCreated})=>
@@ -47,10 +49,10 @@ function exhibition(t,players,tactic){
 }
 // Called only inside the manager's isolated season transaction. No roster,
 // costs, skill values, match results or seeds are accepted from the browser.
-export function recruitment(t,body,save){
+export function recruitment(t,body,save,scouted=false){
   const d=t.recruitment;
   check(d && !t.active && !t.round && !t.game && !d.receipt,'This draft is closed.');
-  const pool=draw(t.id);
+  const pool=draw(t.id,t.forecastKey);
   if(body!==undefined){
     check(exact(body,['club','version','action']) && body.club===t.id && body.version===String(t.version),
       'Your squad changed. Reload the draft.');
@@ -71,7 +73,7 @@ export function recruitment(t,body,save){
       check(exact(a,['type','badge']) && badges.includes(a.badge),'Choose a club badge.');
       d.badge=a.badge;
     }else if(a?.type==='swap'){
-      check(!d.swap && exact(a,['type','pair']) && validSwap(pool,a.pair),'Choose one available potential swap.');
+      check(scouted && !d.swap && exact(a,['type','pair']) && validSwap(pool,a.pair),'Choose one available potential swap.');
       d.swap=a.pair;
     }else{
       check(!d.game && exact(a,['type','tactic']) && a.type==='play' && typeof a.tactic==='string' &&
@@ -80,14 +82,18 @@ export function recruitment(t,body,save){
     }
     save(t);
   }
-  return {state:d,params:terms(t,pool),...(!body && {pool,formationSlots})};
+  // Retain an earlier swap privately after dismissal. Never let a guessed pair
+  // serve as a query for the hidden high slots.
+  const state=scouted?d:{...d,swap:null};
+  const visible=scouted?pool:pool.map(tiers=>tiers.map(list=>list.map(({range,band,stage,...player})=>player)));
+  return {state,params:terms(t,pool),...(!body && {pool:visible,formationSlots})};
 }
 
 export function signDraft(t,params,now){
   const d=t.recruitment;
   check(d && !d.receipt && !t.active && !t.game && !t.round && !t.bought &&
     t.roster.length===18 && t.roster.every(p=>p.kind==='club-bound' && !p.mint) && validate(d.picks));
-  const pool=draw(t.id),expected=terms(t,pool);
+  const pool=draw(t.id,t.forecastKey),expected=terms(t,pool);
   check(Object.entries(expected).every(([k,v])=>params[k]===v),'Recruitment changed. Review the players and cost again.');
   const players=selected(t,pool);
   t.roster=players.map(({id,name,age,position,range,cost,role,attributes})=>({

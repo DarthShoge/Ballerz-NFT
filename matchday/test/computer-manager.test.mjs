@@ -43,6 +43,12 @@ test('a computer away manager is ready immediately in friendly and scheduled pla
       const path = '/' + id;
       const fixture = await (await call(path, 'GET', key)).json();
       assert.equal(fixture.invite, null);
+      if(scheduled)assert.deepEqual(fixture.clubs,clubs);
+      else{
+        const gk=clubs[0].squad.filter(p=>p.position==='GK');
+        const mean=gk.reduce((n,p)=>n+p.attributes.reflexes,0)/gk.length;
+        assert.equal(fixture.clubs[1].squad.find(p=>p.position==='GK').attributes.reflexes,mean*.95);
+      }
       assert.deepEqual(fixture.ready, [false, true]);
       assert.equal((await call(path + '/join', 'POST', key)).status, 403);
       const ready = await call(path + '/ready', 'POST', key, defaultPlan(clubs[0]));

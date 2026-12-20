@@ -1,3 +1,4 @@
+import {staffPanel} from './assistant.js';
 import {advice,budget,choose,costs,highSlots,lineup as shapeLayout,money,poolFor as allocate,preset,spent,squad,tactics,tiers} from './recruitment-rules.js';
 import {signClubAction} from './club-workspace.js';
 import {portrait} from './player-art.js';
@@ -36,6 +37,8 @@ async function start(){
   const draft=await request('/api/division/draft');
   ({state,params,pool:stock,formationSlots}=draft);
   high=highSlots(stock);
+  $('staff').replaceChildren(staffPanel(data,club));
+  document.querySelector('.prospects').hidden=!high.length;
   $('club').textContent=club.name;
   tier=Math.floor(state.picks[slot]/3)||1;
   render();
@@ -60,6 +63,7 @@ async function commit(action,keep=true){
       else undo.pop();
     }
     ({state,params}=next);
+    club.squad.version=params.version;
     if(action.type!=='shortlist')tier=Math.floor(state.picks[slot]/3);
     $('save').textContent='Saved to your club';
     render();
@@ -160,7 +164,7 @@ function render(){
     const card=el('article','','card'+(selected?' selected':''));
     card.tabIndex=-1;
     if(state.pins?.includes(slot*9+tier*3+j))card.append(el('small','Shortlisted','pin'));
-    card.append(portrait(p.id),el('div',p.role,'cap'),el('h3',p.name),el('div','Age '+p.age+' · '+['Upside','Balanced','Ready now'][p.stage],'age'),el('div','Potential / 1,000','future'),el('div',p.range.join('–'),'range'));
+    card.append(portrait(p.id),el('div',p.role,'cap'),el('h3',p.name),el('div','Age '+p.age,'age'),el('div',p.range?'Estimated potential / 1,000':'Potential','future'),el('div',p.range?.join('–')??'Unscouted','range'));
     for(const k of keys){
       const v=rate(p,k),best=Math.max(...options.map(other=>rate(other,k)));
       const row=el('div',label(k),'stat');
@@ -236,7 +240,7 @@ function showExhibition(){
   $('fixture').textContent=club.name+' v Harbour Vale'+' · '+(game?.shape??state.shape);
   const out=$('report');
   if(!game){
-    out.replaceChildren(el('p','Play once before confirming. You can still change your squad afterwards. This match gives no rewards or league points.'));
+    out.replaceChildren(el('p','Harbour Vale field a slightly weaker practice side. Play once before confirming. You can still change your squad afterwards. This match gives no rewards or league points.'));
     return;
   }
   const report=game;
@@ -299,7 +303,7 @@ $('review').onclick=()=>{
   $('summaryTitle').textContent=club.name;
   $('details').replaceChildren(el('p',params.badge+' · '+shape+' · '+stars(picks)+' / 2 cornerstones'),table,
     el('h3','Total · '+money(spent(picks))),el('p',money(budget-spent(picks))+' expires. No wallet funds are spent.'),
-    el('p',(swap?'Swap used':'Swap unused')+' · '+(game?'Exhibition played':'Exhibition unused')),
+    el('p',(high.length?(swap?'Swap used · ':'Swap unused · '):'')+(game?'Exhibition played':'Exhibition unused')),
     el('p','On resale the treasury recovers each paid player’s cost first. You keep the excess. Independent sales clear any shortfall without debt. With connected clubs the unpaid claim follows the player.'),
     el('p','Signing locks your 18 players. Free players stay club-bound. No tradeable titles are issued in this demo.'));
   $('signing').textContent='';

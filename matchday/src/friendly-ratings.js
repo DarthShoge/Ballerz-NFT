@@ -1,7 +1,7 @@
 import {clubs, fixtureRosters} from './football.js';
 import {computerPlan} from './computer-manager.js';
 
-// The practice opponent starts with pressure. Its usual touchline reviews
+// Historical benchmark and league formation helper. Its usual touchline reviews
 // still run at 55, 69 and 80 minutes. No part of the rating scale changes.
 export function friendlyPlan(opponent) {
   const plan = computerPlan(opponent);
@@ -33,6 +33,23 @@ export function friendlyAttributes(p) {
   return attributes;
 }
 
+// Practice only. Freeze at fixture creation using positional averages so
+// changing an individual shirt never causes a matching opponent change.
+export function practiceSide(home,ratings,opposition){
+  return opposition.map(p=>{
+    const peers=home.filter(x=>x.position===p.position);
+    if(!peers.length)throw Error('Incomplete practice squad.');
+    const attributes={};
+    for(const k of Object.keys(ratings[peers[0].id])){
+      const mean=peers.reduce((n,x)=>n+ratings[x.id][k],0)/peers.length;
+      attributes[k]=Math.max(1,mean*0.95);
+    }
+    return {...p,attributes,passing:attributes.passing*5,finishing:attributes.finishing*5,
+      stamina:attributes.stamina*5,defending:(attributes.handling??attributes.tackling)*5};
+  });
+}
+export const matchRatings=players=>Object.fromEntries(players.map(p=>[p.id,p.attributes]));
+
 export const rateSquad = roster => Object.fromEntries(roster.map(p => [p.id, friendlyAttributes(p)]));
 
 // Freeze movement with the two rating maps in the same protected database field.
@@ -48,7 +65,7 @@ export function playingRosters(state) {
   if (version !== 1 || (movement !== undefined && movement !== 2) || state.schedule || !state.officeHome?.active ||
       !(state.computerAway ? state.computerRoster : state.officeAway?.active))
     throw new Error('Unexpected friendly ratings.');
-  return teams.map((team, side) => ({...team, ...(movement===2 && {friendlyMovement:movement}), squad: team.squad.map(player => {
+  return teams.map((team, side) => ({...team, ...(state.friendlyRatings.execution===1 && {execution:1}), ...(movement===2 && {friendlyMovement:movement}), squad: team.squad.map(player => {
     if (!Object.hasOwn(sides[side], player.id)) throw new Error('Missing friendly player.');
     const attributes = sides[side][player.id];
     return {...player, attributes, passing:attributes.passing*5, finishing:attributes.finishing*5,

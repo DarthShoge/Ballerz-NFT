@@ -46,7 +46,7 @@ export function summarize(t){
     pointsPerGame:round(t.points/n),minutesInPlay:round(t.ballInPlaySeconds/n/60),
     ...Object.fromEntries(pairKeys.map(k=>[k,t[k].map(v=>round(v/n))]))};
 }
-export function study({runs=1,set='control',allStyles=false,mirror=false,peers=false,rotate=false,noCoach=false}={}){
+export function study({runs=1,set='control',allStyles=false,mirror=false,peers=false,rotate=false,noCoach=false,execution=false}={}){
   if(!Number.isInteger(runs)||runs<1||runs>1000||!['control','holdout'].includes(set)||peers&&rotate)throw Error('Invalid study settings.');
   const groups=new Map();
   const add=(name,r,side)=>{
@@ -59,11 +59,11 @@ export function study({runs=1,set='control',allStyles=false,mirror=false,peers=f
     for(let i=0;i<styles.length;i++){
       const id=digest(seed,i).slice(0,16);
       const peerStock=peers||rotate?draw(id):null;
-      const away={id,name:'Opponent',squad:recruitedOpponent(id,i),friendlyMovement:2};
+      const away={id,name:'Opponent',squad:recruitedOpponent(id,i),friendlyMovement:2,...(execution&&{execution:1})};
       const ai={...friendlyPlan(away),tactic:styles[i]};
       for(const shape of shapes)for(const type of presets){
         const players=squad(stock,preset(type,shape));
-        const home={id:seed,name:'Manager',squad:players,friendlyMovement:2};
+        const home={id:seed,name:'Manager',squad:players,friendlyMovement:2,...(execution&&{execution:1})};
         const xi=lineup(shape,formationSlots).xi.map(j=>players[j].id);
         // Rotation holds the budget template constant but varies the opposing
         // shape independently of ours. Across three draws each style starts
@@ -88,10 +88,10 @@ export function study({runs=1,set='control',allStyles=false,mirror=false,peers=f
     }
     if(runs>=5 && (n+1)%5===0)console.error(set,n+1,'of',runs,JSON.stringify(summarize(groups.get('all'))));
   }
-  return {version:1,set,runs,allStyles,mirror,peers,rotate,noCoach,groups:Object.fromEntries(Array.from(groups,([k,v])=>[k,summarize(v)]))};
+  return {version:1,...(execution&&{execution:1}),set,runs,allStyles,mirror,peers,rotate,noCoach,groups:Object.fromEntries(Array.from(groups,([k,v])=>[k,summarize(v)]))};
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   console.log(JSON.stringify(study({runs:Number(process.argv[2]??1),set:process.argv[3]??'control',
     allStyles:process.argv.includes('--styles'),mirror:process.argv.includes('--mirror'),peers:process.argv.includes('--peers'),
-    rotate:process.argv.includes('--rotate'),noCoach:process.argv.includes('--no-coach')})));
+    execution:process.argv.includes('--execution'),rotate:process.argv.includes('--rotate'),noCoach:process.argv.includes('--no-coach')})));
 }

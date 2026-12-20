@@ -360,6 +360,12 @@ export function movePlayers(teams, {ball, pressTarget = ball, possessionSide, ca
           // An attacking role can initiate the run earlier. The defensive line
           // still determines where a runner aims when timing the release.
           if (player === runner) depth = Math.min(depth, line + 1.8);
+          // Hold support short of the observed line until the pass. Players
+          // still travel at normal speed and defenders can step up after it.
+          if(team.execution===1 && openPlay && line>ballDepth){
+            const cushion=player===runner?0.25:1.25;
+            depth=Math.min(depth,line-cushion+(11-player.attributes.offBall)*0.06);
+          }
           const flank = Math.sign(lateral) || Math.sign(ball.y - centre) || (side === 0 ? -1 : 1);
           width += progression * ((role.flank ?? 0) * flank - lateral * (role.narrow ?? 0));
           if (role.attackFarPost && ballDepth > 74 && (ball.y - centre) * lateral < 0 && Math.abs(ball.y - centre) > 12) {

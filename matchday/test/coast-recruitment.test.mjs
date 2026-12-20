@@ -107,6 +107,11 @@ test('draft cannot be reset, overdrawn, edited by another session or activated t
   assert.throws(()=>ctx.act(a,'squadPromote',{version:team.version,player:team.academy[0].id},id));
   assert.equal((await api(undefined,addr(b))).status,403);
   assert.equal((await api(undefined,wallet,7)).status,409);
+  const initial=await read();
+  assert.ok(initial.pool.flat(2).every(p=>!('band' in p || 'stage' in p || 'range' in p)));
+  const {version:prior,season}=initial.params;
+  assert.equal((await api({club:id,version:prior,action:{type:'swap',pair:[0,1]}})).status,409);
+  ctx.act(a,'squadAssistant',{version:prior,season,mode:'scout'},id);
   const {pool,params}=await read(),{version}=params;
   const high=highSlots(pool);
   const select={type:'select',shape:'4-4-2',picks:preset('free')};
@@ -228,7 +233,9 @@ test('signing rollback, private development limits and seven daily training cycl
   const before=ctx.find(a,id).squad;
   for(const {player,ceiling} of limits){
     const p=before.players.find(x=>x.id===player);
-    assert.ok(p.range[0]<=ceiling && ceiling<=p.range[1]);
+    assert.equal(p.range,undefined);
+    const internal=ctx.office.starters.ensure(id).roster.find(x=>x.id===player);
+    assert.ok(internal.range[0]<=ceiling && ceiling<=internal.range[1]);
     assert.equal(p.ceiling,undefined);
   }
   const [limit]=limits;
@@ -277,4 +284,102 @@ test('the drafted striker receives two signed fractional gains once, only for fu
   assert.equal(player().ability,before.ability);
   const base={position:'FW',ability:200};
   assert.deepEqual(friendlyAttributes(base),friendlyAttributes({...base,skillGains:{finishing:180}}));
+});
+
+test('assistant is owner-signed and revocable, without a forecast oracle or hidden limits in client responses',async t=>{
+  const {ctx,api,id,read,wallet}=league(t);
+  const draft=await read(),{version,season}=draft.params;
+  const hire=mode=>({version,season,mode});
+  const before=draft.pool.flat(2);
+  assert.equal(before.length,162);
+  assert.ok(before.every(p=>!('stage'in p||'band'in p||'range'in p)));
+  assert.doesNotMatch(JSON.stringify(draft),/forecastKey|ceiling|signature/);
+  for(const p of [hire('admin'),{...hire('both'),fee:'0'},{...hire('training'),season:'other'}])
+    assert.throws(()=>ctx.act(a,'squadAssistant',p,id));
+  assert.throws(()=>ctx.act(b,'squadAssistant',hire('both'),id));
+  const signed=ctx.signed(a,'squadAssistant',hire('scout'),id);
+  const changed=structuredClone(signed);changed.order.params.mode='both';
+  assert.throws(()=>ctx.submit(a,changed));
+  ctx.submit(a,signed);
+  assert.throws(()=>ctx.submit(a,signed));
+  const reported=await read();
+  assert.ok(reported.pool.flat(2).every(p=>p.range.length===2 && !('ceiling'in p)));
+  assert.equal(reported.params.offer,draft.params.offer);
+  const high=highSlots(reported.pool);
+  const pair=[high[0],reported.pool.findIndex((_,i)=>!high.includes(i))];
+  assert.equal((await api({club:id,version:reported.params.version,action:{type:'swap',pair}})).status,200);
+  const swapped=await read();
+  ctx.act(a,'squadAssistant',{version:swapped.params.version,season,mode:'off'},id);
+  const hidden=await read();
+  assert.deepEqual(hidden.pool,draft.pool);
+  assert.equal(hidden.state.swap,null);
+  assert.equal(hidden.params.offer,swapped.params.offer);
+  assert.equal((await api({club:id,version:hidden.params.version,action:{type:'swap',pair}})).status,409);
+  ctx.act(a,'squadDraft',hidden.params,id);
+  ctx.training.tick();
+  assert.equal(ctx.training.view(wallet).teams[0].available,6);
+  assert.ok(ctx.find(a,id).squad.players.every(p=>!('range'in p)));
+});
+
+test('assistant selects eligible XI and fills remaining training slots once, retaining manual bookings after dismissal',async t=>{
+  const {ctx,read,wallet,id,store}=league(t);
+  const {params}=await read();
+  ctx.act(a,'squadDraft',params,id);
+  const team=()=>ctx.find(a,id).squad;
+  const appoint=mode=>ctx.act(a,'squadAssistant',{version:team().version,season:params.season,mode},id);
+  const original=team().rolePlan;
+  const excluded=original.xi[0];
+  ctx.office.starters.admin({action:'suspended',club:id,players:[excluded]});
+  const training=()=>ctx.training.view(wallet).teams[0];
+  const {week,now,teams}=ctx.training.view(wallet);
+  const {mint,name,proof}=teams[0].players[9];
+  const order={action:'book',origin,wallet,epoch:0,team:teams[0].id,id:randomUUID(),week,expires:now+90000,
+    primary:{mint,name,proof,skill:'finishing'},backup:null,repeat:true};
+  const signature=Buffer.from(ed25519.sign(Buffer.from(weekMessage(order)),a.secretKey.slice(0,32))).toString('base64');
+  ctx.training.submit(wallet,origin,{order,signature});
+  appoint('both');
+  assert.equal(team().assistant,'both');
+  assert.doesNotMatch(JSON.stringify(ctx.view(a)),/forecastKey|"signature"|"delegation"/);
+  const {id:fixture}=await (await ctx.fixture(a,'',{opponent:'computer',clubId:id})).json();
+  const fixed=JSON.parse(store.read(fixture).state);
+  assert.equal(fixed.plans[0],null);
+  assert.equal(fixed.plans[1].tactic,'balanced');
+  assert.equal(fixed.friendlyRatings.practice,true);
+  assert.equal(new Set(fixed.officeSelection.xi).size,11);
+  assert.ok(!fixed.officeSelection.xi.includes(excluded));
+  ctx.training.tick();ctx.restart();ctx.training.tick();
+  assert.equal(training().plans.filter(p=>p.assistant).length,5);
+  assert.equal(new Set(training().plans.map(p=>p.primary.mint)).size,6);
+  assert.equal(training().available,0);
+  ctx.advance(61000);ctx.training.tick();ctx.training.tick();
+  assert.equal(training().report.filter(p=>p.status==='completed').length,6);
+  ctx.advance(86400000);ctx.training.tick();
+  assert.equal(training().available,0);
+  appoint('off');ctx.advance(61000);ctx.training.tick();
+  assert.equal(training().available,5);
+  assert.equal(training().report.filter(p=>p.status==='completed').length,7);
+  assert.equal(training().report.filter(p=>p.status==='released').length,5);
+  assert.deepEqual(JSON.parse(store.read(fixture).state),fixed);
+  assert.equal(team().assistant,'off');
+  assert.ok(team().players.every(p=>!p.range));
+});
+
+test('frozen ownership releases assistant bookings and a new owner inherits no delegation',async t=>{
+  const {ctx,id,read,wallet}=league(t);
+  const {params}=await read();
+  ctx.act(a,'squadDraft',params,id);
+  const hire={version:ctx.find(a,id).squad.version,season:params.season,mode:'both'};
+  ctx.act(a,'squadAssistant',hire,id);
+  ctx.training.tick();
+  assert.equal(ctx.training.view(wallet).teams[0].plans.length,6);
+  ctx.act(a,'handover',{wallet:addr(b)},id);
+  assert.throws(()=>ctx.act(a,'squadAssistant',{...hire,version:ctx.find(a,id).squad.version},id));
+  ctx.advance(61000);ctx.training.tick();
+  ctx.act(b,'accept',{},id);
+  ctx.restart();ctx.training.tick();
+  assert.equal(ctx.find(b,id).squad.assistant,'off');
+  const restored=ctx.training.view(addr(b)).teams[0];
+  assert.equal(restored.available,6);
+  assert.equal(restored.plans.length,0);
+  assert.ok(restored.report.every(r=>r.status==='released'));
 });

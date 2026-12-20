@@ -27,7 +27,7 @@ export function poolRows({pool,picks,pins,layout},{query='',position='',sort='pr
     if((position&&position!==p.position)||(fits&&!canPick)||(pinned&&!watch)||
       (fee!==''&&String(p.cost)!==fee)||!(p.name+' '+p.role+' '+shirt).toLowerCase().includes(text))return [];
     const skills=p.keys.slice(0,2);
-    const rank=sort==='young'?-p.age:sort==='potential'?p.range[1]:
+    const rank=sort==='young'?-p.age:sort==='potential'?p.range?.[1]??null:
       sort==='profile'?skills.reduce((sum,k)=>sum+Math.round(p.attributes[k]*5),0):
       skills.includes(sort)?Math.round(p.attributes[sort]*5):null;
     if(rank===null)return [];
@@ -47,7 +47,7 @@ export function explorePool(box,{read,save,inspect}){
   const search=Object.assign(node('input'),{type:'search',placeholder:'Name, role or shirt',autocomplete:'off',maxLength:50});
   const position=field(jobs),fee=field([['','All fees'],['0','Free'],['100000','100,000 BB'],['300000','300,000 BB']]);
   const skills='finishing pace passing tackling aerial crossing vision positioning offBall handling reflexes oneOnOnes workRate dribbling stamina decisions'.split(' ');
-  const sort=field([['profile','Speciality skills'],['young','Youngest'],['potential','Forecast high'],
+  const sort=field([['profile','Speciality skills'],['young','Youngest'],
     ...skills.map(k=>[k,label(k)])]);
   const fits=check('Fits my budget'),pinned=check('Shortlisted only');
   const controls=node('div','','pool-controls'),count=node('p'),cards=node('div','','pool-rows');
@@ -86,6 +86,7 @@ export function explorePool(box,{read,save,inspect}){
   position.onchange=fee.onchange=sort.onchange=filters.onchange=search.oninput=reset;
   function draw(){
     const data=read();
+    if(data.pool[0][0][0].range && !sort.querySelector('option[value=potential]'))sort.add(new Option('Forecast high','potential'));
     const rows=poolRows(data,{query:search.value,position:position.value,fee:fee.value,sort:sort.value,
       fits:fits.input.checked,pinned:pinned.input.checked});
     const pages=Math.max(1,Math.ceil(rows.length/pageSize));
@@ -108,7 +109,7 @@ export function explorePool(box,{read,save,inspect}){
         line.append(node('b',s.score),node('em',s.difference?(s.difference>0?' +':' ')+s.difference:' =',s.difference<0?'down':'up'));
         skill.append(line);
       }
-      skill.append(node('span','Potential '+row.range.join('–')));
+      skill.append(node('span',row.range?'Estimate '+row.range.join('–'):'Unscouted'));
       const fee=node('div','','candidate-cost');
       fee.append(node('b',row.cost?money(row.cost):'Free'),node('span',row.canPick?money(row.left)+' left':
         row.left<0?money(-row.left)+' short':'Cornerstone limit'));

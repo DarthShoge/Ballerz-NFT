@@ -1,3 +1,5 @@
+import {randomUUID} from 'node:crypto';
+import {trainingChoices} from './coast-assistant.js';
 import {ed25519} from '@noble/curves/ed25519';
 import bs58 from 'bs58';
 import {ClubError,requireClub as check} from './club-names.js';
@@ -58,7 +60,7 @@ export function weeklyTraining(db,clock=Date.now){
     db.prepare('UPDATE training_plans SET lastWeek=? WHERE id=?').run(week,order.id);
     db.prepare('INSERT INTO focused_sessions VALUES(?,?,?,?,?,?,?,?,?,?,NULL,?)').run(
       id,p.player,p.mint,week,p.club,order.wallet,p.authority,order.primary.skill,
-      weekMessage(order),room?'reserved':'skipped',now);
+      order.appointment?JSON.stringify(order):weekMessage(order),room?'reserved':'skipped',now);
   }
   function verify(wallet,origin,order,signature,world){
     const fields=['action','origin','wallet','epoch','team','id','week','expires'];
@@ -133,6 +135,25 @@ export function weeklyTraining(db,clock=Date.now){
       WHERE id=?`).run(p.mint,p.player,p.authority,target.skill,weight,row.id);
     setNote.run(note,row.id);
   }
+  // One allocation per signed appointment and week, under the same write lock
+  // as manual plans. Individual cancellations stay cancelled through restart.
+  const allocated=db.prepare(`SELECT 1 FROM training_plans WHERE team=? AND lastWeek=?
+    AND json_extract(terms,'$.appointment')=? LIMIT 1`);
+  function allocate(team,world){
+    const {owner:wallet,epoch,proof}=team.staff;
+    const appointment=proof.order.nonce;
+    if(allocated.get(team.id,world.week,appointment))return;
+    for(const {p,skill} of trainingChoices(team)){
+      if(!load.slots(team.club,world.week))break;
+      if(load.remaining(p.mint,world.week)!==playerLimit)continue;
+      const primary={mint:p.mint,name:p.name,proof:p.proof,skill};
+      const order={id:randomUUID(),team:team.id,week:world.week,wallet,epoch,appointment,
+        delegation:proof.order,primary,backup:null,repeat:false};
+      db.prepare('INSERT INTO training_plans VALUES(?,?,?,?,?,?,1,?)')
+        .run(order.id,team.id,team.club,p.mint,JSON.stringify(order),proof.signature,world.week);
+      reserve(order,p,world,true);
+    }
+  }
   function tick(){
     transaction(world=>{
       const {teams,week,now,open}=world;
@@ -156,6 +177,9 @@ export function weeklyTraining(db,clock=Date.now){
         const p=validTarget(team,order.primary);
         const id=key(plan.id,plan.lastWeek);
         if(!market && plan.team.startsWith('registered:'))continue;
+        if(order.appointment && order.appointment!==team?.staff?.proof.order.nonce){
+          release(id,'released','Assistant duties changed');stop.run(plan.id);continue;
+        }
         if(!p || !team.managers.includes(order.wallet) || epoch(order.wallet)!==order.epoch){
           release(id,'released','Training control changed');stop.run(plan.id);continue;
         }
@@ -170,6 +194,7 @@ export function weeklyTraining(db,clock=Date.now){
         const row=session.get(key(plan.id,week));
         if(row?.status==='reserved' && row.createdAt+delay<=now)due.push({team,order,p,row});
       }
+      for(const team of teams.values())if(team.staff)allocate(team,world);
       for(const {team,order,p,row} of due){
         complete(world,team,order,p,row);
         if(!order.repeat)stop.run(order.id);
@@ -190,8 +215,8 @@ export function weeklyTraining(db,clock=Date.now){
         }));
         const plans=db.prepare('SELECT id,terms FROM training_plans WHERE team=? AND active=1 ORDER BY rowid').all(id)
           .map(r=>{
-            const {primary,backup,repeat}=JSON.parse(r.terms);
-            return {id:r.id,primary,backup,repeat};
+            const {primary,backup,repeat,appointment}=JSON.parse(r.terms);
+            return {id:r.id,primary,backup,repeat,...(appointment && {assistant:true})};
           });
         const report=db.prepare(`SELECT r.week,r.note,s.skill,s.weight,s.status,s.createdAt,
           p.terms,s.mint,d.gain,d.skillGain,e.recordedAt FROM training_runs r

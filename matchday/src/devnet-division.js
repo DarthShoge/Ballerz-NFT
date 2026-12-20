@@ -36,7 +36,7 @@ const plan=team=>({...friendlyPlan(team),tactic:team.style});
 function simulate(world,game){
   const [a,b]=game.sides.map(id=>bot(world,id));
   const teams=playingRosters({officeClub:a.team.id,officeHome:{...a.team,active:true},
-    computerAway:true,computerRoster:b.team,friendlyRatings:friendlySetup(a.ratings,b.ratings)});
+    computerAway:true,computerRoster:b.team,friendlyRatings:{...friendlySetup(a.ratings,b.ratings),...(world.recruitment&&{execution:1})}});
   let seed=parseInt(digest(world.season,game.id).slice(0,8),16);
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   return simulateMatch(matchTeams(teams.map(plan),teams),random);
@@ -118,7 +118,7 @@ export function devnetDivision(db,office,{wallet,payer,rpc,recruitment=false,rec
       // Match centre keeps the manager on the left. The draw owns venue and score order.
       const state={division:{round,visitor:game.sides[1]===seat},officeClub:club.id,
         officeHome:{id:club.id,...home,...squad},officeSelection:selection,computerAway:true,
-        computerRoster:other.team,friendlyRatings:friendlySetup(ratings,other.ratings),
+        computerRoster:other.team,friendlyRatings:{...friendlySetup(ratings,other.ratings),...(recruitment&&{execution:1})},
         managers:[null,null],invite:null,plans:[null,null],result:null,formationVersion:2,
         matchSeed:randomBytes(4).readUInt32LE()};
       state.plans[1]=plan(playingRosters(state)[1]);

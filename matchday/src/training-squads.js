@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {appointment} from './coast-assistant.js';
 import {officeIdentity} from './office-players.js';
 import {technicalSkills} from './training-load.js';
 
@@ -22,7 +23,7 @@ export function squads(db,market,week){
     const absence=p.inTransit?'Transfer pending':p.injury?'injury':unavailable.get(p.mint,week)?.reason;
     team.players.set(p.mint,{...p,proof,skills:technicalSkills(p.position),absence});
   }
-  const rows=db.prepare(`SELECT c.doc,t.doc AS team,l.payroll FROM office_clubs c
+  const rows=db.prepare(`SELECT c.doc,t.doc AS team,l.payroll, v.epoch FROM office_clubs c LEFT JOIN office_versions v ON v.wallet=c.owner
     JOIN starter_teams t ON c.id=t.club LEFT JOIN office_payroll_links l ON c.id=l.club`).all();
   const pending=db.prepare(`SELECT json_extract(s.job,'$.plan.mint') mint FROM club_sales s
     JOIN transfer_locks l USING(listing) WHERE l.club=? AND s.state IN ('pending','confirmed')`);
@@ -41,6 +42,9 @@ export function squads(db,market,week){
         inTransit:mint===moving?.mint,authority:digest(['starter',c.id,c.owner,mint,...(p.arrival?[p.arrival]:[])]),injury:t.absence[p.id]==='injury'
       });
     }
+    const team=teams.get('office:'+c.id);
+    const staff=appointment(t,c.owner,row.epoch??0);
+    if(team && ['training','both'].includes(staff?.mode))team.staff=staff;
   }
   for(const p of market)add('registered:'+p.club,p.club+' · registered players',[p.wallet],p);
   return teams;
