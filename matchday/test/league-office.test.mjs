@@ -122,11 +122,16 @@ test('withdrawal, disbandment, reserve disruption, signed no-contest and bottom 
   const {admin,clubs,sheet,office,sign,at,kick,pay,db}=setup(t);
   admin('start',{year:1});
   for(const n of [1,2,3])kick(n);
-  const [id,departing,missing]=clubs,league=office().league;
+  const [id,departing]=clubs,league=office().league;
   admin('disband',{club:departing});
   admin('recruit',{commit:digest('reveal','trial')});
   at(6);admin('publish',{secret:'trial'});
+  // The draw is random. Postponing the signing club's own match removes
+  // the very sheet this test must submit before withdrawal.
+  const independent=league.view().games.find(g=>g.live && !g.sides.includes(id) && !g.sides.includes(departing));
+  const [missing]=independent.sides;
   const fixture=sheet(missing).fixture;
+  assert.equal(fixture,independent.id);
   for(let i=0;i<5;i++){
     if(i)at(44+i);
     admin('postpone',{fixture,incident:'incident-'+i});
