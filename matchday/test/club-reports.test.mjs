@@ -174,7 +174,9 @@ for(const computer of [false,true])test('friendly ratings share the winning fixt
     assert.equal(view.friendlyRatingVersion,1);
     assert.equal(view.friendlyMovementVersion,2);
     assert.doesNotMatch(JSON.stringify(view),/"friendlyRatings"|"skillGains"|"trainingId"/);
-    assert.ok(view.clubs.every(c=>c.squad.every(p=>Object.values(p.attributes).every(Number.isInteger))));
+    assert.ok(view.clubs.every(c=>c.squad.every(p=>p.assessment?.ranges?
+      !p.attributes && Object.values(p.assessment.ranges).every(([lo,hi])=>lo<hi):
+      Object.values(p.attributes).every(Number.isInteger))));
   }
   const row=store.read(id),state=JSON.parse(row.state),now=Date.now();
   assert.equal(state.friendlyRatings.version,1);

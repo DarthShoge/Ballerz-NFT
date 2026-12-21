@@ -14,7 +14,7 @@ export const attributeName=key=>key==='oneOnOnes'?'One on ones':key.replace(/[A-
 export function signatureSkills(player){
   if(!player?.draftAttributes || !player.attributes)return [];
   return (focus.get(player.profile)??[]).filter(key=>Number.isFinite(player.attributes[key]))
-    .map(key=>({key,label:attributeName(key),score:Math.round(5*player.attributes[key])}));
+    .map(key=>({key,label:attributeName(key),score:player.assessment?.ranges?.[key]?.join('–')??Math.round(5*player.attributes[key])}));
 }
 export function signingTier(bb){
   return bb===300000?'Cornerstone':bb===100000?'Specialist':'Standard';

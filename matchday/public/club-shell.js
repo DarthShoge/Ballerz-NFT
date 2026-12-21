@@ -98,8 +98,10 @@ function drawNav(m){
   }else if(m.club&&!m.club.frozen)row('Recruitment','/recruit.html');
   row('Club office','/club.html','Press');
 }
+import {readOffice} from './player-ratings.js';
 export async function loadDesk(){
   const [league,office]=await Promise.all([get('/api/division'),get('/api/office')]);
+  readOffice(office);
   if(office.wallet!==wallet)throw Error('Sign in again.');
   const training=league.club?.active?await get('/api/training').catch(()=>null):null;
   if(training && (training.wallet!==wallet || training.epoch!==office.epoch))throw Error('Sign in again.');

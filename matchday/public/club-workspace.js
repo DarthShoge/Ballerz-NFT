@@ -1,5 +1,6 @@
 import {preference} from './manager-context.js';
 import {linkedSquad} from './squad-links.js';
+import {readOffice} from './player-ratings.js';
 import {clubMessage} from './club-message.js';
 import {connectLoanWallet} from './loan-wallet.js';
 
@@ -11,7 +12,7 @@ export async function workspace(){
   const res=await fetch('/api/office',{cache:'no-store'});
   if(res.status===401)location.reload();
   if(!res.ok)throw Error('Club office unavailable. Refresh to try again.');
-  const data=await res.json();
+  const data=readOffice(await res.json());
   if(data.wallet!==wallet){location.reload();throw Error('Sign in again.');}
   const found=linkedSquad(data,params,selection.read());
   if(!found || (params.has('player') && !found.player)){

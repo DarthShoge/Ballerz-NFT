@@ -1,3 +1,6 @@
+import {publicProfile} from './player-development.js';
+import {observedPlayer,assessment} from './scout-view.js';
+import {groups} from '../public/player-ratings.js';
 import {matchRatings,practiceSide} from './friendly-ratings.js';
 import {randomBytes} from 'node:crypto';
 import {requireClub as check} from './club-names.js';
@@ -49,7 +52,8 @@ function exhibition(t,players,tactic){
 }
 // Called only inside the manager's isolated season transaction. No roster,
 // costs, skill values, match results or seeds are accepted from the browser.
-export function recruitment(t,body,save,scouted=false){
+export function recruitment(t,body,save,grade='none'){
+  const scouted=grade!=='none';
   const d=t.recruitment;
   check(d && !t.active && !t.round && !t.game && !d.receipt,'This draft is closed.');
   const pool=draw(t.id,t.forecastKey);
@@ -85,8 +89,13 @@ export function recruitment(t,body,save,scouted=false){
   // Retain an earlier swap privately after dismissal. Never let a guessed pair
   // serve as a query for the hidden high slots.
   const state=scouted?d:{...d,swap:null};
-  const visible=scouted?pool:pool.map(tiers=>tiers.map(list=>list.map(({range,band,stage,...player})=>player)));
-  return {state,params:terms(t,pool),...(!body && {pool:visible,formationSlots})};
+  function visible(source){
+    const {range,band,stage,...base}=source;
+    const player={...(scouted?source:base),profileRatings:publicProfile(source,scouted||source.cost===0)};
+    if(!scouted && !source.cost)for(const k of groups.personality)delete player.profileRatings[k];
+    return observedPlayer(player,assessment(player,grade,0,0,range));
+  }
+  return {state,params:terms(t,pool),...(!body && {pool:pool.map(tiers=>tiers.map(list=>list.map(visible))),formationSlots})};
 }
 
 export function signDraft(t,params,now){
@@ -96,7 +105,8 @@ export function signDraft(t,params,now){
   const pool=draw(t.id,t.forecastKey),expected=terms(t,pool);
   check(Object.entries(expected).every(([k,v])=>params[k]===v),'Recruitment changed. Review the players and cost again.');
   const players=selected(t,pool);
-  t.roster=players.map(({id,name,age,position,range,cost,role,attributes})=>({
+  t.roster=players.map(({id,name,age,position,range,cost,role,attributes,profileSeed})=>({
+    ...(profileSeed && {profileSeed}),
     id,name,position,age,range,kind:cost?'coast-grant':'club-bound',ability:200,fee:cost,wage:0,profile:role,
     recruitmentBB:cost,draftAttributes:attributes,...(cost && {grantClaimBB:cost})
   }));

@@ -36,6 +36,7 @@ function form(title,fn,...inputs){
   f.onsubmit=e=>{e.preventDefault();fn(Object.fromEntries(new FormData(f)));};
   return f;
 }
+import {readOffice} from './player-ratings.js';
 class OfficeUnavailable extends Error {}
 async function api(path,body){
   let res,out;
@@ -43,6 +44,7 @@ async function api(path,body){
     res=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
     if(res.status===401){location.reload();throw Error();}
     out=await res.json();
+    if(path==='office'&&!body)readOffice(out);
   }catch{
     throw new OfficeUnavailable();
   }

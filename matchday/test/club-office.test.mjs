@@ -70,7 +70,12 @@ test('club friendlies pin eligible developed players across preview, kickoff and
   assert.ok(!JSON.stringify(data).includes('skillGains'));
   assert.equal(data.clubs[0].squad.length,17);
   assert.ok(!data.clubs[0].squad.some(p=>p.id===omitted.id));
-  assert.deepEqual(data.clubs[0].squad[0].attributes,developed.attributes);
+  const visible=data.clubs[0].squad[0];
+  assert.equal(visible.attributes,undefined);
+  for(const [k,n] of Object.entries(developed.attributes)){
+    const [lo,hi]=visible.assessment.ranges[k];
+    assert.ok(lo<=5*n && 5*n<=hi);
+  }
   assert.ok(data.clubs[0].squad.every(p=>p.id.startsWith('bound-'+id+'-')));
   const plan=data.defaults[0];
   assert.equal((await fixture(a,path+'/ready',defaultPlan(clubs[0]))).status,400);

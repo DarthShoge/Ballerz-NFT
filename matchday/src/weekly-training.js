@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {trainingChoices} from './coast-assistant.js';
+import {abilityReport,freePlayer} from './scout-view.js';
 import {ed25519} from '@noble/curves/ed25519';
 import bs58 from 'bs58';
 import {ClubError,requireClub as check} from './club-names.js';
@@ -143,12 +144,12 @@ export function weeklyTraining(db,clock=Date.now){
     const {owner:wallet,epoch,proof}=team.staff;
     const appointment=proof.order.nonce;
     if(allocated.get(team.id,world.week,appointment))return;
-    for(const {p,skill} of trainingChoices(team)){
+    for(const {p,skill,focus} of trainingChoices(team)){
       if(!load.slots(team.club,world.week))break;
       if(load.remaining(p.mint,world.week)!==playerLimit)continue;
       const primary={mint:p.mint,name:p.name,proof:p.proof,skill};
       const order={id:randomUUID(),team:team.id,week:world.week,wallet,epoch,appointment,
-        delegation:proof.order,primary,backup:null,repeat:false};
+        delegation:proof.order,primary,backup:null,repeat:false,focus};
       db.prepare('INSERT INTO training_plans VALUES(?,?,?,?,?,?,1,?)')
         .run(order.id,team.id,team.club,p.mint,JSON.stringify(order),proof.signature,world.week);
       reserve(order,p,world,true);
@@ -215,8 +216,8 @@ export function weeklyTraining(db,clock=Date.now){
         }));
         const plans=db.prepare('SELECT id,terms FROM training_plans WHERE team=? AND active=1 ORDER BY rowid').all(id)
           .map(r=>{
-            const {primary,backup,repeat,appointment}=JSON.parse(r.terms);
-            return {id:r.id,primary,backup,repeat,...(appointment && {assistant:true})};
+            const {primary,backup,repeat,appointment,focus}=JSON.parse(r.terms);
+            return {id:r.id,primary,backup,repeat,...(appointment && {assistant:true,focus})};
           });
         const report=db.prepare(`SELECT r.week,r.note,s.skill,s.weight,s.status,s.createdAt,
           p.terms,s.mint,d.gain,d.skillGain,e.recordedAt FROM training_runs r
@@ -227,11 +228,12 @@ export function weeklyTraining(db,clock=Date.now){
           .map(({terms,mint,...row})=>{
             // Completed work follows the actual session, including a backup
             // with a different skill. Never match players by display name.
-            const {primary,backup}=JSON.parse(terms);
+            const {primary,backup,appointment,focus}=JSON.parse(terms);
             const backupUsed=row.status==='completed' && mint===backup?.mint;
             const actual=backupUsed?backup:primary;
             const player=actual.mint===mint && validTarget(team,actual);
             return {...row,name:actual.name,plannedName:primary.name,plannedSkill:primary.skill,backupUsed,
+              ...(appointment && {assistant:true,focus}),
               ...(player?.starter && !player.inTransit && {playerId:player.player,trainingId:mint,
                 ...(player.starter.draftAttributes && {drafted:true})})};
           });
@@ -256,7 +258,16 @@ export function weeklyTraining(db,clock=Date.now){
 
 export async function trainingApi(request,desk,session){
   try{
-    if(request.method==='GET')return Response.json(desk.view(session.wallet));
+    if(request.method==='GET'){
+      const data=desk.view(session.wallet);
+      for(const team of data.teams)for(const p of team.players){
+        if(p.playerId && freePlayer({id:p.playerId}) && p.ability!==null){
+          Object.assign(p,abilityReport(p.ability));
+          delete p.ability;
+        }
+      }
+      return Response.json(data);
+    }
     if(request.method!=='POST')return new Response(null,{status:405});
     check(request.headers.get('origin')===session.origin);
     desk.submit(session.wallet,session.origin,await request.json());

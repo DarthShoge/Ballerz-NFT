@@ -45,7 +45,9 @@ export function trainingProgress(db){
       const {skill}=row;
       const base=profile?.skills.find(([k])=>k.toLowerCase()===skill.toLowerCase())?.[1] ??
         p.attributes?.[skill] ?? Math.min(20,1+Math.floor(beforeAbility/50));
-      const beforeMilli=development.skill(mint,skill)??base*1000;
+      // Draft rolls are stored as decimal points. Recover the original
+      // integer thousandths before recording the first focused session.
+      const beforeMilli=development.skill(mint,skill)??(p.starter?.draftAttributes?Math.round(base*1000):base*1000);
       skillGain=Math.min(gain,20000-beforeMilli);
       result.skillChange={skill,beforeMilli,afterMilli:beforeMilli+skillGain};
     }

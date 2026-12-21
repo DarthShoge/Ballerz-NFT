@@ -178,7 +178,7 @@ async function refresh(context,restore){
     const diff=n=>(n>0?'+':'')+n;
     function draw(){
       const q=local.find(x=>x.id===select.value);
-      summary.replaceChildren(facts([['Ability',p.ability+' vs '+q.ability+' ('+diff(p.ability-q.ability)+')'],
+      summary.replaceChildren(facts([['Ability',p.ability+' vs '+(q.abilityRange?.join('–')??q.ability+' ('+diff(p.ability-q.ability)+')')],
         ['Age',p.age+' vs '+q.age],['Annual wage difference',(p.wage>q.wage?'+':'')+money(p.wage-q.wage)]]),
         link('View '+q.name,squadPath(club.id,q.id)),playerForm(club,q.id,'Your player · '+q.name));
     }
@@ -251,7 +251,7 @@ async function refresh(context,restore){
     }
     detail.append(el('small',p.own?ownState(p):p.offer?p.club:'Recruitment pool'),el('h2',p.name));
     if(!p.closed){
-      detail.append(el('p',p.position+' · Age '+p.age+' · Ability '+p.ability+' · '+money(p.wage)+' / year'));
+      detail.append(el('p',p.position+' · Age '+p.age+' · Ability '+(p.abilityRange?.join('–')??p.ability)+' · '+money(p.wage)+' / year'));
     }
     if(p.own){
       if(p.draftAttributes){
@@ -307,7 +307,7 @@ async function refresh(context,restore){
       row.setAttribute('aria-pressed',String(current===p));
       const [note,cost]=describe(p);
       const name=el('span',p.name),label=el('span',note);
-      name.append(el('small',p.closed?p.id:p.position+' · '+(p.draftAttributes?p.profile:p.ability+' ability')));
+      name.append(el('small',p.closed?p.id:p.position+' · '+(p.draftAttributes?p.profile:(p.abilityRange?.join('–')??p.ability)+' ability')));
       label.append(el('small',cost));
       row.append(name,label);results.append(row);
     }

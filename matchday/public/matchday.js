@@ -1,3 +1,4 @@
+import {groups as profileGroups,profileGroupsFor,tacticalReadings,displayRating,label as profileLabel,readScout,skillText,starsText} from './player-ratings.js';
 import {technicalFit} from './technical-fit.js';
 import { animatePitch } from './live-pitch.js';
 import {compactSummary,mountReplay} from './match-moments.js';
@@ -201,13 +202,22 @@ function restoreDraft(base) {
   return clonePlan(base);
 }
 function persistDraft() { if (active()) saveStored(localStorage,draftKey(),JSON.stringify(draft)); }
-function applyModel(next,initial=false) {
+// Scout estimates enrich the display model. Compare only server snapshots.
+let lastFixtureJSON;
+function applyModel(next,initial=false,source=JSON.stringify(next)) {
+  lastFixtureJSON=next.result?null:source;
+  // A command can finish the match between polls. Stop before mounting replay.
+  if(next.result)clearInterval(poll);
   const wasResult=Boolean(model?.result);
   const wasLive=Boolean(model?.live);
   if (next.roleOptions) tacticsCatalog = {roleOptions: next.roleOptions, formations: next.formations, formationSlots: next.formationSlots,
     defensiveSlotMap: next.defensiveSlotMap, formationCoordinates: next.formationCoordinates, markingPositions:next.markingPositions, individualInstructions:next.individualInstructions};
   const rostersChanged=model && next.clubs.some((club,i)=>
     club.squad.map(p=>p.id).join()!==model.clubs[i].squad.map(p=>p.id).join());
+  for(const [i,club] of next.clubs.entries())for(const player of club.squad){
+    if(next.profiles)player.profileRatings=next.profiles[i][player.id];
+    readScout(player);
+  }
   model=next;
   if(initial || rostersChanged || locked()){
     beforeCopy=null;
@@ -270,8 +280,10 @@ function startPolling() {
     reading=true;
     try {
       const next=await api(fixturePath()+"?after="+liveCursor,{token:key});
-      if(!busy && revision===start && JSON.stringify(next)!==JSON.stringify(model)) applyModel(next);
-      if(model.result) clearInterval(poll);
+      if(!busy && revision===start && !model.result){
+        const source=JSON.stringify(next);
+        if(source!==lastFixtureJSON)applyModel(next,false,source);
+      }
     } catch(error) {
       if((error.status===401 || error.status===403) && revision===start){
         clearInterval(poll);
@@ -501,7 +513,7 @@ function replacementOptions(club, players, current) {
   }[current.position];
   const benchRatings = player => comparisons.map(([attribute, label]) => {
     const value = attributeValue(player, attribute);
-    return Number.isFinite(value) ? `${label} ${displayRating(value)}` : "";
+    return Number.isFinite(value) ? `${label} ${skillText(player,attribute,displayRating(value))}` : "";
   }).filter(Boolean).join(" · ");
   const currentRatings = '<p class="selected-attributes hint">'+esc(positions[current.position])+' · '+esc(benchRatings(current))+'</p>';
   if (locked()) return currentRatings;
@@ -614,24 +626,29 @@ function tacticsCard() {
     <div class="shape-fields"><div class="tactic-field"><label for="sheet-formation">In possession shape</label>
     <select id="sheet-formation"${disable}>${formationOptions(draft.formation)}</select></div>
     ${defensiveShapeField(draft.defensiveFormation,false)}</div>${presetField(draft,false)}
-    ${model.execution===1?'<p id="technical-fit" class="hint">'+esc(technicalFit(sheetPlayers(draft),instructionValue(draft,'tempo'),instructionValue(draft,'buildUp')))+'</p>':''}
+    ${[1,2,3].includes(model.execution)?'<p id="technical-fit" class="hint">'+esc(technicalFit(sheetPlayers(draft),instructionValue(draft,'tempo'),instructionValue(draft,'buildUp')))+'</p>':''}
     ${instructionFields()}${takerFields()}<div class="actions">${footer}</div></section>`;
 }
 function attributeValue(player, key) {
+  if (player.profileRatings?.[key]!==undefined) return player.profileRatings[key]/5;
   if (player.attributes) return player.attributes[key];
   const legacyKey = key === "handling" || key === "tackling" ? "defending" : key;
   if ((key === "handling" && player.position !== "GK") || (key === "tackling" && player.position === "GK")) return undefined;
   if (Number.isFinite(player[legacyKey])) return Math.max(1, Math.round(player[legacyKey] / 5));
 }
-const ratingMax=()=>document.getElementById('coast-side')?100:20;
-const displayRating=value=>ratingMax()===100?Math.round(value*5):Math.round(value);
-function attributeCell(value) {
+function attributeCell(player,key) {
+  const value=attributeValue(player,key);
   if (!Number.isFinite(value)) return '<span class="unrated" aria-label="Not rated">—</span>';
   const emphasis = value >= 15 ? " strong-attribute" : "";
-  return '<span class="attribute-value'+emphasis+'">'+esc(displayRating(value))+'</span>';
+  return '<span class="attribute-value'+emphasis+'">'+esc(skillText(player,key,displayRating(value)))+'</span>';
 }
 function playerLink(player) {
   return '<button type="button" class="player-link" data-player="'+esc(player.id)+'" aria-haspopup="dialog">'+esc(player.name)+'</button>';
+}
+function profileSections(player,comparison=false) {
+  if(!player?.profileRatings)return attributeGroups;
+  return Object.fromEntries(Object.entries(comparison?profileGroups:profileGroupsFor(player)).filter(([,keys])=>keys.some(k=>player.profileRatings[k]!==undefined))
+    .map(([id,keys])=>[id,{label:profileLabel(id),attributes:Object.fromEntries(keys.map(k=>[k,profileLabel(k)]))}]));
 }
 function openProfile(trigger) {
   profileTrigger = trigger;
@@ -646,12 +663,27 @@ function openProfile(trigger) {
     </div></div>
     <form method="dialog"><button type="submit" class="secondary" autofocus>Close</button></form>
   </div>
-  <p class="profile-scale hint">Attributes rated from 1 to ${ratingMax()}.</p>
-  <div class="profile-grid">${Object.entries(attributeGroups).filter(([id]) =>
+  <p class="profile-scale hint">Attributes rated out of 100. ${player.assessment?.technical?'Technical '+starsText(player.assessment.technical):''} ${player.assessment?.potential?' · Potential '+starsText(player.assessment.potential):''}</p>
+  <div class="profile-grid">${Object.entries(profileSections(player)).filter(([id]) =>
     id !== "goalkeeper" || player.position === "GK").map(([, group]) =>
     `<section><h3>${group.label}</h3><dl>${Object.entries(group.attributes).map(([key, label]) =>
-      `<div><dt>${label}</dt><dd>${attributeCell(attributeValue(player, key))}</dd></div>`).join("")}</dl></section>`).join("")}
+      `<div><dt>${label}</dt><dd>${attributeCell(player,key)}</dd></div>`).join("")}</dl></section>`).join("")}
   </div>`;
+  const readings=tacticalReadings(player);
+  if(readings.length){
+    const overview=document.createElement('section');
+    overview.className='rating-overview';
+    const title=document.createElement('h3');
+    title.textContent=player.position==='GK'?'Goalkeeper profile':'Tactical strengths';
+    overview.append(title);
+    for(const [name,line] of readings){
+      const row=document.createElement('p'),heading=document.createElement('strong');
+      heading.textContent=name;
+      row.append(heading,' · '+line);
+      overview.append(row);
+    }
+    profile.querySelector('.profile-grid').before(overview);
+  }
   profile.showModal();
   if(model.friendlySquad==='first team' && club===model.clubs[model.side]){
     const links=document.createElement('nav');
@@ -672,9 +704,10 @@ function openProfile(trigger) {
     .catch(()=>{outlook.textContent='Retirement outlook unavailable.';});
 }
 function roster(club, plan, scout = false) {
-  const group = attributeGroups[rosterGroup];
+  const sections = profileSections(club.squad.find(p=>p.position==='GK')??club.squad[0],true);
+  const group = sections[rosterGroup]??sections.technical;
   const attributes = Object.entries(group.attributes);
-  const comparison = Object.entries(attributeGroups).map(([key, category]) =>
+  const comparison = Object.entries(sections).map(([key, category]) =>
     `<button type="button" class="option${rosterGroup === key ? " selected" : ""}" data-attributes="${key}"
       aria-pressed="${rosterGroup === key}">${category.label}</button>`).join("");
   const rows = club.squad.map(player => {
@@ -684,10 +717,10 @@ function roster(club, plan, scout = false) {
     return `<tr><td>${esc(player.number)}</td><td><span class="position ${esc(player.position)}"
       title="${esc(positions[player.position])}">${esc(player.position)}</span></td>
       <th scope="row">${playerLink(player)}</th>
-      ${attributes.map(([key]) => `<td>${attributeCell(attributeValue(player, key))}</td>`).join("")}${selection}</tr>`;
+      ${attributes.map(([key]) => `<td>${attributeCell(player,key)}</td>`).join("")}${selection}</tr>`;
   }).join("");
   return `<section class="card roster">
-    <div class="card-head"><h2>${scout ? "Opposition squad" : "Squad list"}</h2><span class="label">Attributes 1–${ratingMax()}</span></div>
+    <div class="card-head"><h2>${scout ? "Opposition squad" : "Squad list"}</h2><span class="label">Attributes out of 100</span></div>
     <div class="attribute-controls" role="group" aria-label="Compare squad attributes">${comparison}</div>
     <div class="roster-scroll" tabindex="0" role="region" aria-label="${group.label} squad attributes">
       <table><thead><tr><th scope="col">No.</th><th scope="col">Pos.</th><th scope="col">Player</th>
@@ -728,7 +761,7 @@ function opponentPanel() {
       (attributeValue(candidate, attribute) ?? -1) > (attributeValue(best, attribute) ?? -1) ? candidate : best);
     const value = attributeValue(player, attribute);
     if (!Number.isFinite(value)) return "";
-    return `<li>${playerLink(player)}<span>${esc(positions[player.position])} · ${label} ${esc(displayRating(value))}/${ratingMax()}</span></li>`;
+    return `<li>${playerLink(player)}<span>${esc(positions[player.position])} · ${label} ${esc(skillText(player,attribute,displayRating(value)))}/100</span></li>`;
   }).join("") : "";
   const known=model.result && model.plans?.[i];
   return '<div class="layout scout"><section class="card"><h2>'+esc(club.name)+'</h2><p class="hint">'+(known?'Final team sheet':'Players to watch')+'</p>'+(known?pitch(club,known,false):'<ul>'+players+'</ul>')+'</section><section class="card"><h2>Scouting report</h2><ul>'+fields.map(pos=>{const n=club.squad.filter(p=>p.position===pos).length;return '<li>'+esc(positions[pos])+'s <strong style="float:right">'+n+'</strong></li>';}).join("")+'</ul></section></div>'+roster(club,known,true);

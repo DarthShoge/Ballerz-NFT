@@ -14,7 +14,7 @@ const label=k=>k==='offBall'?'Off the ball':k==='oneOnOnes'?'One on ones':
 export function compareLines(players,form){
   const role=players[0].position;
   const lines=skills[role].map(k=>[label(k),...players.map(p=>
-    Number.isFinite(p.attributes?.[k])?Math.round(p.attributes[k]*5):'—')]);
+    p.assessment?.ranges?.[k]?.join('–')??(Number.isFinite(p.attributes?.[k])?Math.round(p.attributes[k]*5):'—'))]);
   const logs=players.map(p=>form.flatMap(g=>g.players.filter(q=>q.id===p.id)));
   lines.push(['Minutes',...logs.map(rows=>rows.length?rows.reduce((sum,r)=>sum+r.minutes,0):'—')],
     ['Avg. rating',...logs.map(rows=>rows.length?(rows.reduce((sum,r)=>sum+r.rating,0)/rows.length).toFixed(1):'—')]);

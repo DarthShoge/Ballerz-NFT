@@ -206,7 +206,15 @@ select:disabled{opacity:.62;cursor:default}
 
 .staff{padding:12px 0;border-top:1px solid #b6bfaa;font-size:14px;line-height:1.5}
 .staff summary{cursor:pointer;font-weight:700;color:#194a39}
+.scout-stars{font-size:14px;line-height:1.6;font-weight:700;color:#194a39;overflow-wrap:anywhere}
 .staff p{margin:9px 0}
 .staff select{display:block;width:100%;font:inherit;padding:7px;background:#fffdf6;color:#19392b;border:1px solid #899987;margin:5px 0 10px}
 .staff button.solid{padding:9px 13px;background:#184535;color:#fff;border-radius:3px}
 .prospects[hidden]{display:none}
+
+.card .rating-profile{font-size:13px;text-align:left;overflow-wrap:anywhere;margin:10px 0}
+.rating-profile summary{cursor:pointer;font-weight:700;padding:7px 0}
+.rating-profile details{border-top:1px solid #d0dacf}
+.rating-profile dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px}
+.rating-profile dd{margin:0;font-weight:700}
+.rating-profile p{margin:3px 0 9px}

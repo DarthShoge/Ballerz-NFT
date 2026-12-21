@@ -1,4 +1,6 @@
 import {appointment,assistantXI,modes} from './coast-assistant.js';
+import {assessment,grades} from './scout-view.js';
+import {simulationUnits,clubContext,publicProfile,trainingAdvice,readinessView,kickoffState} from './player-development.js';
 import {clubReports} from './club-reports.js';
 import {recruitment,signDraft,startDraft,resaleExamples} from './coast-recruitment.js';
 import {playerMoves} from './player-moves.js';
@@ -54,6 +56,10 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     if(!t.assistant)return null;
     const c=club(t.id);
     return c.pending?null:appointment(t,c.owner,one('SELECT epoch FROM office_versions WHERE wallet=?',c.owner)?.epoch??0);
+  }
+  function scoutGrade(t){
+    const appointment=staff(t);
+    return appointment?(appointment.grade??'cheap'):'none';
   }
   function ensure(id){
     const prior=read(id);
@@ -170,8 +176,9 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const t=ensure(id);
     check(!t.recruitment || t.active,'Use the draft exhibition before signing your team.');
     const {roster,absence}=readRoster(t,clock());
+    const contexts=clubContext(profiles(roster),reports.form(id),clock());
     const auto=['selection','both'].includes(staff(t)?.mode);
-    const saved=(auto && assistantXI(roster,absence,t.rolePlan??{formation:t.recruitment.shape,tactic:'balanced'})) || t.rolePlan;
+    const saved=(auto && assistantXI(roster,absence,t.rolePlan??{formation:t.recruitment.shape,tactic:'balanced'},contexts)) || t.rolePlan;
     if(saved && validPlan(profiles(roster),saved,formations,tactics)){
       const {formation,tactic,xi}=saved;
       return {active:true,selection:{formation,tactic,xi},ratings:rateSquad(roster.filter(p=>!absence[p.id])),
@@ -211,17 +218,62 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
         positions:Object.entries(required).flatMap(([pos,n])=>Array(n).fill(pos))}));
     return sheet;
   }
+  // Read immutable appearances, not the five-game form window or a saved XI.
+  // A focused session counts for the player who actually completed it.
+  function observations(id){
+    const t=read(id);
+    const result=new Map();
+    if(!t?.active)return result;
+    const grade=scoutGrade(t);
+    for(const p of t.roster)result.set(p.id,{minutes:0,sessions:0,grade,range:p.range,ability:p.ability});
+    for(const {doc} of db.prepare('SELECT doc FROM office_reports WHERE club=?').iterate(id)){
+      const match=JSON.parse(doc);
+      if(match.ruling)continue;
+      for(const p of match.players){
+        const row=result.get(p.id);
+        if(row && !p.cover && p.minutes>0)row.minutes+=p.minutes;
+      }
+    }
+    // Older league-only stores have no weekly training service.
+    if(!one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='training_runs'"))return result;
+    for(const row of db.prepare(`SELECT s.mint,count(*) sessions FROM focused_sessions s
+      JOIN training_runs r ON r.session=s.id JOIN training_plans p ON p.id=r.plan
+      WHERE p.team=? AND s.status='completed' GROUP BY s.mint`).all('office:'+id)){
+      const record=result.get(row.mint);
+      if(record)record.sessions=row.sessions;
+    }
+    return result;
+  }
   function view(id){
     const t=ensure(id),r=round(t.round),g=game(t.game);
     const proposed=r?pack(t):catalogue.squads[0];
-    const {roster}=readRoster(t,clock());
+    const {roster,absence}=readRoster(t,clock());
     const players=profiles(roster);
+    const contexts=clubContext(players,reports.form(id),clock());
+    const lineupIds=new Set(t.rolePlan?.xi??players.slice(0,11).map(p=>p.id));
+    for (const p of players) {
+      p.profileRatings=publicProfile(p,true);
+      p.readiness=readinessView(kickoffState(contexts[p.id].recent,simulationUnits(p.profileRatings),t.rolePlan?.tactic??'balanced',lineupIds));
+      p.trainingAdvice=trainingAdvice(p,p.profileRatings);
+    }
     const assistant=staff(t);
+    if(t.active){
+      const evidence=observations(id);
+      for(const p of players){
+        const row=evidence.get(p.id);
+        p.assessment=assessment(p,row?.grade,row?.minutes,row?.sessions);
+      }
+    }
+    const reasons=[];
+    const recommendation=t.active && ['selection','both'].includes(assistant?.mode) &&
+      assistantXI(roster,absence,t.rolePlan??{formation:t.recruitment.shape,tactic:'balanced'},contexts,reasons);
     if(t.recruitment && !assistant)for(const player of players)delete player.range;
     for(const player of players)if(player.kind==='coast-grant')player.resale=resaleExamples(player.grantClaimBB);
     const rolePlan=t.rolePlan && validPlan(players,t.rolePlan,formations,tactics)?t.rolePlan:null;
     const data={version:String(t.version),active:!!t.active,players,academy:t.academy,
-      ...(t.recruitment && {assistant:assistant?.mode??'off',recruitment:t.recruitment.receipt??{pending:true,badge:t.recruitment.badge,season:t.recruitment.season}}),
+      ...(recommendation && validPlan(players,recommendation,formations,tactics) &&
+        {suggestedXI:{...recommendation,reasons}}),
+      ...(t.recruitment && {assistant:assistant?.mode??'off',scoutGrade:scoutGrade(t),recruitment:t.recruitment.receipt??{pending:true,badge:t.recruitment.badge,season:t.recruitment.season}}),
       rolePlan,planStale:!!t.revisitPlan || (!!t.rolePlan && !rolePlan),
       incoming:incomingStatus(db,t.id,clock()).status,
       legal:legalXI(t.roster),projected:legalXI(t.roster.filter(p=>!t.retiring?.includes(p.id))),
@@ -251,7 +303,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
       check(owner && proof && modes.includes(p.mode) && t.recruitment && p.season===t.recruitment.season &&
         p.season===one('SELECT season FROM coast_intake WHERE id=1')?.season,'Check the assistant appointment.');
       if(p.mode==='off')delete t.assistant;
-      else t.assistant={owner:c.owner,epoch:proof.order.epoch,season:p.season,mode:p.mode,proof};
+      else t.assistant={owner:c.owner,epoch:proof.order.epoch,season:p.season,mode:p.mode,grade:staff(t)?.grade??'cheap',proof};
       save(t);return;
     }
     if(action==='squadDraft'){
@@ -526,6 +578,13 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const t=ensure(cmd.club);
     if(cmd.action==='confirm')return confirm(t);
     if(cmd.action==='inventory')return view(t.id);
+    // Private playtest operator only. A wallet can change duties, never grade.
+    if(cmd.action==='scout-grade'){
+      check(staff(t) && grades.indexOf(cmd.grade)>0);
+      t.assistant.grade=cmd.grade;
+      save(t);
+      return;
+    }
     check(!t.game || game(t.game).result || clock()<game(t.game).deadline);
     moves.requireClear(t.id);
     const list=cmd.players;
@@ -605,6 +664,6 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     }
     db.prepare('DELETE FROM starter_games WHERE id=?').run(g.id);
   }
-  return {reports,moves,admin,sign,view,friendly,ensure,rotate,payment,marketPlayers,marketTitle,transferBasis,due,
-    draft:(id,body)=>{const t=ensure(id);return recruitment(t,body,save,!!staff(t));},league:{assign,release,play,open,publish}};
+  return {reports,moves,admin,sign,view,observations,friendly,ensure,rotate,payment,marketPlayers,marketTitle,transferBasis,due,
+    draft:(id,body)=>{const t=ensure(id);return recruitment(t,body,save,scoutGrade(t));},league:{assign,release,play,open,publish}};
 }
