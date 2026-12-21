@@ -84,9 +84,15 @@ for(const draft of [false,true])test('private division from registration through
   if(draft){
     await page.waitForURL('**/recruit.html');
     await page.locator('#remaining').filter({hasText:'1,000,000 BB'}).waitFor();
+    // The initial tier follows the selected player. Free players have ranges,
+    // so comparing with a paid alternative cannot give an exact difference.
+    await page.locator('#incumbent').filter({hasText:'1,000,000 BB left'}).waitFor();
+    assert.equal(await page.locator('#tiers button').first().getAttribute('aria-pressed'),'true');
+    assert.match(await page.locator('#shortlist .stat b').first().innerText(),/^\d+–\d+$/);
+    await page.locator('#tiers button').nth(1).click();
     await page.locator('#incumbent').filter({hasText:'900,000 BB left'}).waitFor();
     assert.equal(await page.locator('#shortlist .player-art').count(),3);
-    assert.ok(await page.locator('.stat .up,.stat .down').count()>0);
+    assert.equal(await page.locator('.stat .up,.stat .down').count(),0);
     const incumbent=await page.locator('#incumbent svg').innerHTML();
     await page.locator('#tiers button').last().click();
     assert.equal(await page.locator('#incumbent svg').innerHTML(),incumbent);
@@ -105,7 +111,7 @@ for(const draft of [false,true])test('private division from registration through
     await directory.getByLabel('Position group').selectOption('FW');
     await directory.getByLabel('Signing fee').selectOption('300000');
     await directory.getByLabel('Rank by').selectOption('finishing');
-    await directory.getByText(/4 of 162 players/).waitFor();
+    await directory.getByText(/12 of 162 players/).waitFor();
     const found=await directory.locator('.candidate-name b').first().textContent();
     // Drop the reply after the real server commits. Recovery must read back
     // the same saved shortlist and signed squad, with no automatic resubmit.
@@ -151,10 +157,14 @@ for(const draft of [false,true])test('private division from registration through
     await page.selectOption('#preset','finish');
     await page.locator('#remaining').filter({hasText:/^0 BB$/}).waitFor();
     assert.equal(await page.locator('#swap').isVisible(),false);
-    assert.equal(await page.locator('#shortlist .range').first().textContent(),'Unscouted');
+    assert.equal(await page.locator('#shortlist .scout-stars').count(),6);
+    assert.equal(await page.locator('.scout-brief').count(),0);
+    await page.locator('#xi .player').last().click();
+    assert.ok(await page.locator('#shortlist .stat .up,#shortlist .stat .down').count()>0);
     await page.click('#staff summary');
     await button('Hire assistant').click();
     await page.locator('#swap').waitFor();
+    await page.locator('.scout-brief').filter({hasText:'Potential ranges are estimates'}).waitFor();
     assert.equal(await page.inputValue('#shape'),'4-2-3-1');
     await page.click('#swap');await page.click('#apply');
     await page.locator('#exchange').waitFor({state:'hidden'});
@@ -191,7 +201,9 @@ for(const draft of [false,true])test('private division from registration through
     await link('View squad').click();
     await page.getByLabel('Find a player').fill('Cornerstone');
     await page.waitForFunction(()=>document.querySelectorAll('#rows tr').length===2);
-    assert.equal(await page.locator('#rows .focus-skills span').count(),4);
+    const skills=page.locator('#rows .focus-skills span');
+    assert.equal(await skills.filter({hasText:/^Technical .*Potential /}).count(),2);
+    assert.equal(await skills.filter({hasNotText:/^Technical /}).count(),4);
     await page.getByLabel('Find a player').fill('');
     await page.getByText(name.replace(' ★',''),{exact:true}).first().click();
     await page.locator('#profile .signing').filter({hasText:'Cornerstone'}).waitFor();
@@ -265,7 +277,7 @@ for(const draft of [false,true])test('private division from registration through
       await page.locator('#coast-nav a[aria-current]').filter({hasText:department}).waitFor();
       if(url==='role-planner'){
         await page.getByText('Why these roles?',{exact:true}).click();
-        await page.locator('#basis').filter({hasText:'/100 across'}).waitFor();
+        await page.locator('#basis').filter({hasText:/\d+–\d+.*Available roles are checked against the full squad/}).waitFor();
       }
       if(url==='weekly')await page.locator('#summary').filter({hasText:'100%'}).waitFor();
       if(url==='market'){
@@ -303,8 +315,8 @@ for(const draft of [false,true])test('private division from registration through
   }else await button('Pick team').click();
   if(draft){
     await page.getByRole('button',{name:/Lock team sheet/}).waitFor();
-    await page.getByText('Attributes 1–100').waitFor();
-    await page.locator('#technical-fit').filter({hasText:'Outfield averages / 100'}).waitFor();
+    await page.getByText('Attributes out of 100').waitFor();
+    await page.locator('#technical-fit').filter({hasText:'Estimated outfield averages / 100'}).waitFor();
     assert.equal(await page.locator('.board .coast-badge').count(),2);
     await page.locator('.comparison-stats table').waitFor();
     assert.deepEqual(await page.locator('.comparison-stats tr:first-child th:not(:first-child)').allTextContents(),suggested);
@@ -348,7 +360,7 @@ for(const draft of [false,true])test('private division from registration through
   await page.getByRole('button',{name:/Lock team sheet/}).click();
   const id=new URL(page.url()).searchParams.get('fixture');
   await page.locator('[data-action="fast-forward"]').waitFor();
-  if(draft)await page.locator('#live-fit').filter({hasText:'Outfield averages'}).waitFor({state:'attached'});
+  if(draft)await page.locator('#live-fit').filter({hasText:'Estimated outfield averages'}).waitFor({state:'attached'});
   await page.close();
   await stop();
   page=await start();
