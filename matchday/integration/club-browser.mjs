@@ -171,7 +171,7 @@ test('Solflare playtest from manager home through name review, appointment, frie
     await page.locator('#rows').getByRole('button',{name:selected.name}).click();
     await page.getByRole('link',{name:'Train this player'}).click();
     await page.getByText('6 / 6',{exact:true}).waitFor();
-    await page.locator('#condition').getByText(/Ability 200 .*Available for training/).waitFor();
+    await page.locator('#condition').getByText(/Ability 200–250 \/ 1,000 .*Available for training/).waitFor();
     assert.equal(await page.locator('#teams').inputValue(),'office:'+c.id);
     await page.locator('#backup').selectOption({index:1});
     await page.locator('#alternative').selectOption('passing');
