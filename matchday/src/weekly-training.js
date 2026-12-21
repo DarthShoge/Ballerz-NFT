@@ -39,7 +39,7 @@ export function weeklyTraining(db,clock=Date.now){
       const week=(start??0)+Math.floor((now-(start??0))/GAME_WEEK_MS)*GAME_WEEK_MS;
       const open=start===undefined || now>=start;
       const players=open && market && start!==undefined?market(now):[];
-      const result=fn({now,week,open,teams:open?squads(db,players,week):new Map()});
+      const result=fn({now,week,open,teams:open?squads(db,players,week,now):new Map()});
       db.exec('COMMIT');return result;
     }catch(e){db.exec('ROLLBACK');throw e;}
   }
@@ -145,6 +145,7 @@ export function weeklyTraining(db,clock=Date.now){
     const appointment=proof.order.nonce;
     if(allocated.get(team.id,world.week,appointment))return;
     for(const {p,skill,focus} of trainingChoices(team)){
+      if(team.specialist?.duty.choices.player===p.player)continue;
       if(!load.slots(team.club,world.week))break;
       if(load.remaining(p.mint,world.week)!==playerLimit)continue;
       const primary={mint:p.mint,name:p.name,proof:p.proof,skill};
@@ -154,6 +155,17 @@ export function weeklyTraining(db,clock=Date.now){
         .run(order.id,team.id,team.club,p.mint,JSON.stringify(order),proof.signature,world.week);
       reserve(order,p,world,true);
     }
+  }
+  function scheduleSpecialist(team,world){
+    const {p,duty,skill,hold}=team.specialist;
+    if(hold || allocated.get(team.id,world.week,duty.ref) || !load.slots(team.club,world.week) ||
+      load.remaining(p.mint,world.week)!==playerLimit || world.now+delay>=world.week+GAME_WEEK_MS)return;
+    const primary={mint:p.mint,name:p.name,proof:p.proof,skill};
+    const order={id:randomUUID(),team:team.id,week:world.week,wallet:duty.owner,epoch:duty.epoch,
+      appointment:duty.ref,specialist:true,delegation:duty.proof.order,primary,backup:null,repeat:false};
+    db.prepare('INSERT INTO training_plans VALUES(?,?,?,?,?,?,1,?)')
+      .run(order.id,team.id,p.club,p.mint,JSON.stringify(order),duty.proof.signature,world.week);
+    reserve(order,p,world,true);
   }
   function tick(){
     transaction(world=>{
@@ -178,7 +190,10 @@ export function weeklyTraining(db,clock=Date.now){
         const p=validTarget(team,order.primary);
         const id=key(plan.id,plan.lastWeek);
         if(!market && plan.team.startsWith('registered:'))continue;
-        if(order.appointment && order.appointment!==team?.staff?.proof.order.nonce){
+        if(order.specialist && (order.appointment!==team?.specialist?.duty.ref || team.specialist.hold)){
+          release(id,'released',team?.specialist?.hold||'Specialist duty ended');stop.run(plan.id);continue;
+        }
+        if(!order.specialist && order.appointment && order.appointment!==team?.staff?.proof.order.nonce){
           release(id,'released','Assistant duties changed');stop.run(plan.id);continue;
         }
         if(!p || !team.managers.includes(order.wallet) || epoch(order.wallet)!==order.epoch){
@@ -195,7 +210,10 @@ export function weeklyTraining(db,clock=Date.now){
         const row=session.get(key(plan.id,week));
         if(row?.status==='reserved' && row.createdAt+delay<=now)due.push({team,order,p,row});
       }
-      for(const team of teams.values())if(team.staff)allocate(team,world);
+      for(const team of teams.values()){
+        if(team.specialist)scheduleSpecialist(team,world);
+        if(team.staff)allocate(team,world);
+      }
       for(const {team,order,p,row} of due){
         complete(world,team,order,p,row);
         if(!order.repeat)stop.run(order.id);
@@ -216,8 +234,8 @@ export function weeklyTraining(db,clock=Date.now){
         }));
         const plans=db.prepare('SELECT id,terms FROM training_plans WHERE team=? AND active=1 ORDER BY rowid').all(id)
           .map(r=>{
-            const {primary,backup,repeat,appointment,focus}=JSON.parse(r.terms);
-            return {id:r.id,primary,backup,repeat,...(appointment && {assistant:true,focus})};
+            const {primary,backup,repeat,appointment,focus,specialist}=JSON.parse(r.terms);
+            return {id:r.id,primary,backup,repeat,...(appointment && {assistant:true,focus,specialist})};
           });
         const report=db.prepare(`SELECT r.week,r.note,s.skill,s.weight,s.status,s.createdAt,
           p.terms,s.mint,d.gain,d.skillGain,e.recordedAt FROM training_runs r
@@ -228,17 +246,20 @@ export function weeklyTraining(db,clock=Date.now){
           .map(({terms,mint,...row})=>{
             // Completed work follows the actual session, including a backup
             // with a different skill. Never match players by display name.
-            const {primary,backup,appointment,focus}=JSON.parse(terms);
+            const {primary,backup,appointment,focus,specialist}=JSON.parse(terms);
             const backupUsed=row.status==='completed' && mint===backup?.mint;
             const actual=backupUsed?backup:primary;
             const player=actual.mint===mint && validTarget(team,actual);
             return {...row,name:actual.name,plannedName:primary.name,plannedSkill:primary.skill,backupUsed,
-              ...(appointment && {assistant:true,focus}),
+              ...(appointment && {assistant:true,focus,specialist}),
               ...(player?.starter && !player.inTransit && {playerId:player.player,trainingId:mint,
                 ...(player.starter.draftAttributes && {drafted:true})})};
           });
         const trained=db.prepare('SELECT 1 FROM training_progress WHERE event=?');
         output.push({id,label,players,plans,report,available:load.slots(club,week),
+          ...(team.specialist && team.managers[0]===wallet && !allocated.get(id,week,team.specialist.duty.ref) &&
+            {staffWait:team.specialist.hold || (!load.slots(club,week)?'Weekly allowance full':
+              load.remaining(team.specialist.p.mint,week)!==playerLimit?'Existing session protected':'Awaiting next training check')}),
           trained:players.filter(p=>trained.get('team:'+p.mint+':'+week)).length});
       }
       return {now,week,end:week+GAME_WEEK_MS,open,delay,wallet,epoch:epoch(wallet),teams:output};

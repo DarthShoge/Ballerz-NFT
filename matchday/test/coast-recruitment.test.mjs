@@ -10,6 +10,7 @@ import {trainingApi} from '../src/weekly-training.js';
 import {advanceLiveFixture} from '../src/live-fixture.js';
 import {readOffice,readScout,skillText} from '../public/player-ratings.js';
 import {assessment,interval,grades} from '../src/scout-view.js';
+import {quote} from '../public/staff-terms.js';
 import {Keypair} from '@solana/web3.js';
 import {openStore} from '../src/local-store.js';
 import {a,b,addr,setup,origin} from '../test-support/club-office.mjs';
@@ -59,6 +60,180 @@ function league(t){
     {method:'POST',body:JSON.stringify(body)}),{wallet:key,epoch});
   return {ctx,wallet,store,payer,id,team:squad,api,read:async()=>(await api()).json()};
 }
+
+test('specialist orders are signed, once per week, owner-only and separate from club funds',async t=>{
+  const {ctx,id,read}=league(t);
+  const current=()=>ctx.find(a,id);
+  const shop=()=>current().specialists;
+  const offer=key=>shop().offers.find(o=>o.id===key);
+  const book=key=>ctx.act(a,'squadSpecialist',offer(key).terms,id);
+  assert.equal(shop(),undefined);
+  ctx.act(a,'squadDraft',(await read()).params,id);
+  const before=current();
+  assert.equal(shop().offers.length,7);
+  const terms=offer('silva').terms;
+  for(const change of [{fee:'1'},{job:'other'},{end:'0'},{grade:'generational'}]){
+    assert.throws(()=>ctx.act(a,'squadSpecialist',{...terms,...change},id));
+  }
+  assert.throws(()=>ctx.act(b,'squadSpecialist',terms,id));
+  assert.throws(()=>book('reed'));
+  assert.throws(()=>book('bellini'));
+  assert.equal(shop().spent,0);
+  const signed=ctx.signed(a,'squadSpecialist',terms,id);
+  ctx.submit(a,signed);
+  assert.throws(()=>ctx.submit(a,signed));
+  assert.throws(()=>ctx.act(a,'squadSpecialist',terms,id));
+  assert.throws(()=>book('silva'));
+  assert.equal(shop().available,650);
+  const report=offer('silva').report;
+  assert.equal(report.players.length,2);
+  assert.doesNotMatch(JSON.stringify(shop()),/profileSeed|attributes|signature|ability/);
+  assert.equal(ctx.find(b,id)?.specialists,undefined);
+  ctx.restart();
+  assert.deepEqual(offer('silva').report,report);
+  book('patel');
+  book('santos');
+  assert.equal(shop().available,0);
+  assert.throws(()=>book('diallo'));
+  assert.deepEqual(current().cash,before.cash);
+  assert.deepEqual(current().squad.rolePlan,before.squad.rolePlan);
+  assert.equal(current().squad.assistant,before.squad.assistant);
+  const expired=offer('silva').terms;
+  ctx.advance(shop().end-ctx.view(a).now);
+  assert.equal(shop().available,1000);
+  assert.equal(offer('silva').report,undefined);
+  assert.throws(()=>ctx.act(a,'squadSpecialist',expired,id));
+  book('silva');
+  ctx.act(a,'handover',{wallet:addr(b)},id);
+  assert.equal(shop(),undefined);
+  ctx.act(b,'accept',{},id);
+  const inherited=ctx.find(b,id).specialists;
+  assert.equal(inherited.spent,350);
+  assert.ok(inherited.offers.every(o=>!o.report));
+});
+
+test('specialist bundles reserve, release and settle at most once across restart and cancellation races',async t=>{
+  const {ctx,id,read}=league(t);
+  ctx.act(a,'squadDraft',(await read()).params,id);
+  const shop=()=>ctx.find(a,id).specialists;
+  const offer=key=>shop().offers.find(o=>o.id===key);
+  const cap=n=>ctx.act(a,'squadStaffCap',{version:offer('silva').terms.version,week:String(shop().week),cap:String(n)},id);
+  const sign=(key,changes={})=>ctx.act(a,'squadSpecialist',quote(offer(key),{term:'week',...changes}),id);
+  const change=(key,operation)=>ctx.signed(a,'squadStaffChange',{version:offer(key).terms.version,
+    week:String(shop().week),ref:offer(key).contract.id,operation},id);
+  cap(350);
+  assert.throws(()=>sign('silva'));
+  assert.throws(()=>sign('diallo',{trait:'passing; pay me'}));
+  assert.throws(()=>sign('diallo',{duty:'delegate'}));
+  const unselected=draw(id).flat(2).find(p=>p.position==='FW' && !p.cost &&
+    !ctx.find(a,id).squad.players.some(selected=>selected.id===p.id));
+  sign('diallo',{duty:'prepare',position:'FW',role:unselected.role,trait:unselected.keys[0],budget:'0',age:'35'});
+  assert.ok(offer('diallo').report.shortlist.length);
+  for(const candidate of offer('diallo').report.shortlist){
+    assert.equal(candidate.cost,0);
+    assert.equal(candidate.role,unselected.role);
+    assert.ok(candidate.traits.includes(unselected.keys[0]));
+    assert.deepEqual(Object.keys(candidate).sort(),['age','cost','name','role','traits']);
+  }
+  assert.equal(shop().reserved,135);
+  assert.equal(shop().spent,135);
+  assert.throws(()=>cap(260));
+  assert.throws(()=>ctx.submit(a,change('diallo','collect')));
+  cap(1000);
+  sign('silva');
+  ctx.restart();
+  ctx.advance(offer('silva').contract.due-ctx.view(a).now);
+  const late=change('diallo','collect');
+  ctx.submit(a,change('diallo','cancel'));
+  assert.throws(()=>ctx.submit(a,late));
+  assert.throws(()=>ctx.submit(a,change('diallo','collect')));
+  assert.equal(shop().reserved,315);
+  const cancel=change('silva','cancel'),collect=change('silva','collect');
+  ctx.submit(a,collect);
+  assert.throws(()=>ctx.submit(a,cancel));
+  assert.throws(()=>ctx.submit(a,collect));
+  assert.throws(()=>ctx.submit(a,change('silva','collect')));
+  assert.equal(shop().spent,765);
+  assert.equal(shop().reserved,0);
+  assert.equal(shop().completed,3);
+  assert.deepEqual(shop().service,{contracts:2,requested:4,completed:3,released:135,
+    averageFee:255,modelCalls:0,automaticRetries:0});
+  ctx.advance(shop().end-ctx.view(a).now);
+  assert.equal(shop().spent,0);
+  assert.equal(shop().archive[0].released,135);
+  sign('silva');
+  ctx.advance(shop().end-ctx.view(a).now);
+  assert.equal(shop().archive.at(-1).released,315);
+  assert.equal(shop().reserved,0);
+});
+
+test('named specialist training shares manual limits, respects rest and stops on revocation',async t=>{
+  const {ctx,id,read,wallet}=league(t);
+  ctx.act(a,'squadDraft',(await read()).params,id);
+  const current=()=>ctx.find(a,id);
+  const shop=()=>current().specialists;
+  const offer=()=>shop().offers.find(o=>o.id==='patel');
+  const training=()=>ctx.training.view(wallet).teams[0];
+  const player=shop().targets[0].id;
+  const hire=extra=>ctx.act(a,'squadSpecialist',quote(offer(),{term:'job',duty:'delegate',player,...extra}),id);
+  const next=()=>ctx.advance(shop().end-ctx.view(a).now);
+  assert.throws(()=>hire({player:'someone else'}));
+  assert.throws(()=>hire({skill:'transfer'}));
+  const day=1+Math.floor((ctx.view(a).now-shop().week)*7/86400000);
+  hire({rest:String(day)});
+  ctx.training.tick();
+  assert.equal(training().staffWait,'Reserved rest day');
+  assert.equal(training().plans.length,0);
+  next();
+  hire({});
+  ctx.training.tick();
+  assert.equal(training().available,5);
+  assert.equal(training().plans[0].primary.mint,player);
+  assert.equal(training().plans[0].specialist,true);
+  ctx.act(a,'squadStaffChange',{version:current().squad.version,week:String(shop().week),
+    ref:offer().contract.id,operation:'cancel'},id);
+  ctx.advance(61000);ctx.training.tick();
+  assert.equal(training().available,6);
+  assert.equal(training().report[0].status,'released');
+  next();
+  hire({});
+  ctx.training.tick();
+  ctx.training.absence(player,shop().week,'protected rest');
+  ctx.advance(61000);ctx.training.tick();
+  assert.equal(training().report[0].status,'released');
+  next();
+  hire({});
+  ctx.training.tick();ctx.restart();ctx.advance(61000);ctx.training.tick();ctx.training.tick();
+  assert.equal(training().report[0].status,'completed');
+  assert.equal(training().report[0].weight,100);
+  assert.equal(training().available,5);
+  assert.equal(training().plans.length,0);
+});
+
+test('specialist respects manual locks and free assistant cannot bypass the named rest day',async t=>{
+  const {ctx,id,read,wallet}=league(t);
+  ctx.act(a,'squadDraft',(await read()).params,id);
+  const current=()=>ctx.find(a,id);
+  const {week,now,epoch,teams:[team]}=ctx.training.view(wallet);
+  const {name,mint,proof}=team.players[0];
+  const order={origin,wallet,epoch,team:team.id,week,expires:now+90000,action:'book',id:randomUUID(),
+    primary:{name,mint,proof,skill:'passing'},backup:null,repeat:false};
+  ctx.training.submit(wallet,origin,{order,signature:
+    Buffer.from(ed25519.sign(Buffer.from(weekMessage(order)),a.secretKey.slice(0,32))).toString('base64')});
+  const hire=rest=>ctx.act(a,'squadSpecialist',quote(current().specialists.offers.find(o=>o.id==='patel'),
+    {term:'job',duty:'delegate',player:mint,rest}),id);
+  hire('0');ctx.training.tick();
+  assert.equal(ctx.training.view(wallet).teams[0].staffWait,'Existing session protected');
+  ctx.advance(61000);ctx.training.tick();
+  assert.equal(ctx.training.view(wallet).teams[0].report[0].weight,100);
+  ctx.advance(current().specialists.end-ctx.view(a).now);
+  hire('1');
+  ctx.act(a,'squadAssistant',{version:current().squad.version,season:current().squad.recruitment.season,mode:'training'},id);
+  ctx.training.tick();
+  const plans=ctx.training.view(wallet).teams[0].plans;
+  assert.equal(plans.length,6);
+  assert.ok(plans.every(p=>p.primary.mint!==mint));
+});
 
 test('private shortlist survives reopening without changing terms or trusting out-of-draw references',async t=>{
   const {ctx,api,id,read}=league(t);

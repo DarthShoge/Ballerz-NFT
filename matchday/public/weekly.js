@@ -68,7 +68,8 @@ function render(mint){
     const entry=node('article',''),button=node('button',p.repeat?'Stop plan':'Cancel session');
     button.className='secondary';
     button.onclick=()=>sign({action:'stop',id:p.id});
-    entry.append(node('strong',describe(p.primary)),node('p',p.assistant?'Assistant manager · This week only':p.repeat?'Every game week':'This week only'));
+    entry.append(node('strong',describe(p.primary)),node('p',p.specialist?'First team coach · This week only':
+      p.assistant?'Assistant manager · This week only':p.repeat?'Every game week':'This week only'));
     if(p.focus)entry.append(node('p',focusReason(p.focus)));
     if(p.backup)entry.append(node('p','Backup · '+describe(p.backup)));
     entry.append(button);$('plans').append(entry);
@@ -83,7 +84,7 @@ function render(mint){
     const {title,status,details}=reportLine(r,data.delay,when);
     entry.append(node('small',(r.week===data.week?'This week':'Last week')+' · '+status),node('h3',title),
       ...details.map(text=>node('p',text)));
-    if(r.assistant)entry.append(node('p','Assistant manager · '+focusReason(r.focus)));
+    if(r.assistant)entry.append(node('p',r.specialist?'First team coach · Named session':'Assistant manager · '+focusReason(r.focus)));
     const available=club && t.players.find(p=>p.playerId===r.playerId && p.mint===r.trainingId);
     if(available){
       const links=node('div','');

@@ -36,3 +36,43 @@ The trial counts each completed focused session and each started block of 90 acc
 For tuning, a player below 45% of their forecast midpoint receives extra uncertainty in both estimates. A cheap coach initially sees 35–65 for the example skill. Two observations remove the extra uncertainty. The generational bot always sees the actual skill. Even the best coach gets a forecast for potential. The game keeps its separately drawn development ceiling private.
 
 Exact values previously delivered to browsers cannot be recalled. New Coast draws use private skill rolls. Existing signed players and frozen fixtures retain their original playing values. Recheck the draft, squad, live match and replay tests before changing any player payload. Human playtesting and grade calibration remain release checks.
+
+## Phase 2 specialist trial (#266, #272)
+
+After signing the Coast squad, the owner can open **Staff Room → Browse specialists**. The directory compares each job, the squad evidence available for it, preferred formation, style, risk and price. Each specialist can take one contract per game week. The free assistant and manual controls remain available.
+
+The trial gives each club 1,000 test BB per game week (24 real hours). These provisional prices let us test trade-offs. For example, an assistant, first team coach and director together use the full allowance.
+
+| Specialist | Report | Test BB |
+| --- | --- | ---: |
+| Assistant manager | Compare two forwards | 350 |
+| First team coach | Plan a named session or suggest a midfielder | 250 |
+| Scout | Compare candidates from the original Coast draft | 150 |
+| Youth coach | Identify a prospect aged 23 or under | 300 |
+| Tactical analyst | Review up to three results | 200 |
+| Fitness coach | Check recent minutes | 150 |
+| Director of football | Suggest cover for the oldest player | 400 |
+
+Review the remaining allowance and expiry before signing. The server checks the owner, squad version, week, price, available evidence and remaining allowance. It saves the report and debit together. If the wallet declines or the connection drops, reload the Staff Room to check for delivery before retrying. Repeat bookings are blocked. A handover preserves spending and hides the previous owner's reports. Reports leave the Staff Room at the weekly reset.
+
+### Instructions and evidence (#273, #277, #278)
+
+**Advise** gives an opinion. **Prepare** adds a private draft to review. The owner selects constraints from fixed options. Player names and match comments are display text and cannot issue instructions. No specialist can sign a sheet, publish, bid, change a scouting grade or renew.
+
+**Delegate** is available only to the first team coach. It authorises one named focused session for the contract, including a two-report bundle. The report fee covers analysis. A blocked session costs no extra fee. The coach checks the last three matches, the signed minutes ceiling, the reserved game day, active division fixtures and one game day on either side of a recorded fixture. The normal training queue checks availability, registration, transfer status and the same six club and two player limits as manual work. Existing sessions take priority. The free assistant skips the named player. A manager can stop a session in Training or the owner can revoke the duty in the Staff Room. A released session never silently rebooks.
+
+The scout filters historical draft profiles by maximum cost, age, position, role and preferred trait. Results use visible specialities and original prices. Availability on today's market is unknown. Tactical and fitness reports use the club's completed matches and link to the source records. The coach has no access to private opposition ratings.
+
+### Pricing and settlement (#274–276)
+
+The owner can sign a recurring spending limit from 0 to 1,000 test BB. This caps a separate simulated weekly income. It cannot draw on wages, grants, recruitment credit or a token account. Arrears, unresolved payroll and pending disbursements pause spending. A budget of 200 covers one scout report and leaves 50. A weekly scout bundle requires 270. The study example with 500 income, 200 wages and 100 restricted funds leaves 200 available.
+
+One report arrives on signing. A two-report bundle costs 10% less than buying twice. The first delivery earns half, with the balance held until the owner collects the second assessment from halfway through the remaining week until reset. A fresh assessment may repeat advice when evidence is unchanged. Cancel to release the unused hold. Expiry releases it automatically. Renewal needs a new signature in the next week. The comparison price for 52 game weeks (52 real days) assumes two reports per week at 20% off. Season commitments are unavailable in this trial.
+
+### Service checks (#279, #115, #246)
+
+The weekly statement shows contracted and completed reports, average test BB per delivery, released amounts and model calls. Reports use deterministic local rules with zero model calls and zero automatic delivery retries. Each receipt allows one follow-up. Reopen the Staff Room for current status after an outage. Follow-up reminders are in-app only. Earlier receipts show the last 14 orders without report text.
+
+Run `node --test`, `node scripts/staff-room-browser.mjs` and `node --test integration/division-browser.mjs` in `matchday`. Human trials should record whether a manager would buy again at the quoted price, weekly income, time saved and missed deadlines. Automated bookings provide no evidence of real demand. Any inference service needs its own measured cost per successful delivery.
+
+The trial has no treasury allocation or on-chain settlement. Funding requires approved prices, real income reservations, signed RPC tests against the funded flow, independent security review and explicit launch approval. Keep those gates and human willingness-to-pay evidence open before Phase 3.
