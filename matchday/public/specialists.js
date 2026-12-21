@@ -12,7 +12,10 @@ function link(parent,title,href){
 }
 function showReport(parent,club,report){
   parent.append(node('p',report.text));
-  for(const p of report.shortlist??[])parent.append(node('p',p.name+' · '+p.age+' · '+p.role+' · '+p.cost+' BB · '+p.traits.join(', ')));
+  for(const p of report.shortlist??[]){
+    const stars=p.potentialStars?' · Technical '+p.technical+'/5 ★ · Potential '+[...new Set(p.potentialStars)].join('–')+'/5 ★':'';
+    parent.append(node('p',p.name+' · '+p.age+' · '+p.role+' · '+p.cost+' BB · '+p.traits.join(', ')+stars));
+  }
   for(const p of report.players)link(parent,p.name,squadPath(club.id,p.id));
   for(const g of report.sources??[])link(parent,g.opponent+' · '+g.score.join('–'),reportPath(club.id,g.kind,g.fixture));
   if(report.draft){
@@ -29,7 +32,7 @@ function careerPanel(offer){
     node('strong',c.specialism+' · '+c.qualification),
     node('p',c.appointments+' appointments · '+c.delivered+' reports · '+c.trained+' completed sessions'),
     node('p',c.experience+' verified weeks'+(c.next?' · next level at '+c.next:' · highest trial level')),
-    node('small','One credit per completed, uncancelled week with a competitive match or a verified named session. Qualifications give no gameplay bonus.'));
+    node('small','One credit per completed, uncancelled week with a competitive match or a verified named session.'));
   if(c.recent.length){
     detail.append(node('p','Recent appointments'),
       node('small','Stars show the estimated squad at hiring. Results show team form during the appointment and cannot prove coaching impact.'));
@@ -125,8 +128,8 @@ export function specialistPanel(data,club,work){
     }else if(c.cancelled){
       detail.append(node('small','Cancelled '+when(c.cancelled)+' · '+(c.maximum-c.fee*(offer.followup?2:1))+' test BB released'));
     }
-    if(!c.cancelled && (c.reserved||c.duty==='delegate'))
-      action('cancel','Cancel remaining work · release '+c.reserved+' test BB');
+    if(!c.cancelled && (c.reserved||c.duty==='delegate'||c.scouting))
+      action('cancel',c.scouting&&!c.reserved?'End scouting · no refund':'Cancel remaining work · release '+c.reserved+' test BB');
     box.append(detail);
   }
   if(market.archive.length){
@@ -149,9 +152,11 @@ export function specialistPanel(data,club,work){
     card.append(node('small',offer.role),node('h3',offer.name),node('p',offer.job),
       node('span',offer.style+' · '+offer.shape+' · '+offer.risk+' risk'),node('span',offer.evidence),
       node('span',rates(offer.fee).week+' weekly · '+rates(offer.fee).season+' season estimate'),careerPanel(offer),choose);
+    if(offer.packages)choose.before(node('p',offer.career.qualification+' · '+offer.terms.coverage+' scouting included. '+
+      'Qualified at 3 verified weeks includes good scouting. Senior at 8 unlocks the optional generational bot.'));
     choose.onclick=()=>{
       for(const option of choices)option.setAttribute('aria-pressed',String(option===choose));
-      const values={...instructions};
+      const values={...instructions,...(offer.packages && {coverage:offer.terms.coverage})};
       function update(){
         terms=quote(offer,values);
         const left=market.available-Number(terms.maximum);
@@ -163,6 +168,10 @@ export function specialistPanel(data,club,work){
           (values.duty==='delegate'?(invalid?'Choose a player. ':'One '+values.skill+' session for '+target.name+
             ' if eligible. Fee covers the report even if training is blocked. '):'No automatic action. ')+
           (left<0?'Over budget. ':left+' test BB remaining. ')+'Expires '+when(market.end)+'.';
+        if(offer.packages)summary.textContent+=' '+terms.qualification+' · '+terms.coverage+' scouting for the shortlist and squad through this game week. '+
+          (terms.coverage==='generational'?'The bot reveals exact current skills of free players to authorised club readers. ':
+            'Example for a free player with skill 47 — free assistant 40–60, mid 45–55, good 45–50. Developing players have wider ranges. Matches and private sessions narrow them. ')+
+          'Potential remains an estimate.';
       }
       function configure(){
         controls.replaceChildren();
@@ -176,6 +185,7 @@ export function specialistPanel(data,club,work){
           select.value=values[key];
           select.onchange=()=>{
             values[key]=select.value;
+            if(key==='term' && offer.packages)configure();
             if(key==='player'){values.skill='passing';configure();}
             update();
           };
@@ -184,6 +194,8 @@ export function specialistPanel(data,club,work){
         field('term','Duration',[['job','One report'],['week','Rest of week · two reports']]);
         field('duty','Permission',offer.id==='patel'?['advise','prepare','delegate']:['advise','prepare']);
         if(offer.id==='diallo'){
+          field('coverage','Scouting quality',offer.packages.map(({coverage,fee})=>
+            [coverage,(coverage==='generational'?'Generational bot · exact skills':coverage)+' · '+rates(fee)[values.term]+' test BB']));
           field('position','Position');field('role','Role');field('age','Maximum age');field('budget','Maximum BB');field('trait','Trait');
         }
         if(offer.id==='patel'){

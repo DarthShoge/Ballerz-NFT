@@ -27,8 +27,8 @@ export function careerEvidence(db,club,owner,epoch,since,now){
   return {matches,sessions};
 }
 
-// #281. Trial qualifications describe experience only. No training, lineup,
-// scouting, contract or simulation engine consumes these labels.
+// #281, #305. Only the scout's qualification unlocks assessment options.
+// No training, lineup or match simulation consumes these labels.
 const paths={
   silva:'Forward selection',patel:'Individual development',diallo:'Recruitment',
   walker:'Youth development',bellini:'Match analysis',reed:'Workload management',santos:'Succession planning'

@@ -58,9 +58,11 @@ export function staffPanel(data,club,work,week){
     }
   };
   panel.append(title,help,duties);
-  if(mode!=='off' && club.squad.scoutGrade){
+  const contract=club.squad.scoutContract;
+  if((mode!=='off'||contract) && club.squad.scoutGrade){
     const grade=document.createElement('p');
-    grade.textContent='Scouting grade · '+skillName(club.squad.scoutGrade);
+    grade.textContent='Scouting grade · '+skillName(club.squad.scoutGrade)+
+      (contract?' · Amadou Diallo · '+contract.qualification+' until '+new Date(contract.end).toLocaleString():' · Assistant');
     panel.append(grade);
   }
   if(club.role==='owner')panel.append(label,button,status);

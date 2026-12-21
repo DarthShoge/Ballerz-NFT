@@ -4,6 +4,8 @@ import {instructions,filters,quote} from '../public/staff-terms.js';
 import {technicalSkills} from './training-load.js';
 import {draw} from './recruitment-pool.js';
 import {careerFor,squadImpression} from './coach-careers.js';
+import {assessment} from './scout-view.js';
+import {publicProfile} from './player-development.js';
 
 // #272. Local pricing study. This allowance has no wallet or treasury entry.
 const allowance=1000;
@@ -33,6 +35,26 @@ export function retireOrders(team,now,transfer=false){
   }
 }
 const mine=(o,owner,epoch)=>o.owner===owner && o.epoch===epoch;
+// #305. Grade and fee are a single server offer. Senior never silently
+// discloses exact skills. The bot requires a separate, explicit choice.
+function scoutPackages(qualification){
+  switch(qualification){
+    case 'Trainee':return [{coverage:'mid',fee:150},{coverage:'good',fee:300}];
+    case 'Qualified':return [{coverage:'good',fee:150}];
+    case 'Senior':return [{coverage:'good',fee:150},{coverage:'generational',fee:500}];
+    default:return [];
+  }
+}
+export function activeScout(t,owner,epoch,start,now){
+  if(!t.active || !t.recruitment?.receipt || now<start)return;
+  const weekStart=start+Math.floor((now-start)/GAME_WEEK_MS)*GAME_WEEK_MS;
+  const order=t.staffOrders?.find(o=>o.id==='diallo' && o.season===t.recruitment.season &&
+    o.week===weekStart && o.at>=weekStart && o.at<=now && o.ref && o.report && !o.cancelled && mine(o,owner,epoch));
+  if(!order?.scouting)return;
+  const {coverage,qualification}=order.scouting;
+  if(!scoutPackages(qualification).some(x=>x.coverage===coverage))return;
+  return {grade:coverage,qualification,end:weekStart+GAME_WEEK_MS};
+}
 export function specialistDesk(t,owner,epoch,start,now,players,history,funds={},careerData){
   if(!t.active || !t.recruitment?.receipt || now<start)return;
   const week=start+Math.floor((now-start)/GAME_WEEK_MS)*GAME_WEEK_MS;
@@ -65,16 +87,19 @@ export function specialistDesk(t,owner,epoch,start,now,players,history,funds={},
   };
   const offers=directory.map(person=>{
     const receipt=current.find(o=>o.id===person.id);
+    const career=careerFor(person.id,orders,owner,epoch,now,careerData);
+    const packages=person.id==='diallo'?scoutPackages(career.qualification):null;
     const terms={version:String(t.version),season:t.recruitment.season,specialist:person.id,
       name:person.name,job:person.job,fee:String(person.fee),week:String(week),end:String(end),
+      ...(packages && {coverage:packages[0].coverage,qualification:career.qualification}),
       ...instructions,maximum:String(person.fee)};
     const permitted=receipt && mine(receipt,owner,epoch);
     const status=receipt?(permitted?(receipt.cancelled?'Cancelled':'Delivered'):'Booked'):person.fee>available?'Over budget':
       !fit.length?'No available players':blocked[person.id]||'Available';
     return {...person,terms,status,evidence:evidence[person.id],
-      career:careerFor(person.id,orders,owner,epoch,now,careerData),
+      career,...(packages && {packages}),
       ...(permitted && {report:receipt.report,delivered:receipt.at,followup:receipt.followup,
-        contract:{id:receipt.ref,duty:receipt.duty,fee:receipt.fee,maximum:receipt.maximum,
+        contract:{id:receipt.ref,duty:receipt.duty,fee:receipt.fee,maximum:receipt.maximum,scouting:receipt.scouting,
           reserved:held(receipt),due:receipt.due,cancelled:receipt.cancelled,updated:receipt.updated}})};
   });
   const completed=current.length+current.filter(o=>o.followup).length;
@@ -128,7 +153,11 @@ function reportFor(id,players,history,terms,t){
         (terms.role==='any'||p.role===terms.role) && p.age<=Number(terms.age) &&
         p.cost<=Number(terms.budget) && (terms.trait==='any'||p.keys.slice(0,2).includes(terms.trait)) &&
         !players.some(x=>x.id===p.id)).sort((a,b)=>a.cost-b.cost||a.age-b.age).slice(0,3)
-        .map(({name,age,role,cost,keys})=>({name,age,role,cost,traits:keys.slice(0,2)}));
+        .map(p=>{
+          const {name,age,role,cost,keys}=p;
+          const {technical,potentialStars}=assessment({...p,profileRatings:publicProfile(p,true)},terms.coverage);
+          return {name,age,role,cost,traits:keys.slice(0,2),technical,potentialStars};
+        });
       const focus=role==='any'?'Scout '+terms.role+'. ':'Scout '+role+' cover. You have '+count(role)+
         ' available for '+required[role]+' places in a 4-4-2. ';
       return {...brief(focus+(shortlist.length?'Coast draft matches by lowest cost then age.':'No Coast draft matches. Relax a filter.')+
@@ -175,6 +204,10 @@ export function bookSpecialist(t,desk,params,owner,epoch,now,players,history,pro
     ['advise','prepare','delegate'].includes(params.duty) &&
     (params.duty!=='delegate'||offer.id==='patel' && params.player),'Choose a supported duty.');
   const choices={...instructions,term:params.term,duty:params.duty};
+  if(offer.packages){
+    check(offer.packages.some(x=>x.coverage===params.coverage),'Choose an available scouting package.');
+    choices.coverage=params.coverage;
+  }
   const keys=offer.id==='diallo'?['position','role','age','budget','trait']:offer.id==='patel'?['minutes','rest']:[];
   for(const key of keys){
     check(filters[key].includes(params[key]));
@@ -196,6 +229,7 @@ export function bookSpecialist(t,desk,params,owner,epoch,now,players,history,pro
   check(!bundle || due-now>=60000,'Too late for two reports this week.');
   // Delivery and the test debit share the signed office transaction.
   (t.staffOrders??=[]).push({id:offer.id,season:t.recruitment.season,owner,epoch,week:desk.week,
+    ...(offer.packages && {scouting:{coverage:expected.coverage,qualification:expected.qualification}}),
     fee:bundle?maximum/2:maximum,maximum,at:now,report,due:bundle?due:null,squadStars:squadImpression(players),
     ref:proof?.order.nonce,choices,duty:params.duty,...(params.duty==='delegate' && {proof})});
 }
