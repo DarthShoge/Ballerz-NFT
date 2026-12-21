@@ -1,4 +1,5 @@
 import {friendlyPath,friendlyStatus} from './club-calendar.js';
+import {coachExchange} from './coach-exchange.js';
 import {localTime as date} from './club-time.js';
 import {clubNavigation} from './club-navigation.js';
 import {squadPath} from './squad-links.js';
@@ -90,6 +91,10 @@ function sign(c,action,params={}){
     await api('office',{order,signature:btoa(String.fromCharCode(...bytes))});
     if(action==='accept'){location.reload();return;}
     await refresh('Club office updated.');
+    if(action==='coachMarket'){
+      const target=byId('coaches-'+c.id);
+      if(target){target.open=true;focusSection(target.id);}
+    }
     if(['reserve','replaceReservation','release','appeal'].includes(action) && !c)focusSection('registration');
     if(action==='squadFree'){
       const team=data.clubs.find(item=>item.id===c.id && item.role==='owner' && item.squad?.active);
@@ -282,6 +287,7 @@ function panel(c){
     box.append(details('Coaching',form('Send recommendation',params=>sign(c,'recommend',params),el('label','Training focus',select))));
   }
   if(owner && !c.frozen){
+    if(c.coachMarket)box.append(coachExchange(c,terms=>sign(c,'coachMarket',terms)));
     const roles=details('Staff and recovery',p('Use separate wallets. A guardian can propose a new owner after a lost key. You have at least 72 hours to challenge.'));
     for(const role of ['manager','coach','guardian']){
       roles.append(p('Current '+role+' · '+(c[role]??'Vacant')),form('Invite '+role,params=>sign(c,'appoint',{role,...params}),field('New '+role+' public address','wallet')));

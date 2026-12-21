@@ -1,0 +1,172 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {coachConsent} from '../src/coach-market.js';
+import {GAME_WEEK_MS as week} from '../src/world-clock.js';
+import {a,b,g,m,k,addr,origin} from '../test-support/club-office.mjs';
+import {scenario} from '../test-support/coach-market.mjs';
+
+test('retirement requires recorded consent and final club approval once, without minting',t=>{
+  const {ctx,db,id,market,quote,player}=scenario(t);
+  const terms=quote(a,'appoint');
+  assert.equal(market(b).cards.length,0);
+  assert.throws(()=>ctx.act(b,'coachMarket',terms,id(b)));
+  assert.throws(()=>ctx.act(g,'coachMarket',terms,id(a)));
+  coachConsent(db,player,false);
+  assert.throws(()=>ctx.act(a,'coachMarket',terms,id(a)));
+  coachConsent(db,player,true);
+  assert.throws(()=>ctx.act(a,'coachMarket',terms,id(a)));
+  const signed=ctx.signed(a,'coachMarket',quote(a,'appoint'),id(a));
+  ctx.submit(a,signed);
+  assert.throws(()=>ctx.submit(a,signed));
+  assert.throws(()=>ctx.act(a,'coachMarket',terms,id(a)));
+  assert.throws(()=>coachConsent(db,player,true));
+  ctx.restart();
+  assert.equal(market(a).owned,1);
+  assert.equal(market(a).cards[0].player,player);
+  assert.equal(market(a).cards[0].year,1);
+  assert.equal(db.prepare('SELECT count(*) n FROM sporting_players').get().n,1);
+  assert.equal(ctx.find(b,id(a)).coachMarket,undefined);
+});
+
+test('a signed sale transfers only the coaching right and keeps the final club history',t=>{
+  const {ctx,id,market,quote,act}=scenario(t);
+  act(a,'appoint');act(a,'sell',500);
+  const stale=quote(b,'buy');
+  act(a,'withdraw');act(a,'sell',500);
+  assert.throws(()=>ctx.act(b,'coachMarket',stale,id(b)));
+  const rival=ctx.signed(g,'coachMarket',quote(g,'buy'),id(g));
+  const order=ctx.signed(b,'coachMarket',quote(b,'buy'),id(b));
+  ctx.submit(b,order);
+  assert.throws(()=>ctx.submit(g,rival));
+  assert.throws(()=>ctx.submit(b,order));
+  assert.equal(market(b).available,500);
+  assert.equal(market(a).available,1500);
+  assert.equal(market(b).cards[0].origin,'Ridge Lane');
+  assert.equal(market(a).owned,0);
+  assert.equal(market(b).owned,1);
+});
+
+test('exclusive weeks serialize across stores, delivery pays the host once and protects the reader',t=>{
+  const {ctx,store,id,market,quote,act}=scenario(t);
+  act(a,'appoint');
+  const own=quote(a,'assign');
+  act(a,'list',250);
+  assert.throws(()=>ctx.act(a,'coachMarket',own,id(a)));
+  const listing=quote(b,'rent');
+  assert.throws(()=>ctx.act(b,'coachMarket',{...listing,price:'1'},id(b)));
+  assert.throws(()=>ctx.act(a,'coachMarket',listing,id(a)));
+  const rival=ctx.signed(g,'coachMarket',quote(g,'rent'),id(g));
+  const withdrawal=ctx.signed(a,'coachMarket',quote(a,'unlist'),id(a));
+  act(b,'rent');
+  assert.throws(()=>store.office.submit(addr(g),origin,rival));
+  assert.throws(()=>ctx.submit(a,withdrawal));
+  assert.equal(market(b).held,250);
+  assert.equal(market(b).available,750);
+  assert.equal(market(a).available,1000);
+  assert.ok(!market(a).cards[0].actions.some(x=>x.operation==='sell'));
+  const cancel=ctx.signed(b,'coachMarket',quote(b,'cancel'),id(b));
+  const request=ctx.signed(b,'coachMarket',quote(b,'deliver'),id(b));
+  store.office.submit(addr(b),origin,request);
+  ctx.restart();
+  assert.throws(()=>ctx.submit(b,request));
+  assert.throws(()=>ctx.submit(b,cancel));
+  assert.equal(market(b).held,0);
+  assert.equal(market(a).available,1225);
+  assert.equal(market(b).available,750);
+  assert.equal(market(a).cards[0].appointments[0].report,undefined);
+  assert.match(market(b).cards[0].appointments[0].report,/youngest/);
+  assert.deepEqual(market(a).economy,{reserved:250,held:0,income:225,platform:25,refunds:0,supply:1,largest:1});
+  assert.doesNotMatch(JSON.stringify(market(a)),/profileSeed|attributes|ability|signature|mint/);
+  ctx.advance(week);
+  assert.equal(market(b).cards.length,0);
+  act(a,'sell',100);
+});
+
+test('future rentals cannot deliver early, cancellation and expiry refund once, and own use is free',t=>{
+  const {ctx,id,market,quote,act}=scenario(t);
+  act(a,'appoint');act(a,'list',500,1);
+  act(b,'rent');
+  assert.ok(!market(b).cards[0].actions.some(x=>x.operation==='deliver'));
+  act(a,'assign');act(a,'deliver');
+  assert.equal(market(a).available,1000);
+  assert.equal(market(a).cards[0].appointments.length,2);
+  ctx.advance(week);
+  const due=ctx.signed(b,'coachMarket',quote(b,'deliver'),id(b));
+  act(b,'cancel');
+  assert.throws(()=>ctx.submit(b,due));
+  assert.equal(market(b).available,1000);
+  act(a,'list',100);act(g,'rent');
+  const expired=quote(g,'deliver');
+  ctx.advance(week);
+  assert.throws(()=>ctx.act(g,'coachMarket',expired,id(g)));
+  ctx.restart();
+  assert.equal(market(g).available,1000);
+  assert.equal(market(g).economy.refunds,600);
+  assert.equal(market(g).economy.held,0);
+  assert.equal(market(a).available,1000);
+});
+
+test('owner recovery withdraws listings, pauses action and keeps the same club custodian',t=>{
+  const {ctx,id,ids,market,quote,act}=scenario(t);
+  act(a,'appoint');
+  ctx.act(a,'appoint',{role:'guardian',wallet:addr(m)},id(a));
+  ctx.act(m,'join',{role:'guardian'},id(a));
+  act(a,'sell',250);
+  const prior=ctx.signed(b,'coachMarket',quote(b,'buy'),id(b));
+  const replacement=k;
+  ctx.act(m,'recover',{wallet:addr(replacement)},id(a));
+  assert.equal(market(a),undefined);
+  assert.throws(()=>ctx.submit(b,prior));
+  ctx.advance(3*week);
+  ctx.act(replacement,'accept',{},id(a));
+  ids.set(replacement,id(a));
+  assert.equal(market(replacement).owned,1);
+  assert.equal(market(replacement).cards[0].asking,undefined);
+  assert.equal(market(a),undefined);
+  act(replacement,'assign');
+});
+
+test('the acquisition limit, reserves and insufficient balance prevent overbuying',t=>{
+  const {ctx,db,market,act,id}=scenario(t);
+  for(const player of ['northbank-1','northbank-2','northbank-3']){
+    const mint='retired-'+player;
+    db.prepare('INSERT INTO sporting_players VALUES(?,?,?,?,?)').run(player,mint,'demo','bb','pilot');
+    db.prepare('INSERT INTO career_year_ends VALUES(?,1,40,100,1,?)').run(mint,JSON.stringify({club:'northbank'}));
+    coachConsent(db,player,true);
+  }
+  for(let i=0;i<4;i++)act(a,'appoint');
+  act(a,'list',500);act(b,'rent');
+  act(a,'sell',500);act(b,'buy');
+  assert.equal(market(b).available,0);
+  act(a,'sell',100);
+  const offer=market(g).cards.flatMap(c=>c.actions).find(x=>x.operation==='buy');
+  assert.throws(()=>ctx.act(b,'coachMarket',offer,id(b)));
+  act(b,'cancel');act(b,'buy');
+  act(a,'sell',100);act(b,'buy');
+  act(a,'sell',100);
+  const fourth=market(g).cards.flatMap(c=>c.actions).find(x=>x.operation==='buy');
+  assert.ok(fourth && market(b).available>=100);
+  assert.throws(()=>ctx.act(b,'coachMarket',fourth,id(b)));
+  assert.equal(market(b).owned,3);
+  assert.equal(market(b).economy.largest,3);
+  assert.equal(market(b).economy.supply,4);
+  assert.equal(market(a).available+market(b).available,2000);
+});
+
+test('a handover preserves a guest booking but removes private advice on a reader change',t=>{
+  const {ctx,market,ids,id,act}=scenario(t);
+  act(a,'appoint');act(a,'list',100);act(b,'rent');
+  ctx.act(a,'handover',{wallet:addr(m)},id(a));
+  assert.ok(!market(b).cards[0].actions.some(x=>x.operation==='deliver'));
+  ctx.act(m,'accept',{},id(a));ids.set(m,id(a));
+  act(b,'deliver');
+  assert.equal(market(m).available,1090);
+  assert.ok(market(b).cards[0].appointments[0].report);
+  ctx.act(b,'handover',{wallet:addr(k)},id(b));
+  ctx.act(b,'challenge',{},id(b));
+  assert.ok(market(b).cards[0].appointments[0].report);
+  ctx.act(b,'handover',{wallet:addr(k)},id(b));
+  ctx.act(k,'accept',{},id(b));ids.set(k,id(b));
+  assert.equal(market(k).cards[0].appointments[0].report,undefined);
+  assert.equal(market(k).available,900);
+});

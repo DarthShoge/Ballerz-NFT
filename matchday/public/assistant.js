@@ -75,6 +75,7 @@ export function staffPanel(data,club,work,week){
     if(href)element.href=href;
     panel.append(element);
   };
+  if(club.role==='owner' && club.coachMarket)add('a','Retired coaches and rentals','/club.html#coaches-'+club.id);
   if(club.squad.active && ['selection','both'].includes(mode)){
     const plan=club.squad.suggestedXI;
     if(plan){

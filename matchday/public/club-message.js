@@ -1,6 +1,9 @@
 export function clubMessage(order){
   const {action,params}=order;
-  const message=action==='squadStaffChange'?
+  const message=action==='coachMarket'?
+    'Trial coaching rights · '+params.operation+' · '+params.name+' · '+params.price+
+    ' test BB · platform share '+params.commission+' test BB. One advisory report per booked week. No token transfer or team authority.':
+    action==='squadStaffChange'?
     'Specialist order '+params.ref+' · '+params.operation+'. Only delivered reports cost test BB.':
     action==='squadStaffCap'?'Set weekly specialist limit to '+params.cap+' test BB until changed.':
     action==='squadSpecialist'?
