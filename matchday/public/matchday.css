@@ -634,3 +634,13 @@
   .review-players div{grid-template-columns:34px 1fr;font-size:13px}
   .team-review .review-players{column-gap:10px}
 }
+
+.rating-overview{background:#edf4e5;color:#183e30;border-radius:8px;padding:12px 14px;margin:12px 0;font-size:14px;line-height:1.45}
+.rating-overview p{margin:4px 0}
+#profile .rating-overview p{margin:1px 0 9px}
+#profile .rating-overview p:last-child{margin:0}
+#profile .rating-profile>summary{font-size:17px;font-weight:750;color:var(--forest)}
+#profile .rating-profile details{border-top:1px solid var(--line);margin:0;padding:9px 0;color:var(--ink)}
+#profile .rating-profile details summary{font-size:14px;font-weight:650}
+#profile .rating-profile meter{width:clamp(36px,11vw,80px);margin-right:8px}
+#profile .rating-profile dd span{display:inline-block;min-width:3ch}

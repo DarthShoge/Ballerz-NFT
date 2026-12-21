@@ -142,7 +142,9 @@ try {
   }
   function changed(){
     if(!club)return;
-    el('saved').textContent='Unsaved changes · Save to use this plan in your next match.';
+    el('saved').textContent=['selection','both'].includes(team.assistant)?
+      'Unsaved changes · The assistant will pick the XI in your saved shape. Turn off XI selection in the Staff Room to start with your own picks.':
+      'Unsaved changes · Save to use this plan in your next match.';
     el('save').disabled=!fits(plan(draft().rows));
     if(el('save').disabled)el('saved').textContent='Change formation or remove a promise to fit available minutes and training.';
   }
@@ -188,7 +190,12 @@ try {
       small.textContent=cost(value);label.append(input,labels[value],small);el('roles').append(label);
     }
     const drafted=!!player().draftAttributes;
-    const scale=n=>drafted?(n*5).toFixed(1)+'/100':n.toFixed(1)+'/20';
+    if(player().assessment?.ranges){
+      el('basis').textContent=player().name+' · '+skills.map(k=>k+' '+player().assessment.ranges[k].join('–')).join(' · ')+
+        '. Available roles are checked against the full squad.';
+      return;
+    }
+    const scale=n=>(n*5).toFixed(1)+'/100';
     el('basis').textContent=player().name+(drafted?' ('+player().profile+')':'')+' averages '+scale(score)+' across '+
       skills.map(s=>s.replace(/([A-Z])/g,' $1').toLowerCase()).join(', ')+'. '+
       (median===null?'There are no same-position teammates to compare.':'The same-position teammate median is '+scale(median)+'.')+
@@ -353,6 +360,19 @@ try {
     draft().rows.push({...proposal(),events:[]});renderDraft();preview();changed();
   };
   if(club){
+    const suggestion=team.suggestedXI;
+    if(suggestion && validPlan(team.players,suggestion,formations,tactics)){
+      const apply=document.createElement('button');
+      apply.type='button';
+      apply.textContent='Try assistant XI · '+suggestion.formation+' · '+tactics[suggestion.tactic].label;
+      apply.onclick=()=>{
+        draft().xi=[...suggestion.xi];
+        el('formation').value=suggestion.formation;
+        el('tactic').value=suggestion.tactic;
+        changeFormation();
+      };
+      el('draft-note').after(apply);
+    }
     el('save').onclick=save;
     el('back-save').hidden=false;
     el('back-save').onclick=()=>{el('save').scrollIntoView({block:'center'});el('save').focus();};

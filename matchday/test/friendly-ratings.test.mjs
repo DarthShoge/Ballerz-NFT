@@ -90,8 +90,13 @@ test('an old unplayed club fixture opens after restart with its original squad v
   assert.equal((await ctx.fixture(a,'/'+id+'/ready',data.defaults[0])).status,200);
   const started=JSON.parse(store.read(id).state);
   assert.equal(started.plans[1].tactic,'counter');
-  for(const team of started.live.checkpoint.teams)for(const p of team.players)
-    assert.deepEqual(p.attributes,data.clubs[team.side].squad.find(x=>x.id===p.id).attributes);
+  for(const team of started.live.checkpoint.teams)for(const p of team.players){
+    const frozen=(team.side?state.computerRoster:state.officeHome).squad.find(x=>x.id===p.id);
+    assert.deepEqual(p.attributes,frozen.attributes);
+    const shown=data.clubs[team.side].squad.find(x=>x.id===p.id);
+    assert.equal(shown.attributes,undefined);
+    assert.ok(shown.assessment.ranges.passing);
+  }
 });
 
 test('the replay controls isolate the rating change from the pressing plan',()=>{

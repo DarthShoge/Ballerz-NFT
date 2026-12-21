@@ -18,7 +18,7 @@ export function roleOptions(player,squad,age) {
   const n=peers.length,median=n?(peers[Math.floor((n-1)/2)]+peers[Math.floor(n/2)])/2:null;
   const roles=['regular','rotation'];
   if (n && (score<median || (Number.isInteger(age) && age>=1 && age<=21 && score<peers[n-1]))) roles.push('development');
-  return {score,median,skills:visibleSkills[player.position],roles};
+  return {score,median,skills:visibleSkills[player.position],roles:player.offeredRoles??roles};
 }
 
 // Residual paths can move a versatile player's minutes to another eligible line

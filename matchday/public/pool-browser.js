@@ -1,10 +1,11 @@
+import {groups,skillText,scoutSummary} from './player-ratings.js';
 import {budget,choose,money,spent,squad} from './recruitment-rules.js';
 import {attributeName} from './recruit-profiles.js';
 import {portrait} from './player-art.js';
 
 const jobs=[['','All positions'],['GK','Goalkeepers'],['DF','Defenders'],['MF','Midfielders'],['FW','Forwards']];
 const pageSize=8;
-const label=key=>({offBall:'Off the ball',aerial:'Heading'}[key]??attributeName(key));
+const label=key=>({offBall:'Off the ball',aerial:'Aerial ability'}[key]??attributeName(key));
 const node=(tag,text='',className='')=>Object.assign(document.createElement(tag),{textContent:text,className});
 const button=(name,onclick)=>Object.assign(node('button',name),{type:'button',onclick});
 const action=(text,input)=>{const l=node('label',text);l.append(input);return l;};
@@ -27,14 +28,18 @@ export function poolRows({pool,picks,pins,layout},{query='',position='',sort='pr
     if((position&&position!==p.position)||(fits&&!canPick)||(pinned&&!watch)||
       (fee!==''&&String(p.cost)!==fee)||!(p.name+' '+p.role+' '+shirt).toLowerCase().includes(text))return [];
     const skills=p.keys.slice(0,2);
-    const rank=sort==='young'?-p.age:sort==='potential'?p.range?.[1]??null:
+    const expanded=Object.hasOwn(p.profileRatings??{},sort) && Number.isFinite(p.profileRatings[sort]);
+    const rank=sort==='young'?-p.age:sort==='potential'?p.assessment?.forecastRange?.[1]??p.range?.[1]??null:
       sort==='profile'?skills.reduce((sum,k)=>sum+Math.round(p.attributes[k]*5),0):
-      skills.includes(sort)?Math.round(p.attributes[sort]*5):null;
+      expanded?Math.round(p.profileRatings[sort]):skills.includes(sort)?Math.round(p.attributes[sort]*5):null;
     if(rank===null)return [];
     const ordered=skills[1]===sort?skills.reverse():skills;
-    const trade=ordered.map(k=>({skill:label(k),score:Math.round(p.attributes[k]*5),
+    const trade=ordered.map(k=>({skill:label(k),score:skillText(p,k,Math.round(p.attributes[k]*5)),
       difference:Math.round(p.attributes[k]*5)-Math.round(team[i].attributes[k]*5)}));
-    return [{key,i,n,selected,watch,canPick,shirt,starter,rank,trade,
+    if(expanded&&!skills.includes(sort))trade.unshift({skill:label(sort),score:skillText(p,sort,rank),
+      difference:rank-Math.round(team[i].profileRatings?.[sort]??p.profileRatings[sort])});
+    return [{key,i,n,selected,watch,canPick,shirt,starter,rank,trade,assessment:p.assessment,
+      approximate:!!(p.assessment?.ranges||team[i].assessment?.ranges),
       name:p.name,id:p.id,role:p.role,age:p.age,range:p.range,cost:p.cost,
       replaces:team[i].name,left:budget-spent(picks)-p.cost+team[i].cost}];
   })).sort((a,b)=>b.rank-a.rank||a.cost-b.cost||a.key-b.key);
@@ -79,7 +84,7 @@ export function explorePool(box,{read,save,inspect}){
   box.oncancel=event=>{if(saving)event.preventDefault();};
   count.setAttribute('role','status');
   box.append(node('small','Coast League   /   Scouting'),head,controls,filters,count,cards,bar,
-    node('p','Skill rankings include specialists in that skill. Differences compare the current pick in each place. A shortlist saves up to 18 names until you sign. Comparing changes no picks.'));
+    node('p','Rank by a visible skill or compare each player’s two specialities. Differences compare the current pick in each place. A shortlist saves up to 18 names until you sign. Comparing changes no picks.'));
   function reset(){index=0;draw();}
   // A search change also fires at blur. Rebuilding there would remove the
   // focused result between pointerdown and click.
@@ -87,6 +92,10 @@ export function explorePool(box,{read,save,inspect}){
   function draw(){
     const data=read();
     if(data.pool[0][0][0].range && !sort.querySelector('option[value=potential]'))sort.add(new Option('Forecast high','potential'));
+    for(const key of Object.values(groups).flat()){
+      if(data.pool[0][0][0].profileRatings?.[key]!==undefined && !sort.querySelector('option[value="'+key+'"]'))
+        sort.add(new Option(label(key),key));
+    }
     const rows=poolRows(data,{query:search.value,position:position.value,fee:fee.value,sort:sort.value,
       fits:fits.input.checked,pinned:pinned.input.checked});
     const pages=Math.max(1,Math.ceil(rows.length/pageSize));
@@ -106,10 +115,11 @@ export function explorePool(box,{read,save,inspect}){
       const skill=node('div','','candidate-readings');
       for(const s of row.trade){
         const line=node('span',s.skill+' ');
-        line.append(node('b',s.score),node('em',s.difference?(s.difference>0?' +':' ')+s.difference:' =',s.difference<0?'down':'up'));
+        line.append(node('b',s.score));
+        if(!row.approximate)line.append(node('em',s.difference?(s.difference>0?' +':' ')+s.difference:' =',s.difference<0?'down':'up'));
         skill.append(line);
       }
-      skill.append(node('span',row.range?'Estimate '+row.range.join('–'):'Unscouted'));
+      skill.append(node('span',scoutSummary(row)||(row.range?'Estimate '+row.range.join('–'):'Unscouted')));
       const fee=node('div','','candidate-cost');
       fee.append(node('b',row.cost?money(row.cost):'Free'),node('span',row.canPick?money(row.left)+' left':
         row.left<0?money(-row.left)+' short':'Cornerstone limit'));

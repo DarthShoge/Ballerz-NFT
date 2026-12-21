@@ -5,6 +5,11 @@ import {randomUUID} from 'node:crypto';
 import {ed25519} from '@noble/curves/ed25519';
 import {weekMessage} from '../public/week-message.js';
 import {friendlyAttributes} from '../src/friendly-ratings.js';
+import {officeApi} from '../src/club-office.js';
+import {trainingApi} from '../src/weekly-training.js';
+import {advanceLiveFixture} from '../src/live-fixture.js';
+import {readOffice,readScout,skillText} from '../public/player-ratings.js';
+import {assessment,interval,grades} from '../src/scout-view.js';
 import {Keypair} from '@solana/web3.js';
 import {openStore} from '../src/local-store.js';
 import {a,b,addr,setup,origin} from '../test-support/club-office.mjs';
@@ -109,6 +114,10 @@ test('draft cannot be reset, overdrawn, edited by another session or activated t
   assert.equal((await api(undefined,wallet,7)).status,409);
   const initial=await read();
   assert.ok(initial.pool.flat(2).every(p=>!('band' in p || 'stage' in p || 'range' in p)));
+  assert.ok(initial.pool.flat(2).every(p=>{
+    const skills=p.cost?p.profileRatings:p.assessment.ranges;
+    return skills.tenacity && !('ambition' in skills);
+  }));
   const {version:prior,season}=initial.params;
   assert.equal((await api({club:id,version:prior,action:{type:'swap',pair:[0,1]}})).status,409);
   ctx.act(a,'squadAssistant',{version:prior,season,mode:'scout'},id);
@@ -199,7 +208,11 @@ test('owner signs exact offer once, grants stay with paid recruits and cannot is
   assert.deepEqual(training.players.map(p=>p.playerId),selected.map(p=>p.id));
   for(const [i,p] of saved.players.entries()){
     assert.equal(p.id,selected[i].id);
-    assert.deepEqual(p.attributes,selected[i].attributes);
+    if(selected[i].cost)assert.deepEqual(p.attributes,selected[i].attributes);
+    else for(const [key,value] of Object.entries(p.attributes)){
+      const [low,high]=selected[i].assessment.ranges[key];
+      assert.ok(value*5>=low && value*5<=high);
+    }
     assert.equal(p.grantClaimBB??0,selected[i].cost);
     assert.throws(()=>ctx.office.starters.marketTitle(id,p.id));
     if(!p.grantClaimBB)continue;
@@ -339,6 +352,10 @@ test('assistant selects eligible XI and fills remaining training slots once, ret
   ctx.training.submit(wallet,origin,{order,signature});
   appoint('both');
   assert.equal(team().assistant,'both');
+  const preview=team().suggestedXI;
+  assert.equal(preview.reasons.length,11);
+  assert.ok(preview.reasons.every(r=>r.slot && r.strengths.length===2));
+  assert.deepEqual(team().suggestedXI,preview);
   assert.doesNotMatch(JSON.stringify(ctx.view(a)),/forecastKey|"signature"|"delegation"/);
   const {id:fixture}=await (await ctx.fixture(a,'',{opponent:'computer',clubId:id})).json();
   const fixed=JSON.parse(store.read(fixture).state);
@@ -346,12 +363,22 @@ test('assistant selects eligible XI and fills remaining training slots once, ret
   assert.equal(fixed.plans[1].tactic,'balanced');
   assert.equal(fixed.friendlyRatings.practice,true);
   assert.equal(new Set(fixed.officeSelection.xi).size,11);
+  assert.deepEqual(fixed.officeSelection.xi,preview.xi);
   assert.ok(!fixed.officeSelection.xi.includes(excluded));
   ctx.training.tick();ctx.restart();ctx.training.tick();
   assert.equal(training().plans.filter(p=>p.assistant).length,5);
+  assert.equal(training().plans.filter(p=>p.focus?.other && p.focus.other!==p.primary.skill).length,5);
+  assert.equal(training().report.filter(r=>r.assistant && r.focus).length,5);
+  assert.doesNotMatch(JSON.stringify(training()),/"delegation"|"signature"|"appointment"/);
   assert.equal(new Set(training().plans.map(p=>p.primary.mint)).size,6);
   assert.equal(training().available,0);
+  assert.ok(team().players.every(p=>!p.assessment.sessions));
   ctx.advance(61000);ctx.training.tick();ctx.training.tick();
+  assert.equal(team().players.filter(p=>p.assessment.sessions===1).length,6);
+  for(const p of team().players){
+    const [lo,hi]=p.assessment.ranges.passing;
+    assert.ok(p.assessment.sessions?hi-lo<=14:hi-lo>=19);
+  }
   assert.equal(training().report.filter(p=>p.status==='completed').length,6);
   ctx.advance(86400000);ctx.training.tick();
   assert.equal(training().available,0);
@@ -361,7 +388,173 @@ test('assistant selects eligible XI and fills remaining training slots once, ret
   assert.equal(training().report.filter(p=>p.status==='released').length,5);
   assert.deepEqual(JSON.parse(store.read(fixture).state),fixed);
   assert.equal(team().assistant,'off');
+  assert.equal(team().suggestedXI,undefined);
   assert.ok(team().players.every(p=>!p.range));
+});
+
+test('a manager can reclaim an assistant slot and keep it after restart',async t=>{
+  const {ctx,read,wallet,id}=league(t);
+  const {params}=await read();
+  ctx.act(a,'squadDraft',params,id);
+  const squad=()=>ctx.find(a,id).squad;
+  ctx.act(a,'squadAssistant',{version:squad().version,season:params.season,mode:'training'},id);
+  assert.equal(squad().suggestedXI,undefined);
+  ctx.training.tick();
+  const {week,now,teams:[team],epoch}=ctx.training.view(wallet);
+  const {id:booking,primary}=team.plans[0];
+  const submit=order=>ctx.training.submit(wallet,origin,{order,signature:
+    Buffer.from(ed25519.sign(Buffer.from(weekMessage(order)),a.secretKey.slice(0,32))).toString('base64')});
+  const common={origin,wallet,epoch,team:team.id,week,expires:now+90000};
+  submit({...common,action:'stop',id:booking});
+  ctx.restart();ctx.training.tick();
+  assert.equal(ctx.training.view(wallet).teams[0].available,1);
+  const manual={...common,action:'book',id:randomUUID(),primary,backup:null,repeat:false};
+  assert.throws(()=>submit({...manual,focus:{other:'passing'}}));
+  submit(manual);
+  ctx.training.tick();
+  const updated=ctx.training.view(wallet).teams[0];
+  assert.equal(updated.available,0);
+  assert.equal(updated.plans.filter(p=>p.assistant).length,5);
+  assert.ok(updated.plans.some(p=>p.id===manual.id && !p.assistant && !p.focus));
+});
+
+test('only a generational bot sees 47, even after many matches and private sessions',()=>{
+  const p={position:'MF',kind:'club-bound',profileRatings:{passing:47}};
+  const shown=(grade,minutes,sessions)=>skillText({assessment:assessment(p,grade,minutes,sessions)},'passing');
+  assert.deepEqual(grades.map(g=>shown(g)),['40–80','40–60','45–55','45–50','47']);
+  assert.equal(shown('cheap',30,0),'45–55');
+  assert.equal(shown('cheap',30,1),'45–50');
+  for(const grade of grades.slice(0,-1))assert.equal(shown(grade,9000,200),'45–50');
+  assert.throws(()=>shown('forged'));
+});
+
+test('a larger development gap widens both reports until the club has seen the player',()=>{
+  const player={kind:'club-bound',position:'MF',profileRatings:{passing:47},range:[550,640]};
+  const young=assessment({...player,ability:200},'cheap');
+  const mature=assessment({...player,ability:520},'cheap');
+  assert.deepEqual(young.ranges.passing,[35,65]);
+  assert.deepEqual(mature.ranges.passing,[40,60]);
+  assert.ok(young.potentialStars[0]<mature.potentialStars[0]);
+  assert.ok(young.forecastRange[1]>mature.forecastRange[1]);
+  const trained=assessment({...player,ability:200},'cheap',0,2);
+  assert.deepEqual(trained.ranges.passing,[45,50]);
+  assert.ok(trained.forecastRange[1]<young.forecastRange[1]);
+  assert.deepEqual(assessment({...player,ability:200},'generational').ranges.passing,[47]);
+});
+
+test('manager commands cannot upgrade a coach, and changing or revoking duties rechecks grade',async t=>{
+  const {ctx,id,read,wallet}=league(t);
+  const admin=grade=>ctx.office.starters.admin({action:'scout-grade',grade,club:id});
+  const appoint=(mode,extra={})=>{
+    const team=ctx.find(a,id).squad;
+    ctx.act(a,'squadAssistant',{version:team.version,season:team.recruitment.season,mode,...extra},id);
+  };
+  assert.throws(()=>admin('generational'));
+  assert.throws(()=>appoint('scout',{grade:'generational'}));
+  appoint('scout');
+  assert.throws(()=>admin('forged'));
+  for(const grade of grades.slice(1)){
+    admin(grade);
+    const {pool}=await read();
+    const p=pool[0][0][0];
+    assert.equal(p.assessment.grade,grade);
+    const raw=draw(id,ctx.office.starters.ensure(id).forecastKey)[0][0][0];
+    const band=p.assessment.ranges.passing;
+    assert.ok(band[0]<=raw.attributes.passing*5 && band.at(-1)>=raw.attributes.passing*5);
+    assert.equal(band.length,grade==='generational'?1:2);
+    assert.doesNotMatch(JSON.stringify(p),/"profileSeed"|"forecastKey"|"ceiling"|"attributes"/);
+  }
+  appoint('selection');
+  ctx.act(a,'squadDraft',(await read()).params,id);
+  const readSkill=async()=>{
+    const data=await (await officeApi(new Request(origin+'/api/office'),ctx.office,{wallet,epoch:0})).json();
+    return data.clubs.find(c=>c.id===id).squad.players[0].assessment;
+  };
+  const exact=await readSkill();
+  assert.equal(exact.grade,'generational');
+  assert.deepEqual(exact.ranges.passing,[ctx.find(a,id).squad.players[0].profileRatings.passing]);
+  const fixture=(await (await ctx.fixture(a,'',{clubId:id,opponent:'computer'})).json()).id;
+  const match=async()=> (await (await ctx.fixture(a,'/'+fixture)).json()).clubs;
+  const teams=await match();
+  assert.ok(teams[0].squad.every(p=>p.assessment.ranges.passing.length===1));
+  assert.ok(teams[1].squad.every(p=>p.assessment.ranges.passing.length===2));
+  appoint('off');
+  ctx.restart();
+  assert.equal((await readSkill()).grade,'none');
+  assert.ok((await match())[0].squad.every(p=>p.assessment.ranges.passing.length===2));
+  appoint('scout');
+  assert.equal((await readSkill()).grade,'cheap');
+});
+
+test('scouting intervals contain every fractional skill and narrow without exposing a point',()=>{
+  for(let i=100;i<=10000;i++){
+    const value=i/100;
+    let prev=[0,101];
+    for(let level=0;level<=3;level++){
+      const [lo,hi]=interval(value,level);
+      assert.ok(lo>=prev[0] && hi<=prev[1] && lo<=value && value<=hi && hi-lo>=3);
+      assert.ok(hi-lo<prev[1]-prev[0]);
+      prev=[lo,hi];
+    }
+  }
+});
+
+test('free recruits keep private skills across draft, club, practice, live play and replay',async t=>{
+  const {ctx,id,wallet,read,store}=league(t);
+  const office=async()=> (await officeApi(new Request(origin+'/api/office'),ctx.office,{wallet,epoch:0})).json();
+  const hidden=p=>{
+    assert.doesNotMatch(JSON.stringify(p),/"(?:profileSeed|attributes|draftAttributes|ratings100|profileRatings|skillGains|passingAlias|defending|forecastKey|ceiling)"\s*:(?!\[)/);
+    assert.ok(p.assessment.ranges.passing);
+    for(const k of ['passing','finishing','stamina','defending'])assert.ok(!(k in p));
+  };
+  const draft=await read();
+  for(const p of draft.pool.flat(2)){
+    if(!p.cost)hidden(p);
+    else assert.ok(p.profileRatings.passing);
+    for(const k of ['technical','potential'])assert.ok(p.assessment[k]>=1 && p.assessment[k]<=5);
+  }
+  const raw=ctx.office.starters.ensure(id);
+  const privateDraw=draw(id,raw.forecastKey);
+  assert.notDeepEqual(privateDraw[0][0][0].attributes,draw(id)[0][0][0].attributes);
+  const width=p=>p.assessment.ranges.passing[1]-p.assessment.ranges.passing[0];
+  const unscouted=draft.pool[0][0][0];
+  ctx.act(a,'squadAssistant',{version:draft.params.version,season:draft.params.season,mode:'scout'},id);
+  const scouted=await read();
+  assert.ok(width(scouted.pool[0][0][0])<width(unscouted));
+  assert.deepEqual(scouted.pool,(await read()).pool);
+  ctx.act(a,'squadDraft',scouted.params,id);
+  const get=async()=> (await office()).clubs.find(c=>c.id===id).squad.players;
+  const players=await get();
+  players.forEach(hidden);
+  assert.ok(players.every(p=>p.abilityRange && !('ability' in p)));
+  const training=await (await trainingApi(new Request(origin+'/api/training'),ctx.training,{wallet})).json();
+  assert.ok(training.teams[0].players.every(p=>p.abilityRange && !('ability' in p)));
+  assert.doesNotMatch(JSON.stringify(training),/"profileSeed"|"draftAttributes"|"forecastKey"/);
+  const client=readOffice(await office()).clubs.find(c=>c.id===id).squad.players;
+  assert.equal(skillText(client[0],'passing'),players[0].assessment.ranges.passing.join('–'));
+  assert.ok(readScout(unscouted).attributes.passing);
+  const {id:fixture}=await (await ctx.fixture(a,'',{clubId:id,opponent:'computer'})).json();
+  const checkMatch=async(path='',body)=>{
+    const data=await (await ctx.fixture(a,'/'+fixture+path,body)).json();
+    assert.doesNotMatch(JSON.stringify(data),/"profileSeed"|"draftAttributes"|"ratings100"|"skillGains"|"forecastKey"/);
+    for(const [i,club] of data.clubs.entries())for(const p of club.squad){
+      hidden(p);
+      assert.ok(!data.profiles?.[i]?.[p.id]);
+    }
+    return data;
+  };
+  const first=await checkMatch();
+  await checkMatch('/ready',first.defaults[0]);
+  const row=store.read(fixture),state=JSON.parse(row.state);
+  for(let i=1;i<=40 && state.live;i++)advanceLiveFixture(state,state.live.startedAt+i*60000,{fastForward:true});
+  assert.ok(state.result);
+  assert.ok(store.update(fixture,row.version,state));
+  await checkMatch();
+  const after=await get();
+  assert.ok(after.some((p,i)=>p.assessment.minutes>0 && width(p)<width(players[i])));
+  assert.ok(after.some((p,i)=>!p.assessment.minutes && width(p)===width(players[i])));
+  ctx.restart();
+  assert.deepEqual(await get(),after);
 });
 
 test('frozen ownership releases assistant bookings and a new owner inherits no delegation',async t=>{

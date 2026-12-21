@@ -1,4 +1,5 @@
 import {friendlyAttributes} from './friendly-ratings.js';
+import {createHmac} from 'node:crypto';
 import {digest} from './starter-stock.js';
 import {positions,costs,forecast,squad} from '../public/recruitment-rules.js';
 
@@ -40,7 +41,14 @@ export function draw(club,forecastKey){
     attributes[d]-=[1,1.5,1][tier];
     attributes[a]+=(stage-1)*0.75;
     attributes[b]+=(stage-1)*0.75;
-    return {range,stage,id:'bound-'+club+'-'+i+'-'+tier+'-'+variant,name,age,position,number:i+1,band,
+    const id='bound-'+club+'-'+i+'-'+tier+'-'+variant;
+    // Public identity and price must not recreate free players' skill rolls.
+    const profileSeed=!cost && forecastKey && createHmac('sha256',forecastKey).update('profile/'+id).digest('hex');
+    if(profileSeed)for(const key of Object.keys(attributes)){
+      const roll=createHmac('sha256',forecastKey).update(id+'/'+key).digest().readUInt32LE();
+      attributes[key]=Math.max(1,Math.min(20,Math.round(attributes[key]*1000+roll/2**32*3000-1500)/1000));
+    }
+    return {range,stage,id,...(profileSeed&&{profileSeed}),name,age,position,number:i+1,band,
       role,keys:[a,b,c,d],cost,attributes,passing:attributes.passing*5,finishing:attributes.finishing*5,
       defending:(attributes.handling??attributes.tackling)*5,stamina:attributes.stamina*5};
     });

@@ -43,7 +43,8 @@ export function optionsFor(club,scouting){
   const {keys,position}=scouting;
   const ranked=players.filter(p=>p.position===position&&!p.unavailable&&!p.cover&&p.draftAttributes &&
     keys.every(k=>Number.isFinite(p.attributes?.[k]))).map(p=>{
-      const readings=keys.map(k=>({name:attributeName(k),value:Math.round(p.attributes[k]*5)}));
+      const readings=keys.map(k=>({name:attributeName(k),value:Math.round(p.attributes[k]*5),
+        ...(p.assessment?.ranges?.[k] && {range:p.assessment.ranges[k].join('–')})}));
       return {id:p.id,name:p.name,profile:p.profile,starter:rolePlan?rolePlan.xi.includes(p.id):null,
         readings,total:readings[0].value+readings[1].value};
     }).sort((a,b)=>b.total-a.total);

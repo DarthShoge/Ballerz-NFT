@@ -1,14 +1,32 @@
 import {signClubAction} from './club-workspace.js';
+import {label as skillName} from './player-ratings.js';
+import {plannerPath,trainingPath} from './squad-links.js';
 
-export function staffPanel(data,club){
+export function scoutBrief(options,keys){
+  if(!options.length || !options.every(p=>p.range))return '';
+  const score=p=>keys.reduce((sum,k)=>sum+Math.round(p.attributes[k]*5),0);
+  const best=Math.max(...options.map(score));
+  const leaders=options.filter(p=>score(p)===best);
+  return 'Scout · '+leaders.map(p=>p.name).join(' and ')+(leaders.length===1?' leads':' tie')+
+    ' on combined '+keys.map(k=>skillName(k).toLowerCase()).join(' and ')+
+    ' in this tier. Potential ranges are estimates.';
+}
+
+export function focusReason(focus){
+  if(!focus)return 'Assistant manager';
+  return (focus.development?'Development priority. ':'')+
+    (focus.equal?'Level with ':'Lower than ')+skillName(focus.other).toLowerCase()+' at selection.';
+}
+
+export function staffPanel(data,club,work,week){
   const panel=document.createElement('details');
   panel.className='staff';
   const {assistant:mode,recruitment}=club.squad;
   const title=document.createElement('summary');
   const choices={off:'No assistant',scout:'Scouting only',selection:'Scouting and XI',training:'Scouting and training',both:'Scouting, XI and training'};
-  title.textContent='Assistant manager · '+choices[mode];
+  title.textContent='Staff Room · '+choices[mode];
   const help=document.createElement('p');
-  help.textContent='Free this season. Get potential estimates for your recruits. You can also delegate team selection and focused training.';
+  help.textContent='Assistant manager · 0 BB this season. Compare draft recruits and estimate potential. The assistant cannot spend funds or kick off.';
   const duties=document.createElement('p');
   duties.textContent='Selection sets the starting XI for new fixtures in your saved shape. You can edit it before kickoff. Training fills spare sessions each game week with up to six different players. Existing plans take priority.';
   const label=document.createElement('label');
@@ -38,6 +56,39 @@ export function staffPanel(data,club){
       status.replaceChildren(e.message+' ',link);
     }
   };
-  panel.append(title,help,duties,label,button,status);
+  panel.append(title,help,duties);
+  if(mode!=='off' && club.squad.scoutGrade){
+    const grade=document.createElement('p');
+    grade.textContent='Scouting grade · '+skillName(club.squad.scoutGrade);
+    panel.append(grade);
+  }
+  if(club.role==='owner')panel.append(label,button,status);
+  else panel.append('The owner manages appointments.');
+  const add=(tag,text,href)=>{
+    const element=document.createElement(tag);
+    element.textContent=text;
+    if(href)element.href=href;
+    panel.append(element);
+  };
+  if(club.squad.active && ['selection','both'].includes(mode)){
+    const plan=club.squad.suggestedXI;
+    if(plan){
+      add('h3','Suggested XI · '+plan.formation+' · '+plan.tactic);
+      add('p','I weighed role skills, match sharpness and fatigue. Two strengths for each pick are shown below.');
+      plan.xi.forEach((id,i)=>{
+        const {slot,strengths}=plan.reasons[i];
+        add('p',slot+' · '+club.squad.players.find(p=>p.id===id).name+' — '+strengths.map(skillName).join(', '));
+      });
+    }else add('p','Too few eligible players for this shape. Review cover or change formation.');
+    add('a','Review in role planner',plannerPath(club.id));
+  }
+  if(club.squad.active && ['training','both'].includes(mode)){
+    add('h3','Focused training');
+    add('p','Development roles come first. Cancel a pending session in Training to use the slot yourself.');
+    const sessions=work?.report.filter(r=>r.assistant && r.week===week)??[];
+    for(const r of sessions)add('p',r.name+' · '+skillName(r.skill)+' · '+r.status+'. '+focusReason(r.focus));
+    if(!sessions.length)add('p',work?'No assistant sessions recorded this week.':'Training report unavailable.');
+    add('a','Manage training',work?.players.length?trainingPath(club.id,work.players[0].mint):'/weekly.html');
+  }
   return panel;
 }

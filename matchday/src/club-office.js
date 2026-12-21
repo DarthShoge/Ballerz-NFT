@@ -401,6 +401,7 @@ export function clubOffice(db,clock=Date.now,treasury){
     finance,admission,starters,league,view,submit,version,team,resolve,queue:()=>atomic(()=>all("SELECT * FROM office_cases WHERE status='open' ORDER BY opened"))};
 }
 
+import {officeView} from './scout-view.js';
 export async function officeApi(request,office,session){
   try{
     const url=new URL(request.url);
@@ -442,7 +443,7 @@ export async function officeApi(request,office,session){
       office.submit(session.wallet,session.origin,body);
       return Response.json({ok:true});
     }
-    if(request.method==='GET')return Response.json({...office.view(session.wallet),wallet:session.wallet},
+    if(request.method==='GET')return Response.json({...officeView(office.view(session.wallet)),wallet:session.wallet},
       {headers:{'Cache-Control':'private, no-store'}});
     return new Response(null,{status:405});
   }catch(e){

@@ -15,7 +15,7 @@ export function forJob(club,position,job){
   if(!spec)return [];
   const keys=spec[1].split(' ').slice(0,2);
   return club.squad.players.filter(p=>p.position===position && p.draftAttributes).map(p=>{
-    const skills=keys.map(k=>({name:attributeName(k),score:Number.isFinite(p.attributes?.[k])?
+    const skills=keys.map(k=>({name:attributeName(k),...(p.assessment?.ranges?.[k]&&{range:p.assessment.ranges[k].join('–')}),score:Number.isFinite(p.attributes?.[k])?
       Math.round(p.attributes[k]*5):null}));
     const both=skills.every(s=>s.score!==null);
     const readings=(club.form??[]).filter(r=>r.kind==='division').slice(0,5)
@@ -51,7 +51,7 @@ export function coverDesk(box,club,selected){
       article.append(heading,el('strong',role),el('p',p.minutes===null?'No recent appearance recorded':p.minutes+' recent league minutes'));
       const stats=el('dl');
       const stat=(key,value)=>stats.append(el('dt',key),el('dd',value));
-      for(const s of p.skills)stat(s.name,s.score??'Unknown');
+      for(const s of p.skills)stat(s.name,s.range??s.score??'Unknown');
       stat('Scouted potential',p.range?.join('–')??'Unknown');
       stat('Original cost',bb(p.cost));
       stat('Annual wage',p.wage===0?'Waived for trial':Number.isSafeInteger(p.wage)?bb(p.wage):'Unknown');

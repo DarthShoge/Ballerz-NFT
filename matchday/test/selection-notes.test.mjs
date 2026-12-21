@@ -134,7 +134,7 @@ test('comparisons reflect real roles, current availability and missing appearanc
   const pair=[chosen,alternative].map(id=>model.clubs[0].squad.find(p=>p.id===id));
   const lines=compareLines(pair,[{players:[{id:chosen,minutes:30,rating:7.9}]}]);
   assert.deepEqual(lines.slice(-2),[['Minutes',30,'—'],['Avg. rating','7.9','—']]);
-  assert.equal(lines[0][1],Math.round(pair[0].attributes.finishing*5));
+  assert.equal(lines[0][1],pair[0].assessment.ranges.finishing.join('–'));
   const roles=roleBrief(model,{...plan,defensiveFormation:'4-2-3-1'},chosen);
   assert.equal(roles[1].shape,'4-2-3-1');
   assert.ok(roles.every(r=>r.role.description));

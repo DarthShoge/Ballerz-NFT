@@ -1,3 +1,4 @@
+import {fixtureView} from './scout-view.js';
 import { clubs, defaultPlan, fixtureRosters, tactics, instructions, orderedXI, validatePlan } from './football.js';
 import { defensiveSlotMap, formationCoordinates, formations, formationSlots, mirrorLineup } from './match-formations.js';
 import { optionsFor, roleOptions, selectedRoles } from './role-selection.js';
@@ -177,7 +178,8 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
       data.friendlySquad=state.officeHome?(state.officeHome.active?'first team':'preview'):'legacy demo';
     }
     if (state.schedule && !state.result && store.registration) data.transfers=store.registration.status();
-    return json(data);
+    const own=side===0?state.officeClub:state.awayClub;
+    return json(fixtureView(data,own?store.office?.starters?.observations?.(own):null));
   };
   let submitted;
   if (action === 'ready' || action === 'touchline' || action === 'preview') {

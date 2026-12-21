@@ -9,7 +9,7 @@ export function squadPanel(c,now,{el,p,button,details,date,sign}){
   const send=(action,params)=>sign(c,action,{version:t.version,...params});
   const label=x=>x.position+' · '+x.name;
   function row(x,extra){
-    const item=el('article',el('strong',label(x)),el('span',x.age+' yrs · Ability '+x.ability+' · Potential '+(x.range?.join('–')??'Unscouted')));
+    const item=el('article',el('strong',label(x)),el('span',x.age+' yrs · Ability '+(x.abilityRange?.join('–')??x.ability)+' · Potential '+(x.range?.join('–')??'Unscouted')));
     if(x.fee)item.append(el('span',bb(x.fee)+' fee · '+bb(x.wage)+' annual wage'));
     if(extra)item.append(extra);
     return item;

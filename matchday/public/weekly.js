@@ -5,7 +5,9 @@ import {weekMessage} from './week-message.js';
 import {linkedTraining,squadPath,trainingPath,plannerPath,matchesPath} from './squad-links.js';
 import {skillLabel as skill,bookingPreview,progress,reportLine} from './training-review.js';
 import {roleDraft} from './role-outlook.js';
+import {focusReason} from './assistant.js';
 
+import {practiceLinks,label} from './player-ratings.js';
 const $=id=>document.getElementById(id);
 const node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
 const link=(text,href)=>Object.assign(node('a',text),{href});
@@ -39,8 +41,10 @@ function update(){
   choices('backup',[['','Release slot if unavailable'],...current().players.filter(q=>q!==p && q.remaining && !q.absence)
     .map(q=>[q.mint,playerLabel(q)])]);
   const b=selected('backup');
-  $('condition').textContent=[p.ability===null?'Unassessed':'Ability '+p.ability+' / 1,000',
+  $('condition').textContent=[p.ability===null?'Unassessed':'Ability '+(p.abilityRange?.join('–')??p.ability)+' / 1,000',
     p.absence?'Unavailable · '+p.absence:'Available for training',roleDraft(p.roleDraft)].filter(Boolean).join(' · ');
+  const linked=p.playerId && practiceLinks[$('skill').value];
+  if(linked) $('condition').textContent+=' · Related match skills '+linked.map(label).join(', ');
   $('other').hidden=!b;
   choices('alternative',(b?.skills??[]).map(s=>[s,skill(s)]));
   const {preview,block}=bookingPreview({team:current(),primary:p,backup:b,skill:$('skill').value,
@@ -65,6 +69,7 @@ function render(mint){
     button.className='secondary';
     button.onclick=()=>sign({action:'stop',id:p.id});
     entry.append(node('strong',describe(p.primary)),node('p',p.assistant?'Assistant manager · This week only':p.repeat?'Every game week':'This week only'));
+    if(p.focus)entry.append(node('p',focusReason(p.focus)));
     if(p.backup)entry.append(node('p','Backup · '+describe(p.backup)));
     entry.append(button);$('plans').append(entry);
   }
@@ -78,6 +83,7 @@ function render(mint){
     const {title,status,details}=reportLine(r,data.delay,when);
     entry.append(node('small',(r.week===data.week?'This week':'Last week')+' · '+status),node('h3',title),
       ...details.map(text=>node('p',text)));
+    if(r.assistant)entry.append(node('p','Assistant manager · '+focusReason(r.focus)));
     const available=club && t.players.find(p=>p.playerId===r.playerId && p.mint===r.trainingId);
     if(available){
       const links=node('div','');

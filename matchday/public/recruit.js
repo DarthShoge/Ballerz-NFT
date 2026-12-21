@@ -1,4 +1,5 @@
-import {staffPanel} from './assistant.js';
+import {profileDetails,readScout,skillText,starsText,potentialText} from './player-ratings.js';
+import {staffPanel,scoutBrief} from './assistant.js';
 import {advice,budget,choose,costs,highSlots,lineup as shapeLayout,money,poolFor as allocate,preset,spent,squad,tactics,tiers} from './recruitment-rules.js';
 import {signClubAction} from './club-workspace.js';
 import {portrait} from './player-art.js';
@@ -36,11 +37,12 @@ async function start(){
   if(!club){location.replace('/division.html');return;}
   const draft=await request('/api/division/draft');
   ({state,params,pool:stock,formationSlots}=draft);
+  stock.flat(2).forEach(readScout);
   high=highSlots(stock);
   $('staff').replaceChildren(staffPanel(data,club));
   document.querySelector('.prospects').hidden=!high.length;
   $('club').textContent=club.name;
-  tier=Math.floor(state.picks[slot]/3)||1;
+  tier=Math.floor(state.picks[slot]/3);
   render();
   document.querySelector('main').hidden=false;
 }
@@ -164,13 +166,19 @@ function render(){
     const card=el('article','','card'+(selected?' selected':''));
     card.tabIndex=-1;
     if(state.pins?.includes(slot*9+tier*3+j))card.append(el('small','Shortlisted','pin'));
-    card.append(portrait(p.id),el('div',p.role,'cap'),el('h3',p.name),el('div','Age '+p.age,'age'),el('div',p.range?'Estimated potential / 1,000':'Potential','future'),el('div',p.range?.join('–')??'Unscouted','range'));
+    card.append(portrait(p.id),el('div',p.role,'cap'),el('h3',p.name),el('div','Age '+p.age,'age'));
+    for(const [name,n] of [['Technical',p.assessment.technical],['Potential',p.assessment.potential]]){
+      const row=el('div',name+' '+(name==='Potential'?potentialText(p.assessment):starsText(n)),'scout-stars');
+      const [lo,hi]=p.assessment.potentialStars;
+      row.setAttribute('aria-label',name+' estimate '+(name==='Potential'&&lo<hi?lo+' to '+hi:n)+' out of 5');
+      card.append(row);
+    }
     for(const k of keys){
       const v=rate(p,k),best=Math.max(...options.map(other=>rate(other,k)));
       const row=el('div',label(k),'stat');
       const delta=v-rate(current,k);
-      const value=el('b',v,v===best?'best':v<45?'low':'');
-      if(!selected){
+      const value=el('b',skillText(p,k,v),v===best?'best':v<45?'low':'');
+      if(!selected&&!p.assessment.ranges&&!current.assessment.ranges){
         const diff=el('span',delta>0?'+'+delta:delta<0?'−'+Math.abs(delta):'=',delta<0?'down':'up');
         diff.title='Compared with '+current.name;
         value.append(diff);
@@ -180,13 +188,17 @@ function render(){
     const pick=el('button',selected?'Selected':!next?'Unavailable':'Draft '+p.name.split(' ')[1]);
     pick.disabled=!next||selected;
     pick.onclick=()=>select(next);
-    card.append(pick);return card;
+    card.append(pick);if(p.profileRatings)card.append(profileDetails(p));return card;
   }));
   const p=team[slot];
   const available=budget-spent(picks)+p.cost;
+  const brief=scoutBrief(options,p.keys.slice(0,2));
+  document.querySelector('.scout-brief')?.remove();
+  if(brief)$('incumbent').after(el('p',brief,'intro scout-brief'));
   $('hint').textContent=tier===2&&stars(picks)>=2&&p.cost!==costs[2]?'Both cornerstone places are filled. Replace one with a cheaper player first.':
 
     available<costs[tier]?'You need '+money(costs[tier]-available)+' more. Choose a cheaper player elsewhere or change tier.':
+    tier===0?'Skills are estimated out of 100. Match minutes and completed individual training narrow the ranges. Stars estimate technical skill and potential.':
     'Figures show each skill out of 100 and the difference from '+p.name+'. Compare '+label(p.keys[0]).toLowerCase()+' and '+label(p.keys[1]).toLowerCase()+' before changing your pick.';
 }
 function inspect(i,n){
@@ -211,7 +223,7 @@ for(const [key,name] of Object.entries(tactics))$('style').add(new Option(name,k
 const pair=()=>[Number($('from').value),Number($('to').value)];
 function preview(){
   const before=squad(poolFor(null),state.picks),after=squad(poolFor(pair()),state.picks);
-  $('preview').replaceChildren(...pair().map(i=>el('p',before[i].name+' · '+before[i].range.join('–')+' → '+after[i].range.join('–'))));
+  $('preview').replaceChildren(...pair().map(i=>el('p',before[i].name+' · '+before[i].assessment.forecastRange.join('–')+' → '+after[i].assessment.forecastRange.join('–'))));
 }
 $('swap').onclick=()=>{
   const {slots,xi}=lineup(state.shape),team=squad(poolFor(null),state.picks);

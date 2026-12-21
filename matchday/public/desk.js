@@ -110,7 +110,7 @@ function lead(){
     for(const p of m.pair){
       const a=link('',squadPath(m.club.id,p.id),'candidate');
       a.append(el('small',p.profile+(p.starter===null?'':p.starter?' · Saved XI':' · Reserve'),'over'),el('b',p.name));
-      for(const r of p.readings)a.append(group('row',el('span',r.name),el('strong',r.value)));
+      for(const r of p.readings)a.append(group('row',el('span',r.name),el('strong',r.range??r.value)));
       pair.append(a);
     }
     panel.append(pair,el('small','Available options by combined skill · Out of 100'));
@@ -192,7 +192,7 @@ function rail(){
     week.append(item('Training report',m.work?m.work.available+' of 6 sessions left · Week ends '+localTime(m.training.end):'Check training availability','/weekly.html'),
       item('Role planner','Check the XI and playing time',plannerPath(m.club.id)));
   }else week.append(item('Recruitment budget','1,000,000 test BB · Up to two cornerstones',m.href));
-  if(m.club?.squad?.recruitment && !m.club.frozen)week.append(staffPanel(m.office,m.club));
+  if(m.club?.squad?.recruitment && !m.club.frozen)week.append(staffPanel(m.office,m.club,m.work,m.training?.week));
   const rail=group('rail',fixture(),result,form,week);
   if(m.league.recovery?.state==='warning')rail.append(item('Check save recovery','The last recovery check failed. Keep your original save.','/division.html','Inbox'));
   rail.append(link('Open Devnet league','/division.html','league-link'));

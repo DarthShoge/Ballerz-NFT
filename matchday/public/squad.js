@@ -1,3 +1,4 @@
+import {profileDetails,displayRating,displayGain,readOffice,scoutSummary} from './player-ratings.js';
 import {windowText} from './role-capacity.js';
 import {localTime as when} from './club-time.js';
 import {preference,destination} from './manager-context.js';
@@ -57,13 +58,14 @@ function list(){
     };
     const cell=document.createElement('td');cell.append(button);
     if(p.draftAttributes)cell.append(el('small',p.profile));
-    const values=kind?[apps,minutes,rating===null?'—':rating.toFixed(1)]:[p.age,p.ability,matchStatus(p)];
+    const values=kind?[apps,minutes,rating===null?'—':rating.toFixed(1)]:[p.age,p.abilityRange?.join('–')??p.ability,matchStatus(p)];
     row.append(el('td',p.position),cell,...values.map(v=>el('td',v)));
     if(!kind && drafted){
       const skills=signatureSkills(p);
       const focus=row.cells[3];
       focus.className='focus-skills';
       focus.replaceChildren(...skills.map(({label,score})=>el('span',label+' '+score)));
+      if(p.assessment)focus.prepend(el('span',scoutSummary(p)));
       if(!skills.length)focus.textContent='—';
       if(!p.unavailable && club.squad.rolePlan)
         row.cells[4].textContent=club.squad.rolePlan.xi.includes(p.id)?'Saved XI':'Reserve';
@@ -99,9 +101,10 @@ function showProfile(){
     hero.append(skills);
     box.append(hero);
   }
+  if(p.profileRatings)box.append(profileDetails(p,{expanded:true}));
   const info=document.createElement('dl');
   const stat=(name,value)=>info.append(el('dt',name),el('dd',value));
-  stat('Current ability',p.ability+' / 1,000');
+  stat('Current ability',(p.abilityRange?.join('–')??p.ability)+' / 1,000');
   stat('Scouted potential',p.range?.join('–')??'Unscouted');
   if(p.draftAttributes){
     stat('Recruitment cost',number(p.recruitmentBB)+' test BB');
@@ -134,16 +137,18 @@ function showProfile(){
   if(club.squad.sheet && !club.squad.sheet.neutral)bar.append(link('Team sheet',destination(club,'squad')));
   box.append(bar,playerForm(club,p.id));
   if(!p.unavailable || p.trainingId){
-    const stats=document.createElement('dl');
-    for(const [skill,score] of Object.entries(p.attributes)){
-      const dd=document.createElement('dd'),meter=document.createElement('meter');
-      meter.min=0;meter.max=20;meter.value=score;meter.setAttribute('aria-hidden','true');
-      dd.append(meter,String(p.draftAttributes?Math.round(score*5):score));
-      stats.append(el('dt',pretty(skill)),dd);
+    if(!p.profileRatings){
+      const stats=document.createElement('dl');
+      for(const [skill,score] of Object.entries(p.attributes)){
+        const dd=document.createElement('dd'),meter=document.createElement('meter');
+        meter.min=0;meter.max=100;meter.value=displayRating(score);meter.setAttribute('aria-hidden','true');
+        dd.append(meter,String(displayRating(score)));
+        stats.append(el('dt',pretty(skill)),dd);
+      }
+      box.append(el('h3','Match attributes'),el('small','Out of 100 · Current training included'),stats);
     }
-    box.append(el('h3','Match attributes'),el('small','Out of '+(p.draftAttributes?100:20)+' · Current training included'),stats);
     for(const [skill,gain] of Object.entries(p.skillGains??{})){
-      const change=p.draftAttributes?(gain/200).toFixed(3)+' / 100':(gain/1000).toFixed(3)+' / 20';
+      const change=displayGain(gain);
       box.append(el('p',pretty(skill)+' · +'+change+' from focused training'));
     }
   }
@@ -188,7 +193,7 @@ async function refresh(){
     const res=await fetch('/api/office',{cache:'no-store'});
     if(res.status===401){location.reload();return;}
     if(!res.ok)throw Error('Could not load your squad. Please refresh.');
-    const data=await res.json();
+    const data=readOffice(await res.json());
     if(data.wallet!==wallet){location.reload();return;}
     const found=linkedSquad(data,new URLSearchParams(location.hash.slice(1)),selection.read());
     if(!found){

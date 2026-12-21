@@ -98,7 +98,7 @@ export function teamSheet(club,g,{el,p,button,details,send},rolePlan){
     const choices=g.fit.filter(x=>x.position===player.position);
     const change=el('select',...choices.map(x=>{
       const index=players.indexOf(x);
-      return option(x.id,x.name+' · '+x.ability+(index<0?' · Reserve':index===selected?'':' · Swap with '+layout.slots[index]));
+      return option(x.id,x.name+' · '+(x.abilityRange?.join('–')??x.ability)+(index<0?' · Reserve':index===selected?'':' · Swap with '+layout.slots[index]));
     }));
     change.value=player.id;
     change.onchange=()=>{
