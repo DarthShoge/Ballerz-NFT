@@ -1,6 +1,7 @@
 import {appointment,assistantXI,modes} from './coast-assistant.js';
 import {assessment,grades} from './scout-view.js';
 import {specialistDesk,bookSpecialist,changeStaff,retireOrders} from './specialists.js';
+import {careerEvidence} from './coach-careers.js';
 import {simulationUnits,clubContext,publicProfile,trainingAdvice,readinessView,kickoffState} from './player-development.js';
 import {clubReports} from './club-reports.js';
 import {recruitment,signDraft,startDraft,resaleExamples} from './coast-recruitment.js';
@@ -305,7 +306,9 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     // The simulated weekly income is separate from wages, grants and the treasury.
     const blocked=cash.pending || cash.arrears || cash.status!=='eligible' ||
       (cash.expires!==undefined && cash.reason);
-    return specialistDesk(t,owner,epoch,start,now,players,reports.form(id),{arrears:blocked?1:0});
+    const first=t.staffOrders?.find(o=>o.owner===owner && o.epoch===epoch);
+    const evidence=first && careerEvidence(db,id,owner,epoch,first.at,now);
+    return specialistDesk(t,owner,epoch,start,now,players,reports.form(id),{arrears:blocked?1:0},evidence);
   }
   function sign(c,action,p,owner,proof,cash){
     const t=ensure(c.id),r=round(t.round),now=clock();

@@ -76,3 +76,23 @@ The weekly statement shows contracted and completed reports, average test BB per
 Run `node --test`, `node scripts/staff-room-browser.mjs` and `node --test integration/division-browser.mjs` in `matchday`. Human trials should record whether a manager would buy again at the quoted price, weekly income, time saved and missed deadlines. Automated bookings provide no evidence of real demand. Any inference service needs its own measured cost per successful delivery.
 
 The trial has no treasury allocation or on-chain settlement. Funding requires approved prices, real income reservations, signed RPC tests against the funded flow, independent security review and explicit launch approval. Keep those gates and human willingness-to-pay evidence open before Phase 3.
+
+## Phase 3 local career study (#280, #281)
+
+Open **Staff Room → Browse specialists → Club history**. Each card shows the specialist's experience with the current owner at this club. The study is private. It cannot establish a public reputation, a coach's market value or the terms of a future rental. The Phase 2 funding and demand gates remain open.
+
+The history counts signed appointments, reports delivered and named sessions with a completed development record. It shows the six latest appointments. Squad stars are a rounded average of visible technical estimates for available players at hiring, with at least eleven readings required. Older appointments without a snapshot stay unrated. The history omits private instructions, individual skill changes and player identities.
+
+Wins, draws and losses describe the club's competitive results recorded after hiring and before expiry or cancellation. Friendlies and rulings are excluded. Several specialists may see the same match. A team result cannot demonstrate which advice the manager followed or how much the coach contributed.
+
+### Trial progression
+
+One completed, uncancelled week earns one credit when the club recorded a competitive match during the appointment or the specialist completed a named development session. A bundle, an additional fixture, a larger winning margin or a higher fee adds no extra credit. A new owner starts with an empty private history.
+
+| Verified weeks | Club record | Qualification |
+| --- | --- | --- |
+| 0–2 | Provisional | Trainee |
+| 3–7 | Established | Qualified |
+| 8 or more | Experienced | Senior |
+
+These provisional labels describe experience within the specialist's field. They leave scouting precision, team permissions, training capacity, match performance and pricing unchanged. Human playtesting should check whether managers understand the distinction between experience and effectiveness before any wider use.

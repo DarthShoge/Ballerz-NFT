@@ -133,6 +133,11 @@ body{font:15px/1.45 'Segoe UI',Arial,sans-serif}
 .staff-offers h3{margin:3px 0;font:700 21px Georgia,serif}
 .staff-offers small{font-weight:700;text-transform:uppercase;letter-spacing:.06em}
 .staff-offers span{font-size:13px;color:#466252;margin-bottom:14px}
+.staff-offers .coach-career{border-top:1px solid #c6d0c3;margin:0 0 14px;padding-top:9px}
+.staff-offers .coach-career summary{font-size:13px;cursor:pointer}
+.staff-offers .coach-career[open] summary{margin-bottom:10px}
+.coach-entry{margin-top:9px;border-left:3px solid #a8c5ae;padding-left:8px}
+.coach-entry p{margin:3px 0}
 .desk .staff-offers .choose{margin-top:auto;padding:10px;border-radius:4px;color:#153f32;background:#e1eddc}
 .desk .staff-offers .choose[aria-pressed=true]{background:#194a39;color:white}
 .desk .staff-offers button:disabled{cursor:default}
