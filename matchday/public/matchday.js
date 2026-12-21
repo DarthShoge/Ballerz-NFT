@@ -202,7 +202,12 @@ function restoreDraft(base) {
   return clonePlan(base);
 }
 function persistDraft() { if (active()) saveStored(localStorage,draftKey(),JSON.stringify(draft)); }
-function applyModel(next,initial=false) {
+// Scout estimates enrich the display model. Compare only server snapshots.
+let lastFixtureJSON;
+function applyModel(next,initial=false,source=JSON.stringify(next)) {
+  lastFixtureJSON=next.result?null:source;
+  // A command can finish the match between polls. Stop before mounting replay.
+  if(next.result)clearInterval(poll);
   const wasResult=Boolean(model?.result);
   const wasLive=Boolean(model?.live);
   if (next.roleOptions) tacticsCatalog = {roleOptions: next.roleOptions, formations: next.formations, formationSlots: next.formationSlots,
@@ -275,8 +280,10 @@ function startPolling() {
     reading=true;
     try {
       const next=await api(fixturePath()+"?after="+liveCursor,{token:key});
-      if(!busy && revision===start && JSON.stringify(next)!==JSON.stringify(model)) applyModel(next);
-      if(model.result) clearInterval(poll);
+      if(!busy && revision===start && !model.result){
+        const source=JSON.stringify(next);
+        if(source!==lastFixtureJSON)applyModel(next,false,source);
+      }
     } catch(error) {
       if((error.status===401 || error.status===403) && revision===start){
         clearInterval(poll);

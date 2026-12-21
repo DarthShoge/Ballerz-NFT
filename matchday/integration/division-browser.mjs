@@ -378,6 +378,7 @@ for(const draft of [false,true])test('private division from registration through
     await button('Watch pitch').click();
     await page.locator('#live-pitch').waitFor();
     await page.emulateMedia({reducedMotion:'reduce'});
+    await page.clock.install();
     await page.reload();
     await page.locator('#compact-summary').waitFor();
   }
@@ -405,11 +406,22 @@ for(const draft of [false,true])test('private division from registration through
     const replay=page.locator('#match-moments');
     await replay.getByRole('heading',{name:'Key moments'}).waitFor();
     const snapshot=await page.locator('.report-stats').innerText();
-    const writes=[];
-    const observe=r=>{if(r.method()==='POST')writes.push(r.url());};
+    const writes=[],polls=[];
+    const observe=r=>{
+      if(r.method()==='POST')writes.push(r.url());
+      if(r.method()==='GET'&&r.url().includes('/'+id+'?after='))polls.push(r.url());
+    };
     page.on('request',observe);
+    // Cross a complete live polling interval during playback. A late read
+    // must not rebuild the report and silently stop the replay.
+    await button('Play moments').click();
+    await page.clock.runFor(2200);
+    assert.deepEqual(polls,[]);
+    assert.equal(await button('Pause moments').count(),1);
+    await button('Pause moments').click();
     await replay.getByLabel('Replay speed').selectOption({label:'4×'});
     await button('Play moments').click();
+    await page.clock.runFor(1050);
     await replay.locator('span').filter({hasText:/^2 \//}).waitFor();
     await button('Pause moments').click();
     await replay.getByRole('button',{name:'Previous'}).press('Enter');
