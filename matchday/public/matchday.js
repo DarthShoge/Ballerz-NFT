@@ -295,10 +295,20 @@ function startPolling() {
     finally {reading=false;}
   },2000);
 }
-import {crest as shield} from './coast-badge.js';
+import {uniform} from './club-kit.js';
+import {customCrest,crest as shield} from './coast-badge.js';
 import {showTouchline,touchlineBrief} from './touchline-brief.js';
 function crest(i) {
   const c=model.clubs[i];
+  if(c.identity){
+    const kit=(model.division?.visitor?!i:i)?'Away':'Home';
+    const crest=customCrest(c.identity);
+    crest.style.cssText='width:32px;height:38px';
+    const shirt=uniform(c.identity,kit);
+    shirt.setAttribute('width','28');
+    return '<a style="display:flex;align-items:center;gap:4px" aria-label="View '+esc(c.name)+' profile" href="/club.html#profile-'+
+      encodeURIComponent(c.id)+'">'+crest.outerHTML+shirt.outerHTML+'</a>';
+  }
   if(model.division && document.body.classList.contains('coast'))return shield(i?c.name:null).outerHTML;
   return '<span class="crest '+(i?'away':'home')+'" aria-hidden="true">'+esc(c.shortName)+'</span>';
 }
@@ -335,7 +345,7 @@ function scoreboard() {
   });
   const played = result ?? model.live;
   const score = played ? played.score?.map(esc).join(' – ') ?? '—' : 'VS';
-  return '<section class="board" aria-label="Fixture"><div class="board-top"><span class="micro">'+esc(fixtureLabel)+'</span><span class="status"><i></i>'+status+'</span></div><div class="teams">'+teams[0]+'<span class="versus '+(played?'final':'')+'">'+score+'</span>'+teams[1]+'</div><div class="board-bottom">'+(real?'You manage '+esc(model.clubs[side()].name):'Two managers · 90 minutes')+'</div>'+
+  return '<section class="board" aria-label="Fixture"><div class="board-top"><span class="micro">'+esc(fixtureLabel)+(model.ground?' · '+esc(model.ground.name)+' · '+model.ground.capacity.toLocaleString('en-GB')+' seats':'')+'</span><span class="status"><i></i>'+status+'</span></div><div class="teams">'+teams[0]+'<span class="versus '+(played?'final':'')+'">'+score+'</span>'+teams[1]+'</div><div class="board-bottom">'+(real?'You manage '+esc(model.clubs[side()].name):'Two managers · 90 minutes')+'</div>'+
     (scheduleLabel ? '<div class="fixture-times">'+scheduleLabel+'</div>' : '')+'</section>'+transferStatus();
 }
 function transferStatus() {

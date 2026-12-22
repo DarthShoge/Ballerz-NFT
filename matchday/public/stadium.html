@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stadium · Ballerz</title>
+<link rel="stylesheet" href="/matchday.css"><link rel="stylesheet" href="/stadium.css">
+</head><body>
+<header class="mast"><div class="wrap mast-inner"><a class="brand" href="/">Ballerz<span>.</span></a><a href="/club.html">Club office</a></div></header>
+<main class="wrap grounds">
+  <a id="profile" href="/club.html">Club profile</a> · <a id="sites">Coaching and youth facilities</a>
+  <h1>Stadium</h1>
+  <p id="status" role="status">Loading ground…</p>
+  <div id="content" hidden>
+    <nav id="ground-nav" hidden><button class="secondary" id="match-tab">Matchday</button><button class="secondary" id="build-tab">Construction</button></nav>
+    <div class="stadium-grid">
+      <section class="ground-view">
+        <div class="scene"><div class="angle"><span id="mode"></span><button id="left" aria-label="Rotate left">↶</button><button id="right" aria-label="Rotate right">↷</button></div><div id="art"></div><h2 id="name"></h2><p id="capacity"></p></div>
+        <div id="projects" hidden></div>
+        <div id="current"><h3>Home ground</h3><p id="home"></p><button id="switch" class="secondary" hidden></button></div>
+        <div id="community"></div>
+        <details id="ledger" hidden><summary>Construction history</summary><div id="receipts"></div></details>
+      </section>
+      <section id="operations" hidden></section>
+      <section id="builder" hidden>
+        <h2>Design your ground</h2>
+        <p id="balance"></p>
+        <div class="pair"><label>Ground name<input id="title" maxlength="42" autocomplete="off"></label>
+        <label>Stadium preset<select id="preset"></select></label></div>
+        <div class="stand-header"><h3>Choose a stand</h3><button id="reset" class="plain">Reset preview</button></div>
+        <div id="ends"></div>
+        <div id="detail">
+          <h3 id="side"></h3><div id="stands"></div>
+          <div class="pair"><label>Stand name<input id="stand-name" maxlength="42" autocomplete="off"></label>
+          <label>Seat colour<input id="colour" type="color"></label></div>
+          <div class="pair"><label>Roof style<select id="roof"><option>Open</option><option>Cantilever</option><option value="Ring">Truss canopy</option></select></label>
+          <label>Seating decks<select id="decks"><option value="1">Single</option><option value="2">Double</option><option value="3">Triple</option></select></label></div>
+          <div id="side-price"></div>
+          <button class="plain" id="undo-side">Reset this stand</button>
+        </div>
+        <div id="timeline"></div>
+        <p id="estimate"></p>
+        <div id="quote" aria-live="polite"></div>
+        <p id="reason"></p>
+        <button id="build" class="primary">Review construction</button>
+        <p class="fine">Local stadium playtest. Construction and first-season upkeep use a separate test BB budget. No wallet funds, tokens or recurring charges. Stands open independently. The free municipal ground covers full closures.</p>
+      </section>
+      <section id="visitor" hidden><h2>Matchday</h2><p id="visit"></p><a class="primary" id="club">Visit club profile</a></section>
+    </div>
+    <section class="facilities"><h2>Club facilities</h2>
+      <p>Training and academy access stay with the club, whichever stadium you use.</p>
+      <div><a id="training" href="/weekly.html">Training ground · Weekly training</a><a id="academy">Youth academy · Club squad</a></div>
+    </section>
+  </div>
+  <dialog id="review"><h2>Review ground</h2><div id="terms"></div><button class="secondary" id="cancel">Cancel</button> <button class="primary" id="approve">Sign in Solflare</button></dialog>
+</main>
+<script src="/vendor/solana.js"></script><script type="module" src="/stadium.js"></script>
+</body></html>

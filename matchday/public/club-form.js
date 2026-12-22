@@ -155,6 +155,12 @@ export async function renderReport(container,club,wallet,params){
     team.append(el('h3','Player ratings'));
     for(const p of r.players)team.append(individual(club,p));
     const summary=el('div');
+    const gate=club.matchday?.history?.find(item=>item.fixture===fixture);
+    if(gate && !gate.locked && gate.played){
+      summary.append(el('h3',gate.name),el('p',gate.attendance.toLocaleString('en-GB')+' supporters · '+
+        gate.policy+' tickets · '+gate.paid.toLocaleString('en-GB')+' test BB for upkeep'),
+        link('Review ticket policy','/stadium.html#'+club.id));
+    }
     const winner=r.playerOfTheMatch;
     if(winner){
       const honour=el('section','','match-award');

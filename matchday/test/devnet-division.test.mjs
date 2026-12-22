@@ -7,12 +7,14 @@ import {openStore} from '../src/local-store.js';
 import {receiptQueue,enqueue} from '../src/division-receipts.js';
 import {fixtureApi} from '../src/fixtures.js';
 import {a,b,addr,setup,origin} from '../test-support/club-office.mjs';
+import {groundOrder} from '../public/ground-rules.js';
 import {preset} from '../public/recruitment-rules.js';
 
 for(const recruitment of [false,true])test('signed club plays 18 rounds, return legs, restarts and stale tabs · draft '+recruitment,async t=>{
   const ctx=setup(t);
   const wallet=addr(a),payer=Keypair.generate();
-  let store=openStore(ctx.file),division=store.division({wallet,payer,recruitment});
+  const clock=ctx.clock;
+  let store=openStore(ctx.file,clock),division=store.division({wallet,payer,recruitment});
   ctx.track({close:()=>store.close()});
   const call=(body,key=wallet)=>division.api(new Request(origin+'/api/division',
     body?{method:'POST',body:JSON.stringify(body)}:{}),{wallet:key,epoch:ctx.office.version(key)});
@@ -25,8 +27,10 @@ for(const recruitment of [false,true])test('signed club plays 18 rounds, return 
   assert.equal((await division.api(new Request(origin+'/api/division'),{wallet,epoch:-1})).status,409);
   assert.equal(start.record,undefined);
   assert.equal((await call({season,round:1})).status,409);
-  const {id,squad}=ctx.register(a,'Hazel Shore');
+  const {id,squad,construction}=ctx.register(a,'Hazel Shore');
+  if(recruitment)ctx.act(a,'buildGround',groundOrder(construction,{...construction,levels:[1,1,1,1]}),id);
   assert.equal((await call({season,round:1})).status,409);
+  if(recruitment)ctx.advance(6*3600000);
   let draftXI;
   if(recruitment){
     const draft=async body=>(await division.api(new Request(origin+'/api/division/draft',
@@ -58,6 +62,7 @@ for(const recruitment of [false,true])test('signed club plays 18 rounds, return 
     };
     assert.equal((await ctx.fixture(b,'/'+fixture)).status,403);
     let model=await match();
+    assert.deepEqual(model.ground,model.division.visitor?undefined:ctx.find(a,id).ground);
     if(recruitment){
       assert.deepEqual(model.defaults[0].xi,draftXI);
       assert.equal(model.defaults[0].formation,'4-3-3');
@@ -69,7 +74,7 @@ for(const recruitment of [false,true])test('signed club plays 18 rounds, return 
     model=await match('/ready',model.defaults[0]);
     if(round===1){
       store.close();
-      store=openStore(ctx.file);
+      store=openStore(ctx.file,clock);
       division=store.division({wallet,payer,recruitment});
       assert.ok((await match()).live);
       assert.equal((await view()).fixture,fixture);
@@ -90,6 +95,15 @@ for(const recruitment of [false,true])test('signed club plays 18 rounds, return 
     const saved=await view();
     assert.equal(saved.sheetLocked,undefined);
     assert.equal(saved.completed,round);
+    const day=ctx.find(a,id).matchday;
+    assert.equal(day.history.length,start.games.filter(g=>g.round<=round && g.sides[0]==='manager').length);
+    assert.equal(day.pool.held,0);
+    assert.ok(day.total<=day.pool.funded);
+    if(round===18){
+      assert.equal(day.history.length,9);
+      assert.equal(day.condition,recruitment?46:100);
+      assert.equal(day.total>0,recruitment);
+    }
     if(recruitment){
       assert.deepEqual(saved.record.missing,[]);
       assert.equal(saved.record.through,round);

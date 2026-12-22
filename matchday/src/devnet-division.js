@@ -116,11 +116,13 @@ export function devnetDivision(db,office,{wallet,payer,rpc,recruitment=false,rec
       if(recruitment)check(office.starters.ensure(club.id).recruitment?.receipt?.season===season);
       const other=bot(world,game.sides.find(x=>x!==seat));
       // Match centre keeps the manager on the left. The draw owns venue and score order.
-      const state={division:{round,visitor:game.sides[1]===seat},officeClub:club.id,
+      const state={...(game.sides[0]===seat && {ground:office.ground(club.id)}),
+        division:{round,visitor:game.sides[1]===seat},officeClub:club.id,
         officeHome:{id:club.id,...home,...squad},officeSelection:selection,computerAway:true,
         computerRoster:other.team,friendlyRatings:{...friendlySetup(ratings,other.ratings),...(recruitment&&{execution:1})},
         managers:[null,null],invite:null,plans:[null,null],result:null,formationVersion:2,
         matchSeed:randomBytes(4).readUInt32LE()};
+      if(state.ground)office.gates.lock(id,club.id,state.ground,1);
       state.plans[1]=plan(playingRosters(state)[1]);
       db.prepare(sql.create).run(id,JSON.stringify(state));
       world.club=club.id;
@@ -143,6 +145,7 @@ export function devnetDivision(db,office,{wallet,payer,rpc,recruitment=false,rec
     atomic(()=>{
       const world=read(),played=result(world);
       if(!played)return;
+      office.gates.settle(mine(world,world.completed+1).fixture,played);
       const round=++world.completed;
       const games=world.games.filter(g=>g.round===round);
       for(const game of games){

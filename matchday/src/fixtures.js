@@ -53,6 +53,7 @@ function view(id, state, side, time, after, playtest, includeTactics) {
     ...(includeTactics ? tacticCatalog : {}), id, side, joined: Boolean(state.computerAway || state.awayClub || state.managers[1]),
     computerAway: Boolean(state.computerAway),
     ...(state.division && {division:state.division}),
+    ...(state.ground && {ground:state.ground}),
     ready: state.plans.map(Boolean), ...releaseResult(recordedMatchReport(state.result),side), teamSheetLocked,
     ...(state.requests?.[side]?.length && {subRequests:state.requests[side]}),
     ...(state.appearanceReceipt ? {appearanceReceipt:state.appearanceReceipt} : {}),
@@ -168,7 +169,12 @@ export async function fixtureApi(request, store, {wallet, worldStart = null, rec
   const response = (state, side) => {
     const data=view(id, state, side, receivedAt, after, playtest, !url.searchParams.has('after'));
     if(home || away){
-      data.clubs=[{...data.clubs[0],...home},{...data.clubs[1],...away}];
+      // Keep the registered name current, but retain the strip worn for this fixture.
+      data.clubs=data.clubs.map((team,i)=>{
+        const current=i?away:home;
+        if(!current)return team;
+        return team.identity?{...team,name:current.name}:{...team,...current};
+      });
       if(state.result && store.office.starters?.reports?.has(side===0?state.officeClub:state.awayClub,state.division?'division':'friendly',id))
         data.clubReport=true;
       if(state.friendlyRatings?.execution===1)data.execution=1;

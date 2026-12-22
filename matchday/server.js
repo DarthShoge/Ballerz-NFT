@@ -191,8 +191,8 @@ const server = http.createServer(async (req, res) => {
     let data=asset.data;
     if(session && asset.type==='text/html' && path!=='/sign-in.html'){
       const {wallet,expires}=session;
-      const local=['/index.html','/club.html','/squad.html','/role-planner.html','/market.html','/matches.html'].includes(path);
-      const coast=recruitment && ['/desk.html','/division.html','/club.html','/squad.html','/role-planner.html',
+      const local=['/index.html','/stadium.html','/facilities.html','/club.html','/squad.html','/role-planner.html','/market.html','/matches.html'].includes(path);
+      const coast=recruitment && ['/desk.html','/division.html','/stadium.html','/facilities.html','/club.html','/squad.html','/role-planner.html',
         '/weekly.html','/market.html','/matches.html','/recruit.html','/practice.html'].includes(path);
       const shell=coast?'<link rel="stylesheet" href="/club-shell.css"><script type="module" src="/club-shell.js"></script>':'';
       const bar='<link rel="stylesheet" href="/session.css"><script type="module" src="/session.js"></script>'+shell+'</head>'+

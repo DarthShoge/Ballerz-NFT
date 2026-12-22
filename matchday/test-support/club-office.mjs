@@ -50,7 +50,7 @@ function setup(t,start=1711111111000){
     return fixtureApi(new Request(origin+'/api/fixtures'+path,{headers:{authorization:'Bearer club'},
       method:data?'POST':'GET',body:JSON.stringify(data)}),store,{wallet:addr(key)});
   }
-  return {file,track,view,find,signed,submit,act,register,fixture,advance:ms=>{now+=ms;},
+  return {file,track,view,find,signed,submit,act,register,fixture,clock:()=>now,advance:ms=>{now+=ms;},
     restart(){store.close();store=make();},get office(){return store.office;},get training(){return store.training;}};
 }
 

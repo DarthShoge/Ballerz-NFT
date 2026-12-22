@@ -1,0 +1,21 @@
+.club-card{color:#fff9e8;background:linear-gradient(120deg,#102e29,#20483a);padding:clamp(12px,3vw,22px);border-radius:12px;border-top:5px solid #efcb73;margin:12px 0}
+.club-heading{display:flex;gap:1rem;align-items:center}
+.club-heading>.coast-badge{width:22%;max-width:96px;height:auto;flex:none}
+.club-title{font-size:.9rem;min-width:0}
+.club-title b{display:block;font:700 clamp(1.45rem,4vw,2.2rem)/1.05 var(--head)}
+.club-title span{color:#d8e4cf;margin-right:.8rem}
+.club-card em{display:block;margin-top:10px}
+.club-strip{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;gap:4px;margin-top:14px;padding-top:12px;border-top:1px solid #ffffff40;font-size:.78rem;font-weight:bold}
+.club-strip svg{width:100%;max-width:86px;display:block;margin:0 auto 5px}
+.studio-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.studio-fields .wide{grid-column:1/-1}
+.office .studio-fields input[type=color]{height:46px;padding:3px;cursor:pointer}
+.studio-nav,.studio-actions{display:flex;flex-wrap:wrap;gap:4px}
+.office .studio-nav button{flex:1;margin:0;padding:.7rem .35rem;font-size:.84rem}
+.office .studio-nav [aria-pressed=true]{background:#20483a;color:white}
+.studio-actions button:last-child{margin-left:auto}
+.studio-error{color:#982d1c;font-weight:600}
+.studio-note{font-size:.86rem;color:#4a584c}
+.office #list .coast-badge{width:36px;height:40px;vertical-align:middle;margin-right:8px}
+.office #club-profile:empty{display:none}
+@media(max-width:420px){.studio-fields{grid-template-columns:minmax(0,1fr)}.studio-actions button{padding:.65rem}.club-strip{font-size:.7rem}}

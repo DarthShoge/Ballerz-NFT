@@ -96,6 +96,8 @@ function drawNav(m){
     row('Reports',m.history,'Result');
     row('Season record','/#season','Press',onDesk&&location.hash==='#season');
   }else if(m.club&&!m.club.frozen)row('Recruitment','/recruit.html');
+  if(m.club)row('Facilities','/facilities.html#'+m.club.id,'Training',current==='/facilities.html');
+  if(m.club)row('Stadium','/stadium.html#'+m.club.id,'Fixtures',current==='/stadium.html');
   row('Club office','/club.html','Press');
 }
 import {readOffice} from './player-ratings.js';
@@ -107,7 +109,7 @@ export async function loadDesk(){
   if(training && (training.wallet!==wallet || training.epoch!==office.epoch))throw Error('Sign in again.');
   const model=deskModel(league,office,training);
   if(!model.club?.squad?.recruitment?.pending || location.pathname!=='/recruit.html')
-    clubBadge(model.club?.squad?.recruitment?.badge);
+    clubBadge(model.club?.squad?.recruitment?.badge,model.club?.identity);
   if(model.club)preference(wallet).set(model.club.id);
   const scope=await visitScope(office,model.club,league.season);
   key=scope?'ballerz.read.'+scope:null;

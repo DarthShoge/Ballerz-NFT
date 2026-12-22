@@ -34,6 +34,14 @@ export function inboxTasks(data){
       href:appeal.club?destination(owner,'rename'):registration});
   }
   for(const item of data.clubs){
+    if(!item.frozen && ['owner','manager'].includes(item.role)){
+      for(const person of item.facilities?.staff?.contracts??[]){
+        const request=item.facilities.people?.[person.id]?.request;
+        if(request)entries.push({label:item.name+' · '+person.name,
+          body:request==='raise'?'Requested a pay review.':'Requested an early release.',
+          href:'/facilities.html?staff&requests#'+encodeURIComponent(item.id)});
+      }
+    }
     if(item.pending?.target)entries.push({label:item.name,body:'Review the ownership proposal.',href:destination(item)});
     else if(item.invited)entries.push({label:item.name,body:'Review your invitation to be '+item.invited+'.',href:destination(item)});
     else if(item.pending && ['owner','guardian'].includes(item.role))

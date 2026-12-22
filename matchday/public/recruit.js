@@ -5,6 +5,7 @@ import {signClubAction} from './club-workspace.js';
 import {portrait} from './player-art.js';
 import {explorePool} from './pool-browser.js';
 import {badges} from './recruitment-rules.js';
+import {uniform} from './club-kit.js';
 import {crest,clubBadge} from './coast-badge.js';
 
 const $=id=>document.getElementById(id);
@@ -80,6 +81,10 @@ function select(picks,shape=state.shape){
 }
 function shirt(p){
   const player=el('button','', 'player');
+  if(club.identity){
+    player.append(uniform(club.identity,p.position==='GK'?'Keeper':'Home',p.number));
+    return player;
+  }
   const fill=p.position==='GK'?'#a5d5ee':p.cost===costs[2]?'#daff76':p.cost===costs[1]?'#ffcb58':'#fff9dc';
   const shirt=$('kit').content.cloneNode(true);
   shirt.querySelector('path').setAttribute('fill',fill);
@@ -100,7 +105,9 @@ for(const badge of badges){
   $('badge-options').append(b);
 }
 function render(){
-  clubBadge(params.badge);
+  clubBadge(params.badge,club.identity);
+  $('colours').hidden=!!club.identity;
+  if(club.identity)$('club').previousElementSibling.replaceWith(crest());
   $('badge-preview').replaceChildren(crest());
   $('badge-name').textContent=params.badge;
   for(const [i,b] of Array.from($('badge-options').children).entries())b.setAttribute('aria-pressed',String(params.badge===badges[i]));
@@ -313,7 +320,7 @@ $('review').onclick=()=>{
     table.append(row);
   }
   $('summaryTitle').textContent=club.name;
-  $('details').replaceChildren(el('p',params.badge+' · '+shape+' · '+stars(picks)+' / 2 cornerstones'),table,
+  $('details').replaceChildren(el('p',(club.identity?.initials??params.badge)+' · '+shape+' · '+stars(picks)+' / 2 cornerstones'),table,
     el('h3','Total · '+money(spent(picks))),el('p',money(budget-spent(picks))+' expires. No wallet funds are spent.'),
     el('p',(high.length?(swap?'Swap used · ':'Swap unused · '):'')+(game?'Exhibition played':'Exhibition unused')),
     el('p','On resale the treasury recovers each paid player’s cost first. You keep the excess. Independent sales clear any shortfall without debt. With connected clubs the unpaid claim follows the player.'),

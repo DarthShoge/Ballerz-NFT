@@ -1,0 +1,352 @@
+// #289–294. Real signed office requests against isolated SQLite, no wallet or network.
+import {chromium} from 'playwright';
+import {readFile} from 'node:fs/promises';
+import {ed25519} from '@noble/curves/ed25519';
+import assert from 'node:assert/strict';
+import {negotiationTerms} from '../public/staff-negotiation.js';
+import {hireTerms} from '../public/staff-market-rules.js';
+import {buildTerms} from '../public/facility-rules.js';
+import {groundOrder} from '../public/ground-rules.js';
+import {a,b,g,m,k,x,addr,setup} from '../test-support/club-office.mjs';
+import {startDraft,recruitment} from '../src/coast-recruitment.js';
+import {trainingApi} from '../src/weekly-training.js';
+import {officeApi} from '../src/club-office.js';
+
+const browser=await chromium.launch(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{});
+try{
+  for(const width of [360,1280]){
+    const page=await browser.newPage({viewport:{width,height:850}});
+    let cleanup;
+    const ctx=setup({after(fn){cleanup=fn;}},Date.now());
+    async function advanceHours(n){
+      ctx.advance(n*3600000);
+      await page.clock.setFixedTime(new Date(ctx.clock()));
+    }
+    try{
+      const wallet=addr(a),errors=[];
+      page.setDefaultTimeout(7000);
+      page.on('pageerror',e=>errors.push(e.message));
+      await page.exposeFunction('approve',bytes=>Array.from(ed25519.sign(new Uint8Array(bytes),a.secretKey.slice(0,32))));
+      await page.route('**/*',async route=>{
+        const req=route.request(),{origin,pathname}=new URL(req.url());
+        if(origin!=='https://test.invalid')return route.abort();
+        const send=(body,contentType='text/javascript')=>route.fulfill({body,contentType});
+        if(pathname==='/api/division/draft'){
+          const draft=recruitment({id:'demo',version:1,recruitment:startDraft(1),forecastKey:'test'},undefined,()=>{},'cheap');
+          return route.fulfill({json:draft});
+        }
+        if(pathname==='/api/office' && page.url().includes('recruit.html')){
+          const club=ctx.view(a).clubs[0];
+          return route.fulfill({json:{wallet,clubs:[{...club,squad:{recruitment:{season:1,pending:true},assistant:'scout'}}]}});
+        }
+        if(pathname==='/api/training'){
+          const response=await trainingApi(new Request(req.url(),{method:req.method(),body:req.postData(),headers:{origin}}),
+            ctx.training,{wallet,origin});
+          return route.fulfill({status:response.status,contentType:'application/json',body:await response.text()});
+        }
+        if(pathname==='/api/office'){
+          const response=await officeApi(new Request(req.url(),{method:req.method(),body:req.postData(),headers:{origin}}),
+            ctx.office,{wallet,epoch:0,origin});
+          return route.fulfill({status:response.status,contentType:'application/json',body:await response.text()});
+        }
+        if(pathname==='/loan-wallet.js')return send('export async function connectLoanWallet(){return {address:document.body.dataset.wallet,sign:async bytes=>new Uint8Array(await window.approve([...bytes]))}}');
+        if(pathname==='/vendor/solana.js')return send('');
+        if(!/^\/[a-z-]+\.(js|css|html)$/.test(pathname))return route.abort();
+        const file=await readFile(new URL('../public'+pathname,import.meta.url),'utf8');
+        if(pathname.endsWith('.html'))return send(file.replace('<body>','<body data-wallet="'+wallet+'">'),'text/html');
+        return send(file,pathname.endsWith('.css')?'text/css':'text/javascript');
+      });
+      await page.goto('https://test.invalid/club.html');
+      const click=name=>page.getByRole('button',{name,exact:true}).click();
+      const field=label=>page.getByLabel(label,{exact:true});
+      await field('Club name').fill('Valley Athletic');
+      await click('Reserve name');
+      await field('Nickname').fill('The Swifts');
+      await field('City').fill('York');
+      await field('Country').selectOption('ENG');
+      await click('Crest');
+      await field('Shape').selectOption('Round');
+      await field('Emblem').selectOption('3');
+      await click('Kits');
+      await click('Third');
+      await field('Pattern').selectOption('Hoops');
+      await click('Review');
+      assert.equal(await page.locator('.club-strip > div > svg').count(),4);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(process.env.CLUB_PREVIEW)await page.locator('.club-studio').screenshot({path:process.env.CLUB_PREVIEW+'-'+width+'.png'});
+      await click('Register club');
+      await page.getByText('Edit club identity',{exact:true}).click();
+      await field('Motto').fill('Together we rise');
+      await click('Save club identity');
+      await page.locator('.club-studio').waitFor({state:'detached'});
+      await page.locator('#search').fill('England');
+      await page.locator('#list a').click();
+      await page.reload();
+      const profile=page.locator('#club-profile');
+      await profile.getByText('Together we rise').waitFor();
+      assert.ok(!(await profile.innerText()).includes(wallet));
+      const club=ctx.view(a).clubs[0];
+      assert.equal(club.identity.Third.pattern,'Hoops');
+      assert.equal(club.identity.emblem,3);
+      assert.equal(new URL(page.url()).hash,'#profile-'+club.id);
+      await page.goto('https://test.invalid/recruit.html');
+      await page.locator('#xi [aria-label="Keeper kit"]').first().waitFor();
+      assert.equal(await page.locator('#xi [aria-label="Home kit"]').count(),10);
+      assert.equal(await page.locator('#colours').isVisible(),false);
+      assert.equal(await page.locator('#badge-preview text').textContent(),club.identity.initials);
+      const other=ctx.register(b,'Forest Town');
+      ctx.act(a,'squadFree',{version:club.squad.version,offer:club.squad.free},club.id);
+      await page.goto('https://test.invalid/club.html#profile-'+other.id);
+      await page.reload();
+      await page.getByText('Arrange a friendly as Valley Athletic').click();
+      await page.waitForFunction(id=>document.querySelector('#rival')?.value===id,other.id);
+      assert.equal(ctx.find(a,club.id).friendlies.length,0);
+      ctx.act(b,'buildGround',groundOrder(other.construction,{...other.construction,
+        levels:[2,2,2,2],name:'Forest Lane',colour:'#a93b2a'}),other.id);
+      await advanceHours(12);
+      for(const visitor of [g,m,k,x])ctx.act(visitor,'groundVisit',{
+        choice:'follow',handle:other.handle,week:String(ctx.find(b,other.id).community.week)
+      },other.id);
+      await page.goto('https://test.invalid/stadium.html#'+other.id);
+      await page.locator('#visitor').waitFor();
+      assert.ok(await page.locator('#builder').isHidden());
+      await click('Follow club');
+      await page.locator('#approve').click();
+      await page.getByText('Unfollow club',{exact:true}).waitFor();
+      assert.equal(ctx.find(a,other.id).community.followers,5);
+      await page.getByText('★ Landmark visitor · Forest Lane').waitFor();
+      await page.locator('.ground-pass').getByText(/Groundhopper/).waitFor();
+      if(process.env.CLUB_PREVIEW)await page.screenshot({path:process.env.CLUB_PREVIEW+'-visit-'+width+'.png',fullPage:true});
+      await page.goto('https://test.invalid/club.html#profile-'+club.id);
+      await page.locator('#club-profile a[href*="stadium"]').click();
+      await page.getByRole('button',{name:'Edit East stand'}).click();
+      await page.getByLabel('East stand',{exact:true}).selectOption('1');
+      assert.match(await page.locator('#build').innerText(),/18,875/);
+      await page.locator('#stand-name').fill('River End');
+      await page.locator('#roof').selectOption('Open');
+      await page.locator('#colour').fill('#c13343');
+      await page.locator('#decks').selectOption('2');
+      await click('Rotate right');
+      await page.getByRole('button',{name:'Edit North stand'}).click();
+      await page.locator('#decks').selectOption('3');
+      await page.locator('#roof').selectOption('Ring');
+      await page.locator('#preset').selectOption('7');
+      assert.ok(await page.locator('#build').isDisabled());
+      await page.locator('#title').fill('Valley Park');
+      await page.locator('#preset').selectOption('3');
+      await page.getByLabel('North stand',{exact:true}).selectOption('4');
+      assert.match(await page.locator('#capacity').innerText(),/23,750/);
+      await click('Rotate right');
+      await click('Rotate right');
+      await page.getByRole('button',{name:'Edit East stand'}).click();
+      assert.equal(await page.locator('#decks').inputValue(),'2');
+      assert.equal(await page.locator('#colour').inputValue(),'#c13343');
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(process.env.CLUB_PREVIEW)await page.screenshot({path:process.env.CLUB_PREVIEW+'-stadium-'+width+'.png',fullPage:true});
+      assert.match(await page.locator('#timeline').innerText(),/North · 2d/);
+      await page.locator('#build').click();
+      assert.match(await page.locator('#terms').innerText(),/2d closure/);
+      await page.locator('#cancel').click();
+      assert.equal(ctx.find(a,club.id).construction.version,0);
+      await page.locator('#build').click();
+      await page.locator('#approve').click();
+      await page.getByText('Use municipal ground',{exact:true}).waitFor();
+      assert.equal(ctx.find(a,club.id).ground.municipal,true);
+      assert.equal(await page.locator('#projects progress').count(),4);
+      await advanceHours(30);
+      await page.reload();
+      await page.locator('#projects').waitFor();
+      assert.equal(await page.locator('#projects progress').count(),1);
+      assert.equal(ctx.find(a,club.id).ground.capacity,15000);
+      if(process.env.CLUB_PREVIEW)await page.screenshot({path:process.env.CLUB_PREVIEW+'-works-'+width+'.png',fullPage:true});
+      await click('Construction');
+      assert.ok(await page.getByLabel('North stand',{exact:true}).isDisabled());
+      await advanceHours(18);
+      await page.reload();
+      await page.getByText('Use municipal ground',{exact:true}).waitFor();
+      assert.ok(await page.locator('#projects').isHidden());
+      assert.equal(ctx.find(a,club.id).ground.capacity,23750);
+      assert.equal(ctx.find(a,club.id).ground.sections[1].name,'River End');
+      assert.equal(ctx.find(a,club.id).ground.sections[0].decks,3);
+      await click('Construction');
+      await page.getByRole('button',{name:'Edit East stand'}).click();
+      assert.equal(await page.locator('#roof').inputValue(),'Open');
+      assert.equal(await page.locator('#stand-name').inputValue(),'River End');
+      await click('Matchday');
+      await page.locator('#operations select').selectOption('Affordable');
+      await click('Save ticket policy');
+      await page.locator('#approve').click();
+      await page.getByText('Current policy · Affordable').waitFor();
+      for(let i=0;i<3;i++){
+        ctx.office.gates.lock('test-'+i,club.id,ctx.office.ground(club.id),1);
+        ctx.office.gates.settle('test-'+i,{score:[2,1]});
+      }
+      await page.reload();
+      await page.getByText('Review repairs',{exact:true}).waitFor();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(process.env.CLUB_PREVIEW)await page.screenshot({path:process.env.CLUB_PREVIEW+'-gate-'+width+'.png',fullPage:true});
+      await click('Review repairs');
+      await page.locator('#approve').click();
+      await page.getByText('Valley Park · 100% condition',{exact:true}).waitFor();
+      await page.locator('#switch').click();
+      await page.locator('#approve').click();
+      await page.getByText('Return to Valley Park',{exact:true}).waitFor();
+      assert.equal(ctx.find(a,club.id).ground.municipal,true);
+      await page.goto('https://test.invalid/facilities.html#'+club.id);
+      await click('Upgrade coaching');
+      await click('Cancel');
+      assert.equal(ctx.find(a,club.id).facilities.remaining,950000);
+      for(const kind of ['coaching','youth']){
+        await click('Upgrade '+kind);
+        await click('Sign approval');
+        await page.locator('#'+kind+' progress').waitFor();
+        await page.locator('#'+kind+' form button').click();
+        await click('Sign approval');
+        await page.locator('#'+kind+' .line').waitFor();
+      }
+      await page.locator('#coaching summary').click();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(process.env.CLUB_PREVIEW)await page.screenshot({path:process.env.CLUB_PREVIEW+'-facilities-'+width+'.png',fullPage:true});
+      await advanceHours(6);
+      await page.reload();
+      await click('Upgrade coaching');
+      await click('Cancel');
+      assert.equal(ctx.find(a,club.id).facilities.youth.level,0);
+      await advanceHours(2);
+      await page.getByRole('link',{name:'Staff market'}).click();
+      await page.getByRole('button',{name:'Review Mara Holt'}).waitFor();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(process.env.CLUB_PREVIEW)await page.screenshot({path:process.env.CLUB_PREVIEW+'-offers-'+width+'.png',fullPage:true});
+      await click('Review Mara Holt');
+      await click('Cancel');
+      assert.equal(ctx.find(a,club.id).facilities.staff.contracts.length,0);
+      for(const name of ['Mara Holt','Eli Fox']){
+        await click('Review '+name);
+        await click('Sign approval');
+        await page.locator('.employed').filter({hasText:name}).waitFor();
+      }
+      assert.equal(ctx.find(a,club.id).facilities.staff.available,4375);
+      await field('Filter staff').selectOption('active');
+      assert.equal(await page.locator('.offer').count(),2);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(process.env.CLUB_PREVIEW)await page.screenshot({path:process.env.CLUB_PREVIEW+'-staff-'+width+'.png',fullPage:true});
+      await page.getByRole('link',{name:'Club facilities'}).click();
+      await page.locator('.members input').nth(1).check();
+      await page.locator('.members input').nth(2).check();
+      await click('Prepare clinic');
+      await click('Sign approval');
+      await page.locator('#coaching .line small').first().waitFor();
+      assert.equal(ctx.find(a,club.id).facilities.coaching.plans.at(-1).coach,'Mara Holt');
+      await page.getByLabel('Reserve to scout').selectOption({index:1});
+      await field('Assigned scout').selectOption({index:1});
+      await click('Scout reserve');
+      await click('Sign approval');
+      await page.locator('#youth summary').filter({hasText:'Due'}).waitFor();
+      assert.equal(ctx.find(a,club.id).facilities.youth.observations[0].scout,'Eli Fox');
+      await advanceHours(6);
+      await page.reload();
+      const report=page.locator('#youth details').nth(1);
+      await report.locator('summary').click();
+      await click('Use recommendation');
+      await click('Sign approval');
+      await page.getByText('Mentor pairings · 2 / 2').waitFor();
+      await advanceHours(24);
+      await page.reload();
+      await page.getByText('Promotion reopens when the locked fixture finishes.').first().waitFor();
+      ctx.office.starters.due();
+      await page.reload();
+      await report.locator('summary').click();
+      await page.locator('#youth button').filter({hasText:'Promote '}).first().waitFor();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(process.env.CLUB_PREVIEW)await page.screenshot({path:process.env.CLUB_PREVIEW+'-academy-'+width+'.png',fullPage:true});
+      const youth=ctx.find(a,club.id).facilities.youth;
+      const plan=youth.plans.at(-1);
+      await page.locator('#youth button').filter({hasText:'Promote '}).last().click();
+      await click('Sign approval');
+      await page.getByText('Academy graduates').waitFor();
+      await page.locator('#youth .line a').first().click();
+      await page.locator('#skill option').first().waitFor({state:'attached'});
+      assert.equal(await page.locator('#skill').inputValue(),plan.goal==='First touch'?'firstTouch':plan.goal.toLowerCase());
+      await page.locator('#save').click();
+      await page.getByText('Session reserved.',{exact:true}).waitFor();
+      await advanceHours(1);
+      ctx.training.tick();
+      const marketUrl='https://test.invalid/facilities.html?staff#'+club.id;
+      await page.goto(marketUrl);
+      await page.getByText('Proven · 3 pts').waitFor();
+      const rivalSite=()=>ctx.find(b,other.id).facilities;
+      const roster=ctx.find(b,other.id).squad;
+      ctx.act(b,'squadFree',{version:roster.version,offer:roster.free},other.id);
+      ctx.act(b,'facilityUpgrade',buildTerms(rivalSite(),'coaching'),other.id);
+      await advanceHours(6);
+      const rivalMarket=rivalSite().staff;
+      ctx.act(b,'hireStaff',hireTerms(rivalMarket.offers.find(x=>x.id==='coaching-1'),rivalMarket),other.id);
+      await advanceHours(12);
+      await page.reload();
+      await field('Filter staff').selectOption('active');
+      await click('Renew Mara Holt');
+      await click('Cancel');
+      if(process.env.CLUB_PREVIEW)await page.screenshot({path:process.env.CLUB_PREVIEW+'-career-'+width+'.png',fullPage:true});
+      await field('Filter staff').selectOption('requests');
+      await page.getByText('Pay review requested',{exact:true}).waitFor();
+      await page.getByText('Release requested',{exact:true}).waitFor();
+      await page.locator('#coaching .staff-care summary').click();
+      await page.locator('#youth .staff-care summary').click();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(process.env.CLUB_PREVIEW)await page.screenshot({path:process.env.CLUB_PREVIEW+'-welfare-'+width+'.png',fullPage:true});
+      await click('Approve raise');
+      await click('Cancel');
+      await click('Approve raise');
+      await click('Sign approval');
+      await page.getByText('375 test BB/week · 3-week contract',{exact:true}).waitFor();
+      await field('Filter staff').selectOption('requests');
+      await click(width===360?'Agree release':'Hold check-in');
+      await click('Sign approval');
+      await page.getByText('Staff market',{exact:true}).waitFor();
+      await page.waitForFunction(()=>document.querySelector('#budget')?.textContent.includes('test BB') &&
+        !document.querySelector('#sites').inert);
+      const state=ctx.find(a,club.id).facilities;
+      assert.equal(state.people['youth-0'].request,'');
+      if(width===360)assert.equal(state.people['coaching-0'],undefined);
+      else assert.equal(state.people['coaching-0'].last,'meet');
+      await advanceHours(60);
+      await page.reload();
+      await field('Filter staff').selectOption('approach');
+      await page.getByRole('button',{name:'Approach Ivo Costa'}).waitFor();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(process.env.CLUB_PREVIEW)await page.screenshot({path:process.env.CLUB_PREVIEW+'-approach-'+width+'.png',fullPage:true});
+      const wage=field('Ivo Costa weekly wage');
+      await wage.fill('1');
+      if(process.env.CLUB_PREVIEW)await page.screenshot({path:process.env.CLUB_PREVIEW+'-counter-'+width+'.png',fullPage:true});
+      await click('Match counteroffer');
+      assert.ok(Number(await wage.inputValue())>1);
+      await wage.fill('500');
+      await click('Approach Ivo Costa');
+      await click('Sign approval');
+      await page.getByText(/^Your pending offer/).waitFor();
+      await field('Filter staff').selectOption('bids');
+      await page.getByRole('button',{name:'Revise Ivo Costa'}).waitFor();
+      assert.equal(ctx.find(a,club.id).facilities.staff.bids[0].wage,500);
+      const incumbent=rivalSite(),candidate=incumbent.staff.offers.find(x=>x.id==='coaching-1');
+      ctx.act(b,'negotiateStaff',negotiationTerms(candidate,incumbent,candidate.wage),other.id);
+      if(width===1280){
+        await field('Ivo Costa weekly wage').fill('950');
+        await click('Revise Ivo Costa');
+        await click('Sign approval');
+        await page.getByText(/^Your pending offer · 950/).waitFor();
+      }
+      await advanceHours(24);
+      await page.reload();
+      await field('Filter staff').selectOption('active');
+      const decision=ctx.find(a,club.id).facilities.staff.decisions[0];
+      assert.equal(decision.outcome,width===1280?'Accepted':'Declined',JSON.stringify(decision));
+      if(width===1280){
+        await page.locator('.employed').filter({hasText:'Ivo Costa'}).waitFor();
+        await page.getByText(/Ivo Costa · Accepted.*wages/).waitFor();
+      }else await page.getByText(/Ivo Costa · Declined.*prestige/).waitFor();
+      if(process.env.CLUB_PREVIEW)await page.screenshot({path:process.env.CLUB_PREVIEW+'-decision-'+width+'.png',fullPage:true});
+      assert.deepEqual(errors,[]);
+      console.log('Passed at',width);
+    }finally{await page.close();cleanup();}
+  }
+}finally{await browser.close();}

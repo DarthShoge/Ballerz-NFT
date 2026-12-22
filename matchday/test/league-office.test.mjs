@@ -98,6 +98,8 @@ test('accelerated 80-club season through signed sheets, paid receipts, replay an
   office().starters.sign({id:other},'squadSheet',sheet(other),true);
   kick(46);
   assert.equal(office().league.view().games.filter(g=>g.final).length,720);
+  assert.equal(db.prepare('SELECT count(*) n FROM match_gates WHERE result IS NOT NULL').get().n,720);
+  assert.equal(office().gates.pool(80).held,0);
   assert.equal(admin('payments').earned,12240000);
   at(52);
   db.prepare("UPDATE founder_entries SET dispute='held' WHERE club=?").run(id);

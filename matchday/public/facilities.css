@@ -1,0 +1,77 @@
+.mast-inner>a:last-child{color:#f5faeb;margin-left:auto;font-size:14px}
+.campus{padding:26px 0 56px;line-height:1.45}
+.campus nav,.campus p,#review p{font-size:14px;color:var(--muted);margin:10px 0 16px}
+.campus a{color:#21654e;text-decoration:underline;text-underline-offset:3px}
+.campus header,.campus .line,#review div{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.campus header{margin:16px 0 24px}
+.campus h1{font-size:clamp(30px,4vw,46px);letter-spacing:-.05em}
+#budget:not(:empty){padding:10px 16px;background:#e2ecdf;border-radius:8px;font-size:14px;font-weight:700}
+.staff-care{margin:12px 0;padding:14px;background:#fff;border:1px solid #c3d5cd;border-radius:9px}
+.staff-care.concerned{background:#fff9ee;border-color:#e7be7d}
+.staff-care.concerned>strong{color:#814814}
+.staff-scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));font-size:13px;gap:0 14px}
+.staff-care .staff-scores progress{margin-bottom:7px}
+.staff-care.concerned progress{accent-color:#b76423}
+.staff-care summary{padding-top:4px}
+.staff-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.staff-actions button{font-size:13px;padding:9px}
+.staff-actions button:disabled{opacity:.5}
+#sites>button{grid-column:1/-1;justify-self:start}
+.staff-guide,.decisions{grid-column:1/-1}
+.campus .decisions{background:#eef5e9;border-radius:10px;padding:15px}
+.campus .decisions p{margin:5px 0}
+.negotiation{margin-top:14px;padding:14px;background:#f4f6f2;border-radius:8px}
+.negotiation label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.negotiation input{width:108px;border:1px solid #a5b8ab;border-radius:5px;font:inherit;padding:8px}
+.negotiation button[hidden]{display:none}
+.negotiation button:disabled{opacity:.45}
+.negotiation button{margin:4px 6px 0 0}
+.staff-guide summary{padding:0}
+.offer .reputation{display:flex;justify-content:space-between;gap:6px;font-size:13px;flex-wrap:wrap}
+.offer progress{display:block;height:9px;margin:6px 0 14px}
+.staff-list .offer>strong{display:block}
+.campus .banner p{color:inherit;margin:8px 0 0}
+.staff-intro{grid-column:1/-1;display:flex;gap:16px;align-items:center}
+.staff-intro select{max-width:210px}
+.staff-list .offer{padding:16px 0;font-size:14px;border-bottom:1px solid var(--line)}
+.staff-list .offer:last-child{border-bottom:0}
+.offer small{display:block;color:var(--muted);margin-bottom:4px}
+.offer.employed{background:#eef6e9;padding:14px;border-radius:8px}
+.offer .constraint{display:inline-block;background:#f1f1eb;border-radius:6px;padding:6px 10px;color:#46564b}
+@media(max-width:700px){.staff-intro{display:block}}
+#sites{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.campus article{background:#fff;border:1px solid var(--line);border-radius:15px;overflow:hidden;min-width:0}
+.campus .banner{background:#143e32;color:white;position:relative;overflow:hidden;isolation:isolate;padding:24px}
+#youth .banner{background:#24394f}
+.banner:before,.banner:after{content:'';position:absolute;z-index:-1;opacity:.25;border:2px solid white;transform:rotate(-24deg)}
+.banner:before{width:160px;height:214px;top:-38px;right:-50px;background:linear-gradient(transparent 49.5%,white 49.5% 50.5%,transparent 50.5%),repeating-linear-gradient(#ffffff33 0 22px,transparent 22px 44px)}
+.banner:after{height:52px;width:52px;border-radius:50%;right:4px;top:43px}
+.banner small{font-size:11px;letter-spacing:.13em;color:#cff197;text-transform:uppercase;font-weight:800}
+#youth .banner small{color:#b5defb}
+.banner h2{margin:8px 0 4px;font-size:26px;letter-spacing:-.035em}
+.banner span{font-size:14px}
+.campus section{padding:20px 24px}
+.campus section+section{border-top:1px solid var(--line)}
+.campus h3{font-size:17px;margin:0 0 8px}
+.campus progress{width:100%;accent-color:#28754e}
+.campus summary{font-weight:650;cursor:pointer;font-size:14px;padding-top:16px}
+.campus table{width:100%;font-size:13px;font-variant-numeric:tabular-nums;border-collapse:collapse;margin-top:10px}
+.campus td,.campus th{text-align:right;padding:7px 2px;border-bottom:1px solid var(--line)}
+.campus td:first-child,.campus th:first-child{text-align:left}
+.campus td small{display:block;color:var(--muted)}
+.campus .line+ p+button{margin-bottom:16px}
+.campus tr.current{background:#ecf5e5}
+.campus .members{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px;max-height:176px;overflow:auto}
+.members label{display:flex;align-items:center;gap:8px;padding:6px;cursor:pointer;background:#f2f6ef;border-radius:4px}
+.campus section>select+button,.campus details+h3,.campus section>button+h3{margin-top:14px}
+.campus details p{margin-bottom:8px}
+.campus form{display:grid;gap:12px}
+.campus form+a{display:inline-block;margin-top:14px;font-size:14px}
+.campus label{font-size:13px;font-weight:650;min-width:0}
+.campus select{display:block;width:100%;margin-top:4px;padding:10px;font:inherit;color:inherit;border:1px solid #bcc9c2;background:white;border-radius:6px}
+.campus .line{font-size:14px;padding:10px 0;border-top:1px solid var(--line);margin-bottom:8px}
+.line span{flex:1;min-width:120px;overflow-wrap:anywhere}
+#review{margin:auto;color:inherit;width:min(420px,92vw);padding:22px;border:0;border-radius:14px}
+#review::backdrop{background:#0d251aba}
+#status:empty{display:none}
+@media(max-width:800px){#sites{grid-template-columns:minmax(0,1fr)}.campus section,.campus .banner{padding:16px}.campus table{font-size:12px}}

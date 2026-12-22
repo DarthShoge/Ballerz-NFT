@@ -1,3 +1,8 @@
+import {matchGates} from './match-gates.js';
+import {community} from './ground-community.js';
+import {facilityDesk} from './facilities.js';
+import {grounds} from './grounds.js';
+import {validateIdentity,matchIdentity} from './club-identity.js';
 import {marketFields} from '../public/market-terms.js';
 import {clubExchange} from './club-exchange.js';
 import {coachMarket} from './coach-market.js';
@@ -21,8 +26,24 @@ import {cleanName,handleFor,screening,suggestion,requireClub as check,ClubError}
 const hour=3600000,day=24*hour,holdTime=600000;
 const staff=['manager','coach','guardian'];
 const roles=['owner',...staff];
+const staffTerms=['candidate','name','kind','qualification','level','positions','speciality','wage','weeks','total','revision','available'];
 const fields={
   ...marketFields,
+  ticketPolicy:['revision','policy'],repairGround:['revision','version','venue','budgetBB','gateBB','reserveBB'],
+  hireStaff:staffTerms,
+  negotiateStaff:[...staffTerms,'starts','asking','prestige','facility','service','bid','renewal'],
+  staffResponse:['contract','name','choice','request','version','ends','happiness','oldWage','newWage'],
+  staffClinic:['coach','players','revision','version','contract','goal'],
+  staffScout:['scout','contract','player','hours','version'],
+  specialistClinic:['coach','players','revision','version'],
+  academyScout:['player','hours','version'],
+  facilityUpgrade:['kind','level','costBB','hours','remainingBB'],
+  facilityPlan:['kind','player','mentor','goal','version','revision'],
+  groundVisit:['choice','week','handle'],
+  buildStands:['hours','venue','version','levels','name','colour','roof','buildBB','reserveBB','sections'],
+  buildGround:['hours','venue','version','levels','name','colour','roof','buildBB','reserveBB'],
+  chooseGround:['venue','version','use'],
+  foundClub:['name','handle','expires','identity'],styleClub:['identity'],
   friendlyInvite:['opponent','handle','revision'],
   friendlyAccept:['opponent','handle','revision','ticket'],friendlyDismiss:['opponent','handle','revision','ticket'],
   coachMarket:['operation','coach','name','version','holder','start','end','price','commission'],
@@ -54,7 +75,7 @@ function commandShape(o){
   // An optional signed selection belongs only to a competitive tactics sheet.
   // The starter desk checks its keys and IDs against the exact submitted XI.
   return Object.keys(o.params).every(k=>allowed.includes(k) || (o.action==='squadTactics' && k==='setPieces')) &&
-    allowed.every(k=>k==='promises'?Array.isArray(o.params[k]):k==='expires'?Number.isSafeInteger(o.params[k]):
+    allowed.every(k=>k==='sections'?Array.isArray(o.params.sections):k==='identity'?Object.hasOwn(o.params,k):k==='promises'?Array.isArray(o.params[k]):k==='expires'?Number.isSafeInteger(o.params[k]):
       (k==='handle' && o.action==='reserve' && o.params[k]===undefined)||typeof o.params[k]==='string');
 }
 const role=(c,w)=>roles.find(k=>c[k]===w)??'spectator';
@@ -85,7 +106,6 @@ export function clubOffice(db,clock=Date.now,treasury){
   const scouts=scouting(db,clock);
   const admission=founders(db,clock,treasury);
   const starters=starterDesk(db,clock,admission,treasury,officePlayers(db));
-  const league=leagueDesk(db,clock,admission,starters,treasury);
   const run=(q,...p)=>db.prepare(q).run(...p);
   const one=(q,...p)=>db.prepare(q).get(...p);
   const all=(q,...p)=>db.prepare(q).all(...p);
@@ -118,7 +138,15 @@ export function clubOffice(db,clock=Date.now,treasury){
   const market=clubMarket(db,club,starters,admission);
   const coaches=coachMarket(db,club,version);
   const exchange=clubExchange(db,atomic,market,admission,finance);
-  const friendlies=clubFriendlies(db,club,starters);
+  const venues=grounds(db,clock);
+  const gates=matchGates(db,venues,clock),social=community(db);
+  const ground=id=>gates.home(club(id));
+  const sites=facilityDesk(db,(id,now)=>{
+    const c=club(id);
+    return social.view(c,c.owner,now,gates.home(c),gates.get(id)).prestige;
+  });
+  const league=leagueDesk(db,clock,admission,starters,treasury,gates,ground);
+  const friendlies=clubFriendlies(db,club,starters,ground);
   const matches=clubMatches(db,club);
   const hold=w=>one('SELECT * FROM office_holds WHERE wallet=?',w);
   function save(c){
@@ -193,6 +221,11 @@ export function clubOffice(db,clock=Date.now,treasury){
     }
     if(action.startsWith('squad')){
       check(owner);
+      if(action==='squadPromote'){
+        check(!c.pending);
+        // The office transaction rolls the graduate record back if promotion fails.
+        sites.promote(id,p.player,now,starters.view(id));
+      }
       return starters.sign(c,action,p,owner,proof,action==='squadSpecialist'||action.startsWith('squadStaff')?finance.view(c):undefined);
     }
     if(action.startsWith('founder')){
@@ -211,7 +244,45 @@ export function clubOffice(db,clock=Date.now,treasury){
       check(hold(w)?.club===id && hold(w).handle===p.handle && hold(w).expires===p.expires);
       cancelHold(w);return;
     }
-    if(['reserve','replaceReservation','confirm','appeal'].includes(action)){
+    if(action==='facilityUpgrade'){
+      check(owner && !c.pending);
+      return sites.upgrade(id,p,now);
+    }
+    if(action==='staffResponse'){
+      check(c && !c.pending && (owner || (p.choice==='meet' && c.manager===w)));
+      return sites.respond(id,p,now,starters.view(id),w);
+    }
+    if(action==='hireStaff' || action==='negotiateStaff'){
+      check(owner && !c.pending);
+      return sites.hire(id,p,now,starters.view(id));
+    }
+    if(['specialistClinic','academyScout','staffClinic','staffScout'].includes(action)){
+      check(c && !c.pending && (owner || c.manager===w));
+      return sites.assign(id,action,p,now,starters.view(id),w);
+    }
+    if(action==='facilityPlan'){
+      check(c && !c.pending && (owner || c.manager===w));
+      return sites.plan(id,p,now,starters.view(id));
+    }
+    if(action==='groundVisit'){
+      check(c);
+      return social.act(c,w,p,now,gates.home(c),gates.get(c.id));
+    }
+    if(action==='ticketPolicy'||action==='repairGround'){
+      check(owner && !c.pending);
+      return gates.act(c,p,action,now);
+    }
+    if(action==='buildStands'||action==='buildGround'||action==='chooseGround'){
+      check(owner && !c.pending);
+      return venues.act(c,action,p,now);
+    }
+    if(action==='styleClub'){
+      check(owner && !c.pending);
+      c.identity=validateIdentity(p.identity);
+      return save(c);
+    }
+    if(action==='foundClub')check(!c);
+    if(['reserve','replaceReservation','confirm','foundClub','appeal'].includes(action)){
       check(c?owner && !c.pending:!owned(w));
       if(action==='reserve' || action==='replaceReservation'){
         check(one("SELECT count(*) n FROM office_actions WHERE wallet=? AND action IN ('reserve','replaceReservation')",w).n<=5,
@@ -246,7 +317,8 @@ export function clubOffice(db,clock=Date.now,treasury){
       const h=hold(w);
       check(h && !h.ticket && h.club===id && h.name===p.name && h.handle===p.handle && h.expires===p.expires,'Hold changed or expired.');
       cancelHold(w);
-      rename(c??{id:bs58.encode(randomBytes(32)),owner:w,rev:0},h.name,h.handle,now);
+      rename(c??{id:bs58.encode(randomBytes(32)),owner:w,rev:0,foundedAt:now,
+        ...(action==='foundClub' && {identity:validateIdentity(p.identity)})},h.name,h.handle,now);
       notify(w,(c?'Club renamed to ':'Club registered as ')+h.name+' · @'+h.handle+'.');
       return;
     }
@@ -356,10 +428,21 @@ export function clubOffice(db,clock=Date.now,treasury){
   function view(w){
     return atomic(now=>{
       admission.advance();
+      const season=league.view();
       const clubs=all('SELECT doc FROM office_clubs ORDER BY handle').map(({doc})=>{
         const c=JSON.parse(doc),r=role(c,w),target=c.pending?.wallet===w;
         const aliases=all('SELECT name,handle FROM office_history WHERE club=? ORDER BY rowid DESC',c.id);
         const out={id:c.id,rev:c.rev,name:c.name,handle:c.handle,aliases,metadata:c.metadata,role:r};
+        out.ground=gates.home(c);
+        const progress=venues.progress(c,now);
+        if(progress)out.works=progress;
+        out.community=social.view(c,w,now,out.ground,gates.get(c.id));
+        if(r==='owner'){
+          out.construction=venues.account(c);
+          out.matchday=gates.view(c,out.construction,season?.draw.flat().includes(c.id)?80:1);
+        }
+        if(c.identity)out.identity=c.identity;
+        if(c.foundedAt)out.foundedAt=c.foundedAt;
         out.invited=staff.find(k=>c.invites?.[k]===w);
         if(r==='owner')Object.assign(out,{founder:admission.view(c.id),invites:c.invites,manager:c.manager,coach:c.coach,guardian:c.guardian});
         if(r!=='spectator'||target){
@@ -379,6 +462,7 @@ export function clubOffice(db,clock=Date.now,treasury){
           if(out.squad.active && !c.pending)out.market=market.activity(c,now);
           out.launch=launchIdentity(out);
         }
+        out.facilities=sites.view(c.id,now,r==='owner',out.squad);
         return out;
       });
       let name;
@@ -386,7 +470,7 @@ export function clubOffice(db,clock=Date.now,treasury){
         const candidate=suggestion(),h=handleFor(candidate);
         if(available(h,'',now) && !screening(candidate,h)){name=candidate;break;}
       }
-      return {now,clubs,league:league.view(),founderStats:admission.summary(),suggestion:name,suggestedHandle:name && handleFor(name),epoch:version(w),hold:hold(w),
+      return {now,clubs,league:season,founderStats:admission.summary(),suggestion:name,suggestedHandle:name && handleFor(name),epoch:version(w),hold:hold(w),
         notices:all('SELECT at,body FROM office_notices WHERE wallet=? ORDER BY rowid DESC LIMIT 20',w),
         appeals:all(`SELECT ticket,club,handle FROM office_cases t WHERE wallet=? AND status='rejected' AND kind='review'
           AND NOT EXISTS(SELECT 1 FROM office_cases WHERE parent=t.ticket)`,w)};
@@ -396,7 +480,7 @@ export function clubOffice(db,clock=Date.now,treasury){
     const c=typeof id==='string' && club(id);
     if(creating && c && one(`SELECT 1 FROM starter_teams WHERE club=? AND
       json_extract(doc,'$.recruitment') IS NOT NULL AND json_extract(doc,'$.active') IS NOT 1`,id))return null;
-    if(w && c && (!creating || !c.pending) && (w===c.owner || w===c.manager))return {name:c.name,shortName:c.handle.slice(0,3).toUpperCase()};
+    if(w && c && (!creating || !c.pending) && (w===c.owner || w===c.manager))return {name:c.name,...matchIdentity(c)};
     return null;
   }
   function report(w,id,kind,fixture){
@@ -414,7 +498,7 @@ export function clubOffice(db,clock=Date.now,treasury){
       return {...data,settlement:exchange.activity(id,data)};
     });
   }
-  return {exchange,transfers,report,scouts:w=>atomic(()=>({...scouts.view(w),epoch:version(w)})),
+  return {gates,ground,exchange,transfers,report,scouts:w=>atomic(()=>({...scouts.view(w),epoch:version(w)})),
     finance,admission,starters,league,view,submit,version,team,resolve,queue:()=>atomic(()=>all("SELECT * FROM office_cases WHERE status='open' ORDER BY opened"))};
 }
 
