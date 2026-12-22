@@ -118,3 +118,27 @@ body{font:15px/1.45 'Segoe UI',Arial,sans-serif}
 .staff select{display:block;width:100%;font:inherit;padding:7px;background:#fffdf6;color:#19392b;border:1px solid #899987;margin:5px 0 10px}
 .staff button.solid{padding:9px 13px;background:#184535;color:#fff;border-radius:3px}
 .prospects[hidden]{display:none}
+.specialist-shop{border-top:1px solid #b6bfaa;padding-top:12px;margin-top:12px}
+.specialist-shop details{margin:10px 0}
+.specialist-shop details a{display:inline-block;margin:0 12px 6px 0;text-decoration:underline}
+.specialist-shop small{display:block;color:#496251}
+.staff-directory{width:min(890px,96vw);max-height:88dvh;padding:clamp(14px,3vw,28px);border:1px solid #809284;border-radius:9px;background:#f6f6ee;color:#183d30;overscroll-behavior:contain}
+.staff-directory::backdrop{background:#061d17a6}
+.staff-directory header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.staff-directory h2{font:700 28px Georgia,serif}
+.desk .staff-directory .exit{padding:8px 12px;border:1px solid #97ab99;border-radius:5px}
+.staff-directory .staff-balance{font-weight:700}
+.staff-offers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:10px;margin:18px 0}
+.staff-offers article{display:flex;flex-direction:column;padding:15px;background:white;border:1px solid #c6d0c3;border-radius:6px}
+.staff-offers h3{margin:3px 0;font:700 21px Georgia,serif}
+.staff-offers small{font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.staff-offers span{font-size:13px;color:#466252;margin-bottom:14px}
+.desk .staff-offers .choose{margin-top:auto;padding:10px;border-radius:4px;color:#153f32;background:#e1eddc}
+.desk .staff-offers .choose[aria-pressed=true]{background:#194a39;color:white}
+.desk .staff-offers button:disabled{cursor:default}
+.staff-order:not([hidden]){display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#f6f6ee;border-top:2px solid #194a39;padding:10px 0}
+.staff-controls{flex:1 0 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px}
+.staff-controls label{display:grid;gap:4px;min-width:0}
+.staff-controls select{width:100%;min-width:0;padding:8px}
+.staff-directory input{width:90px;padding:8px}
+.staff-order p{flex:1 1 220px}

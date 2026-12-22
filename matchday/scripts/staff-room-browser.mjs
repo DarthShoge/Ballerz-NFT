@@ -8,6 +8,7 @@ import {draw} from '../src/recruitment-pool.js';
 import {preset,squad} from '../public/recruitment-rules.js';
 import {assistantXI} from '../src/coast-assistant.js';
 import {officeView} from '../src/scout-view.js';
+import {specialistDesk} from '../src/specialists.js';
 import {startDraft,recruitment} from '../src/coast-recruitment.js';
 
 const players=squad(draw('test'),preset('free')).map(p=>({...p,ability:200,profile:p.role,
@@ -18,6 +19,8 @@ const club={id:'demo',role:'owner',name:'Demo',squad:{active:true,players,academ
   recruitment:{season:1},assistant:'both',suggestedXI:{...plan,reasons}}};
 const draft=recruitment({id:'demo',version:1,recruitment:startDraft(1),forecastKey:'test'},undefined,()=>{},'cheap');
 const office=officeView({wallet:'demo',clubs:[structuredClone(club)]});
+club.specialists=specialistDesk({active:true,version:1,recruitment:{season:'demo',receipt:{}}},
+  'demo',0,0,Date.now(),office.clubs[0].squad.players,[]);
 const pending={wallet:'demo',clubs:[{...club,squad:{recruitment:{season:1,pending:true},assistant:'scout'}}]};
 const browser=await chromium.launch(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{});
 try{
@@ -29,7 +32,7 @@ try{
     const {pathname,origin}=new URL(route.request().url());
     if(origin!=='https://test.invalid')return route.abort();
     const send=(body,contentType='text/javascript')=>route.fulfill({body,contentType});
-    if(pathname==='/')return send('<link rel="stylesheet" href="/desk.css"><body></body>','text/html');
+    if(pathname==='/')return send('<link rel="stylesheet" href="/desk.css"><body class="desk"></body>','text/html');
     if(pathname==='/api/formations')return route.fulfill({json:{formations,formationCoordinates,formationSlots,tactics}});
     if(pathname==='/api/division/draft')return route.fulfill({json:draft});
     if(pathname==='/api/office'){
@@ -60,9 +63,26 @@ try{
     await page.locator('summary').press('Enter');
     assert.match(await page.locator('.staff').innerText(),/Development priority/);
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
-    await page.locator('select').selectOption('off');
+    await page.getByText(/Browse specialists/).click();
+    const dialog=page.getByRole('dialog');
+    assert.equal(await dialog.locator('article').count(),7);
+    await dialog.getByRole('button',{name:/Rui Silva/}).click();
+    assert.match(await dialog.innerText(),/650 test BB remaining/);
+    await dialog.getByRole('button',{name:/Maya Patel/}).click();
+    assert.match(await dialog.innerText(),/750 test BB remaining/);
+    await dialog.getByLabel('Permission').selectOption('delegate');
+    assert.ok(await dialog.getByText('Review in wallet').isDisabled());
+    await dialog.getByLabel('Player',{exact:true}).selectOption({index:1});
+    await dialog.getByLabel('Duration').selectOption('week');
+    await dialog.getByLabel('Rest day',{exact:false}).selectOption('4');
+    assert.match(await dialog.innerText(),/550 test BB remaining/);
+    assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth));
+    await dialog.getByText('Review in wallet').click();
+    await dialog.getByText(/Declined/).waitFor();
+    await dialog.getByText('Close').click();
+    await page.locator('.staff > label select').selectOption('off');
     await page.getByText('Dismiss assistant').click();
-    await page.getByText('Declined').waitFor();
+    await page.getByText(/Declined Reload club/).waitFor();
     await page.getByText('Review in role planner').click();
     await page.getByText(/Try assistant XI/).click();
     assert.equal(await page.locator('#tactic').inputValue(),'press');

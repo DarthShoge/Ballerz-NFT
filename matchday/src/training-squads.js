@@ -2,10 +2,20 @@ import {createHash} from 'node:crypto';
 import {appointment} from './coast-assistant.js';
 import {officeIdentity} from './office-players.js';
 import {technicalSkills} from './training-load.js';
+import {GAME_WEEK_MS} from './world-clock.js';
+
+// A named development duty can only use a free slot. Re-evaluate fixture
+// proximity and the signed rest and workload limits at booking and completion.
+export function trainingHold(choices,week,now,kickoff,minutes){
+  const day=GAME_WEEK_MS/7;
+  if(minutes>Number(choices.minutes))return 'Recent workload above limit';
+  if(Number(choices.rest)===1+Math.floor((now-week)/day))return 'Reserved rest day';
+  if(kickoff && Math.abs(kickoff-now)<=day)return 'Recovery around fixture';
+}
 
 const digest=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex');
 
-export function squads(db,market,week){
+export function squads(db,market,week,now){
   const teams=new Map();
   const retired=db.prepare('SELECT 1 FROM career_year_ends WHERE mint=? AND retired=1');
   const identity=officeIdentity(db);
@@ -45,6 +55,23 @@ export function squads(db,market,week){
     const team=teams.get('office:'+c.id);
     const staff=appointment(t,c.owner,row.epoch??0);
     if(team && ['training','both'].includes(staff?.mode))team.staff=staff;
+    const duty=t.staffOrders?.find(o=>o.week===week && o.owner===c.owner && o.epoch===(row.epoch??0) &&
+      o.season===t.recruitment?.season && o.duty==='delegate' && o.id==='patel' && !o.cancelled && o.proof);
+    if(team && duty && duty.season===db.prepare('SELECT season FROM coast_intake WHERE id=1').get()?.season){
+      const {player,skill}=duty.choices;
+      const p=team.players.get(player);
+      const game=t.game && JSON.parse(db.prepare('SELECT doc FROM starter_games WHERE id=?').get(t.game)?.doc??'null');
+      const recent=db.prepare('SELECT doc FROM office_reports WHERE club=? ORDER BY at DESC,rowid DESC LIMIT 15')
+        .all(c.id).map(r=>JSON.parse(r.doc)).filter(g=>g.score&&!g.ruling).slice(0,3);
+      const minutes=recent.reduce((n,g)=>n+(g.players.find(x=>x.id===player&&!x.cover)?.minutes??0),0);
+      const kickoff=game?.league?.kickoff??game?.deadline;
+      const playing=db.prepare(`SELECT 1 FROM fixtures WHERE json_extract(state,'$.officeClub')=?
+        AND json_extract(state,'$.result') IS NULL AND json_extract(state,'$.division') IS NOT NULL`).get(c.id);
+      const hold=!p?.starter?.draftAttributes || p.inTransit || t.absence[player] || p.absence || !p.skills.includes(skill)
+        ?'Named player unavailable':playing?'Division fixture in progress':trainingHold(duty.choices,week,now,kickoff,minutes)||
+        trainingHold(duty.choices,week,now,recent[0]?.at,minutes);
+      team.specialist={duty,p,skill,hold};
+    }
   }
   for(const p of market)add('registered:'+p.club,p.club+' · registered players',[p.wallet],p);
   return teams;

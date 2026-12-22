@@ -26,6 +26,10 @@ const fields={
   friendlyAccept:['opponent','handle','revision','ticket'],friendlyDismiss:['opponent','handle','revision','ticket'],
   squadPlan:['version','formation','tactic','xi','promises'],
   squadAssistant:['version','season','mode'],
+  squadSpecialist:['version','season','specialist','name','job','fee','week','end','maximum','term','duty',
+    'player','skill','rest','minutes','position','role','age','trait','budget'],
+  squadStaffChange:['version','week','ref','operation'],
+  squadStaffCap:['version','week','cap'],
   squadDraft:['version','season','badge','formation','spendBB','unusedBB','players','offer'],
   scout:['mint'],squadTactics:['version','fixture','xi','formation','tactic'],
   qualifierSheet:['version','fixture','xi','tactic'],squadFree:['version','offer'],squadSheet:['version','fixture','xi'],squadPromote:['version','player'],
@@ -180,7 +184,7 @@ export function clubOffice(db,clock=Date.now,treasury){
     }
     if(action.startsWith('squad')){
       check(owner);
-      return starters.sign(c,action,p,owner,proof);
+      return starters.sign(c,action,p,owner,proof,action==='squadSpecialist'||action.startsWith('squadStaff')?finance.view(c):undefined);
     }
     if(action.startsWith('founder')){
       check(owner && !c.pending);
@@ -358,6 +362,7 @@ export function clubOffice(db,clock=Date.now,treasury){
           out.wallet=treasury.wallet(c.id);
           if(r==='owner')out.cash=finance.view(c);
           out.squad=starters.view(c.id);
+          if(r==='owner' && !c.pending)out.specialists=starters.specialists(c.id,w,version(w),now,out.squad.players,out.cash);
           if(!c.pending)out.form=starters.reports.form(c.id);
           if(out.squad.active && !c.pending)out.market=market.activity(c,now);
           out.launch=launchIdentity(out);

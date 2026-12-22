@@ -1,5 +1,6 @@
 import {appointment,assistantXI,modes} from './coast-assistant.js';
 import {assessment,grades} from './scout-view.js';
+import {specialistDesk,bookSpecialist,changeStaff,retireOrders} from './specialists.js';
 import {simulationUnits,clubContext,publicProfile,trainingAdvice,readinessView,kickoffState} from './player-development.js';
 import {clubReports} from './club-reports.js';
 import {recruitment,signDraft,startDraft,resaleExamples} from './coast-recruitment.js';
@@ -47,6 +48,7 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
   const game=id=>id && JSON.parse(one('SELECT doc FROM starter_games WHERE id=?',id).doc);
   const title=id=>one('SELECT mint FROM starter_titles WHERE player=?',id)?.mint;
   function save(team){
+    if(team.staffOrders)retireOrders(team,clock());
     team.version++;
     db.prepare('INSERT OR REPLACE INTO starter_teams VALUES(?,?)').run(team.id,JSON.stringify(team));
   }
@@ -295,10 +297,28 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     }
     return data;
   }
-  function sign(c,action,p,owner,proof){
+  function specialists(id,owner,epoch,now,players,cash){
+    const t=read(id);
+    if(!t?.active || !t.recruitment?.receipt ||
+      t.recruitment.season!==one('SELECT season FROM coast_intake WHERE id=1')?.season)return;
+    const start=one('SELECT start_at FROM world_clock WHERE id=1')?.start_at??0;
+    // The simulated weekly income is separate from wages, grants and the treasury.
+    const blocked=cash.pending || cash.arrears || cash.status!=='eligible' ||
+      (cash.expires!==undefined && cash.reason);
+    return specialistDesk(t,owner,epoch,start,now,players,reports.form(id),{arrears:blocked?1:0});
+  }
+  function sign(c,action,p,owner,proof,cash){
     const t=ensure(c.id),r=round(t.round),now=clock();
-    moves.requireClear(t.id);
+    if(action!=='squadStaffChange'||p.operation!=='cancel')moves.requireClear(t.id);
     check(p.version===String(t.version) && !c.pending,'Refresh your squad before signing.');
+    if(['squadSpecialist','squadStaffCap','squadStaffChange'].includes(action)){
+      check(owner && proof && t.active);
+      const epoch=proof.order.epoch;
+      const players=view(t.id).players;
+      const run=action==='squadSpecialist'?bookSpecialist:changeStaff;
+      run(t,specialists(t.id,c.owner,epoch,now,players,cash),p,c.owner,epoch,now,players,reports.form(t.id),proof);
+      save(t);return;
+    }
     if(action==='squadAssistant'){
       check(owner && proof && modes.includes(p.mode) && t.recruitment && p.season===t.recruitment.season &&
         p.season===one('SELECT season FROM coast_intake WHERE id=1')?.season,'Check the assistant appointment.');
@@ -602,6 +622,8 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     if(!t)return;
     t.choice=null;
     delete t.assistant;
+    delete t.staffCap;
+    retireOrders(t,clock(),true);
     delete t.rolePlan;delete t.revisitPlan;
     // Partly paid titles remain reserved. Only a verified current controller
     // can sign again for the same order after transfer or wallet recovery.
@@ -664,6 +686,6 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     }
     db.prepare('DELETE FROM starter_games WHERE id=?').run(g.id);
   }
-  return {reports,moves,admin,sign,view,observations,friendly,ensure,rotate,payment,marketPlayers,marketTitle,transferBasis,due,
+  return {reports,moves,admin,sign,view,observations,specialists,friendly,ensure,rotate,payment,marketPlayers,marketTitle,transferBasis,due,
     draft:(id,body)=>{const t=ensure(id);return recruitment(t,body,save,scoutGrade(t));},league:{assign,release,play,open,publish}};
 }

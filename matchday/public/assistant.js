@@ -1,4 +1,5 @@
 import {signClubAction} from './club-workspace.js';
+import {specialistPanel} from './specialists.js';
 import {label as skillName} from './player-ratings.js';
 import {plannerPath,trainingPath} from './squad-links.js';
 
@@ -64,6 +65,10 @@ export function staffPanel(data,club,work,week){
   }
   if(club.role==='owner')panel.append(label,button,status);
   else panel.append('The owner manages appointments.');
+  if(club.role==='owner' && club.specialists){
+    panel.append(specialistPanel(data,club,work));
+    if(club.specialists.spent)panel.open=true;
+  }
   const add=(tag,text,href)=>{
     const element=document.createElement(tag);
     element.textContent=text;
@@ -85,8 +90,9 @@ export function staffPanel(data,club,work,week){
   if(club.squad.active && ['training','both'].includes(mode)){
     add('h3','Focused training');
     add('p','Development roles come first. Cancel a pending session in Training to use the slot yourself.');
-    const sessions=work?.report.filter(r=>r.assistant && r.week===week)??[];
-    for(const r of sessions)add('p',r.name+' · '+skillName(r.skill)+' · '+r.status+'. '+focusReason(r.focus));
+    const sessions=work?.report.filter(r=>r.assistant && !r.specialist && r.week===week)??[];
+    for(const r of sessions)add('p',r.name+' · '+skillName(r.skill)+' · '+r.status+'. '+
+      focusReason(r.focus));
     if(!sessions.length)add('p',work?'No assistant sessions recorded this week.':'Training report unavailable.');
     add('a','Manage training',work?.players.length?trainingPath(club.id,work.players[0].mint):'/weekly.html');
   }

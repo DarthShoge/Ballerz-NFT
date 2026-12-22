@@ -1,6 +1,12 @@
 export function clubMessage(order){
   const {action,params}=order;
-  const message=action==='squadAssistant'?
+  const message=action==='squadStaffChange'?
+    'Specialist order '+params.ref+' · '+params.operation+'. Only delivered reports cost test BB.':
+    action==='squadStaffCap'?'Set weekly specialist limit to '+params.cap+' test BB until changed.':
+    action==='squadSpecialist'?
+    'Hire '+params.name+' · '+params.duty+' · '+params.term+'. '+params.job+'. Maximum '+params.maximum+
+    ' test BB. '+(params.duty==='delegate'?'Allow one named training session. ':'')+'No renewal or token transfer.':
+    action==='squadAssistant'?
     (params.mode==='off'?'Dismiss assistant and stop pending assistant work.':
     'Appoint free Coast assistant for scouting'+(['both','selection'].includes(params.mode)?', automatic starting XI for new fixtures':'')+
     (['both','training'].includes(params.mode)?', automatic focused training each week using all remaining sessions':'')+
