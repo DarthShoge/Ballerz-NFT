@@ -3,6 +3,7 @@ import {requireClub as check} from './club-names.js';
 import {instructions,filters,quote} from '../public/staff-terms.js';
 import {technicalSkills} from './training-load.js';
 import {draw} from './recruitment-pool.js';
+import {careerFor,squadImpression} from './coach-careers.js';
 
 // #272. Local pricing study. This allowance has no wallet or treasury entry.
 const allowance=1000;
@@ -32,7 +33,7 @@ export function retireOrders(team,now,transfer=false){
   }
 }
 const mine=(o,owner,epoch)=>o.owner===owner && o.epoch===epoch;
-export function specialistDesk(t,owner,epoch,start,now,players,history,funds={}){
+export function specialistDesk(t,owner,epoch,start,now,players,history,funds={},careerData){
   if(!t.active || !t.recruitment?.receipt || now<start)return;
   const week=start+Math.floor((now-start)/GAME_WEEK_MS)*GAME_WEEK_MS;
   const end=week+GAME_WEEK_MS;
@@ -71,6 +72,7 @@ export function specialistDesk(t,owner,epoch,start,now,players,history,funds={})
     const status=receipt?(permitted?(receipt.cancelled?'Cancelled':'Delivered'):'Booked'):person.fee>available?'Over budget':
       !fit.length?'No available players':blocked[person.id]||'Available';
     return {...person,terms,status,evidence:evidence[person.id],
+      career:careerFor(person.id,orders,owner,epoch,now,careerData),
       ...(permitted && {report:receipt.report,delivered:receipt.at,followup:receipt.followup,
         contract:{id:receipt.ref,duty:receipt.duty,fee:receipt.fee,maximum:receipt.maximum,
           reserved:held(receipt),due:receipt.due,cancelled:receipt.cancelled,updated:receipt.updated}})};
@@ -194,7 +196,7 @@ export function bookSpecialist(t,desk,params,owner,epoch,now,players,history,pro
   check(!bundle || due-now>=60000,'Too late for two reports this week.');
   // Delivery and the test debit share the signed office transaction.
   (t.staffOrders??=[]).push({id:offer.id,season:t.recruitment.season,owner,epoch,week:desk.week,
-    fee:bundle?maximum/2:maximum,maximum,at:now,report,due:bundle?due:null,
+    fee:bundle?maximum/2:maximum,maximum,at:now,report,due:bundle?due:null,squadStars:squadImpression(players),
     ref:proof?.order.nonce,choices,duty:params.duty,...(params.duty==='delegate' && {proof})});
 }
 

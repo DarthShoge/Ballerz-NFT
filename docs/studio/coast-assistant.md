@@ -76,3 +76,54 @@ The weekly statement shows contracted and completed reports, average test BB per
 Run `node --test`, `node scripts/staff-room-browser.mjs` and `node --test integration/division-browser.mjs` in `matchday`. Human trials should record whether a manager would buy again at the quoted price, weekly income, time saved and missed deadlines. Automated bookings provide no evidence of real demand. Any inference service needs its own measured cost per successful delivery.
 
 The trial has no treasury allocation or on-chain settlement. Funding requires approved prices, real income reservations, signed RPC tests against the funded flow, independent security review and explicit launch approval. Keep those gates and human willingness-to-pay evidence open before Phase 3.
+
+## Phase 3 local career study (#280, #281)
+
+Open **Staff Room → Browse specialists → Club history**. Each card shows the specialist's experience with the current owner at this club. The study is private. It cannot establish a public reputation, a coach's market value or the terms of a future rental. The Phase 2 funding and demand gates remain open.
+
+The history counts signed appointments, reports delivered and named sessions with a completed development record. It shows the six latest appointments. Squad stars are a rounded average of visible technical estimates for available players at hiring, with at least eleven readings required. Older appointments without a snapshot stay unrated. The history omits private instructions, individual skill changes and player identities.
+
+Wins, draws and losses describe the club's competitive results recorded after hiring and before expiry or cancellation. Friendlies and rulings are excluded. Several specialists may see the same match. A team result cannot demonstrate which advice the manager followed or how much the coach contributed.
+
+### Trial progression
+
+One completed, uncancelled week earns one credit when the club recorded a competitive match during the appointment or the specialist completed a named development session. A bundle, an additional fixture, a larger winning margin or a higher fee adds no extra credit. A new owner starts with an empty private history.
+
+| Verified weeks | Club record | Qualification |
+| --- | --- | --- |
+| 0–2 | Provisional | Trainee |
+| 3–7 | Established | Qualified |
+| 8 or more | Experienced | Senior |
+
+These provisional labels describe experience within the specialist's field. They leave scouting precision, team permissions, training capacity, match performance and pricing unchanged. Human playtesting should check whether managers understand the distinction between experience and effectiveness before any wider use.
+
+## Retired coaches and rentals (#282–285)
+
+This local study uses the shared sporting register and Club office. It is separate from the seven directory specialists. Open **Staff Room → Retired coaches and rentals** or **Club office → Retired coaches** as a club owner. A new save has no retired coaches. Coast recruits without a registered retirement record cannot opt in.
+
+### Eligibility and consent
+
+A registered fictional player must have a settled retirement and a final service club linked to an office club through the payroll register. A previous owner has no claim. The pilot operator records a player's decision separately from the owner signing the appointment. Use only a local study database with a verified retirement. From `matchday`, substitute the database path and registered player ID in these examples.
+
+```sh
+node scripts/coach-consent.mjs <database> <player-id> opt-in
+node scripts/coach-consent.mjs <database> <player-id> withdraw
+```
+
+Withdrawal is available until appointment and invalidates outstanding appointment terms. A fresh opt-in needs a fresh signature. The final club can appoint once, retaining the player's ID, playing position, retirement year, club and final service totals. Coaching does not revive the playing registration or mint an asset. Operator-recorded consent is a simulation. A public service needs an approved process for consent and later withdrawal.
+
+### Proposed rights and availability
+
+The club holds a right to schedule advice. There is no wallet custody, token issuance, exclusive title to a person or access to private ratings. Recovery and handover freeze changes and withdraw open listings. The successor keeps the club's rights and existing bookings. Previous readers' reports are removed on acceptance. Challenging a pending handover restores the same reader's access.
+
+Choose own use for free or list the current or following game week. Each slot lasts 24 real hours from the shared week boundary. A current-week booking has only the remaining time. The right cannot be sold with open slots or live commitments. The owner can instead offer a free right for sale. A buyer confirms the exact price and receives the coaching right. The full sale price goes to the selling club. A club already holding three rights cannot buy another. Original appointments are independent of that purchase limit.
+
+Each booking provides one position report. Collect during the signed interval. The coach reviews available players at their former position and suggests a training focus. A report has no authority to book training, change a sheet or spend club money. If there is no eligible player the booking can be cancelled. After delivery the coach remains exclusive until the slot ends.
+
+### Trial accounting and verification
+
+The exchange starts each club with a separate 1,000 non-withdrawable test BB. Trial price choices are 100, 250 and 500. A rental reserves the full amount. Cancellation or expiry before delivery returns it. Delivery credits 90% to the holder and 10% to a simulated platform account. The office checks that cumulative reservations equal held funds, owner income, platform fees and refunds together. Receipts and market totals show the largest holding and total supply. Self-rental is blocked. Multiple wallets and coordinated clubs can still distort demand. Never treat trial credits or bookings as evidence of real demand.
+
+Run `node --test test/coach-market.test.mjs` and `node --test integration/coach-browser.mjs`. With the pinned Agave validator and SPL Token program from `scripts/test-payouts.sh`, run `node --test integration/coach-validator.mjs`. The validator test uses newly generated keys and temporary SPL accounts on loopback. It replays journal amounts, discards a payout response, reopens the client and resubmits the saved signed bytes, then verifies final balances. It does not deploy custody code or authorise live payments.
+
+Funding requires demonstrated demand, review of concentration and abuse, an approved custody and settlement design, independent security review, signed real RPC tests of that design and explicit launch approval. Prices, fee split, purchase limits and transfer rights remain proposals.

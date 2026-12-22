@@ -22,6 +22,31 @@ function showReport(parent,club,report){
   }
 }
 
+function careerPanel(offer){
+  const c=offer.career;
+  const detail=node('details','','coach-career');
+  detail.append(node('summary','Club history · '+c.reputation),
+    node('strong',c.specialism+' · '+c.qualification),
+    node('p',c.appointments+' appointments · '+c.delivered+' reports · '+c.trained+' completed sessions'),
+    node('p',c.experience+' verified weeks'+(c.next?' · next level at '+c.next:' · highest trial level')),
+    node('small','One credit per completed, uncancelled week with a competitive match or a verified named session. Qualifications give no gameplay bonus.'));
+  if(c.recent.length){
+    detail.append(node('p','Recent appointments'),
+      node('small','Stars show the estimated squad at hiring. Results show team form during the appointment and cannot prove coaching impact.'));
+    for(const row of c.recent){
+      const {wins,draws,losses}=row.results;
+      const item=node('div','','coach-entry');
+      item.append(node('strong',when(row.at)),node('p',row.duty+' · '+row.status+' · '+
+        (row.stars?'Squad '+row.stars+'/5 ★':'Squad unrated')),
+        node('small',row.reports+' delivered · '+(row.session?'Session completed · ':'')+
+          (wins+draws+losses?'W '+wins+' · D '+draws+' · L '+losses:'No competitive result')+
+          (row.credit?' · Week credited':'')));
+      detail.append(item);
+    }
+  }
+  return detail;
+}
+
 export function specialistPanel(data,club,work){
   const market=club.specialists;
   const box=node('div','','specialist-shop');
@@ -123,7 +148,7 @@ export function specialistPanel(data,club,work){
     choices.push(choose);
     card.append(node('small',offer.role),node('h3',offer.name),node('p',offer.job),
       node('span',offer.style+' · '+offer.shape+' · '+offer.risk+' risk'),node('span',offer.evidence),
-      node('span',rates(offer.fee).week+' weekly · '+rates(offer.fee).season+' season estimate'),choose);
+      node('span',rates(offer.fee).week+' weekly · '+rates(offer.fee).season+' season estimate'),careerPanel(offer),choose);
     choose.onclick=()=>{
       for(const option of choices)option.setAttribute('aria-pressed',String(option===choose));
       const values={...instructions};

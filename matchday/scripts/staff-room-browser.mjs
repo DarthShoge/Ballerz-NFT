@@ -60,12 +60,17 @@ try{
     },club);
     assert.match(result[0],/A leads/);
     assert.deepEqual(result.slice(1),['',0]);
-    await page.locator('summary').press('Enter');
+    await page.locator('.staff > summary').press('Enter');
     assert.match(await page.locator('.staff').innerText(),/Development priority/);
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     await page.getByText(/Browse specialists/).click();
     const dialog=page.getByRole('dialog');
     assert.equal(await dialog.locator('article').count(),7);
+    const career=dialog.locator('.coach-career').first();
+    await career.locator('summary').press('Enter');
+    assert.match(await career.innerText(),/Forward selection · Trainee/);
+    assert.match(await career.innerText(),/0 verified weeks/);
+    await career.locator('summary').press('Enter');
     await dialog.getByRole('button',{name:/Rui Silva/}).click();
     assert.match(await dialog.innerText(),/650 test BB remaining/);
     await dialog.getByRole('button',{name:/Maya Patel/}).click();

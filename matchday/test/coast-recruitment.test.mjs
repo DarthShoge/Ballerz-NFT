@@ -110,6 +110,7 @@ test('specialist orders are signed, once per week, owner-only and separate from 
   const inherited=ctx.find(b,id).specialists;
   assert.equal(inherited.spent,350);
   assert.ok(inherited.offers.every(o=>!o.report));
+  assert.ok(inherited.offers.every(o=>o.career.appointments===0));
 });
 
 test('specialist bundles reserve, release and settle at most once across restart and cancellation races',async t=>{
@@ -167,6 +168,33 @@ test('specialist bundles reserve, release and settle at most once across restart
   assert.equal(shop().reserved,0);
 });
 
+test('career context only counts final competitive results for this club during a signed appointment',async t=>{
+  const {ctx,id,read}=league(t);
+  ctx.act(a,'squadDraft',(await read()).params,id);
+  const scout=()=>ctx.find(a,id).specialists.offers.find(o=>o.id==='diallo');
+  const db=ctx.track(new DatabaseSync(ctx.file));
+  ctx.act(a,'squadSpecialist',scout().terms,id);
+  const at=ctx.view(a).now;
+  const append=(fixture,club,kind,time,extra={})=>{
+    const doc={fixture,club,kind,at:time,opponent:'Rivals',score:[2,1],players:[],...extra};
+    db.prepare('INSERT INTO office_reports VALUES(?,?,?,?,?)').run(club,fixture,kind,time,JSON.stringify(doc));
+  };
+  append('earlier',id,'division',at-1);
+  append('other','another','league',at+1);
+  append('practice',id,'friendly',at+1);
+  append('void',id,'cup',at+1,{ruling:'abandoned'});
+  append('played',id,'division',at+1);
+  assert.equal(scout().career.recent[0].results.wins,0);
+  ctx.advance(2);
+  assert.deepEqual(scout().career.recent[0].results,{wins:1,draws:0,losses:0});
+  assert.equal(scout().career.experience,0);
+  ctx.advance(86400000);
+  ctx.restart();
+  assert.equal(scout().career.experience,1);
+  assert.equal(scout().career.recent[0].results.wins,1);
+  assert.equal(ctx.find(a,id).specialists.offers.find(o=>o.id==='silva').career.experience,0);
+});
+
 test('named specialist training shares manual limits, respects rest and stops on revocation',async t=>{
   const {ctx,id,read,wallet}=league(t);
   ctx.act(a,'squadDraft',(await read()).params,id);
@@ -208,6 +236,14 @@ test('named specialist training shares manual limits, respects rest and stops on
   assert.equal(training().report[0].weight,100);
   assert.equal(training().available,5);
   assert.equal(training().plans.length,0);
+  assert.equal(offer().career.trained,1);
+  assert.equal(offer().career.experience,0);
+  next();ctx.restart();
+  assert.equal(offer().career.experience,1);
+  assert.equal(offer().career.trained,1);
+  assert.equal(offer().career.appointments,4);
+  assert.ok(offer().career.recent[0].stars>=1);
+  assert.doesNotMatch(JSON.stringify(offer().career),/ability|signature|player|mint|wallet|nonce|skillGain/);
 });
 
 test('specialist respects manual locks and free assistant cannot bypass the named rest day',async t=>{

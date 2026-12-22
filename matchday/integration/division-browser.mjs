@@ -237,6 +237,12 @@ for(const draft of [false,true])test('private division from registration through
     await page.getByText(/Cancel remaining work/).click();
     await page.getByText(/135 test BB spent · 0 held/).waitFor();
     await page.getByText(/Scout · Amadou Diallo · Cancelled/).waitFor();
+    await page.getByText(/Browse specialists/).click();
+    const career=staff.locator('article').filter({hasText:'Amadou Diallo'}).locator('.coach-career');
+    await career.locator('summary').click();
+    assert.match(await career.innerText(),/prepare · Cancelled/);
+    assert.match(await career.innerText(),/0 verified weeks/);
+    await staff.getByText('Close',{exact:true}).click();
     await button('Practice friendly').waitFor();
     await page.locator('.rail a[href="/#week"]').click();
     await page.locator('.week-nav [aria-current="step"]').filter({hasText:'Day 1'}).waitFor();

@@ -1,5 +1,6 @@
 import {marketFields} from '../public/market-terms.js';
 import {clubExchange} from './club-exchange.js';
+import {coachMarket} from './coach-market.js';
 import {clubMarket} from './club-market.js';
 import {clubMatches} from './club-match-status.js';
 import {clubFriendlies} from './club-friendlies.js';
@@ -24,6 +25,7 @@ const fields={
   ...marketFields,
   friendlyInvite:['opponent','handle','revision'],
   friendlyAccept:['opponent','handle','revision','ticket'],friendlyDismiss:['opponent','handle','revision','ticket'],
+  coachMarket:['operation','coach','name','version','holder','start','end','price','commission'],
   squadPlan:['version','formation','tactic','xi','promises'],
   squadAssistant:['version','season','mode'],
   squadSpecialist:['version','season','specialist','name','job','fee','week','end','maximum','term','duty',
@@ -97,6 +99,7 @@ export function clubOffice(db,clock=Date.now,treasury){
     db.exec('BEGIN IMMEDIATE');
     try{
       const now=clock();
+      coaches.expire(now);
       run("UPDATE office_cases SET status='expired',closed=? WHERE status='open' AND ticket IN (SELECT ticket FROM office_holds WHERE expires<=?)",now,now);
       run(`INSERT INTO office_notices(wallet,at,body)
         SELECT wallet,expires,'Reservation for @'||handle||' expired. '||
@@ -112,6 +115,7 @@ export function clubOffice(db,clock=Date.now,treasury){
   const club=id=>JSON.parse(one('SELECT doc FROM office_clubs WHERE id=?',id)?.doc??'null');
   const owned=w=>one('SELECT id FROM office_clubs WHERE owner=?',w);
   const market=clubMarket(db,club,starters,admission);
+  const coaches=coachMarket(db,club,version);
   const exchange=clubExchange(db,atomic,market,admission,finance);
   const friendlies=clubFriendlies(db,club,starters);
   const matches=clubMatches(db,club);
@@ -157,6 +161,10 @@ export function clubOffice(db,clock=Date.now,treasury){
     const c=id?club(id):null;
     check((id==='' && rev===0)||(c && c.rev===rev),'Club changed. Refresh before approving.');
     const owner=c?.owner===w;
+    if(action==='coachMarket'){
+      check(owner && !c.pending);
+      return coaches.act(c,now,finance.view(c),starters.view(c.id),p);
+    }
     if(Object.hasOwn(marketFields,action)){
       const shortlist=action==='marketFollow' || action==='marketForget';
       check(c && !c.pending && (owner || (shortlist && c.manager===w)));
@@ -265,6 +273,7 @@ export function clubOffice(db,clock=Date.now,treasury){
       }
       admission.rotation(c.id,c.pending.recovery,w);
       starters.rotate(c.id);
+      coaches.rotate(c.id);
       cancelHold(w);revoke(w);
       c.owner=w;c.pending=null;
     }else if(action==='recover'||action==='handover'){
@@ -274,6 +283,7 @@ export function clubOffice(db,clock=Date.now,treasury){
       check(validWallet(p.wallet) && !owned(p.wallet) && p.wallet!==c.guardian,'Choose another eligible Solana wallet.');
       if(c.pending)notify(c.pending.wallet,'Handover cancelled for @'+c.handle);
       market.freeze(c.id);
+      coaches.freeze(c.id,now);
       cancelHold(c.owner);c.invites={};
       c.pending={wallet:p.wallet,due:now+(recovery?3*day:0),recovery};
       const text=(recovery?'Recovery':'Handover')+' for @'+c.handle+' to '+p.wallet+' from '+new Date(c.pending.due).toISOString();
@@ -362,6 +372,7 @@ export function clubOffice(db,clock=Date.now,treasury){
           out.wallet=treasury.wallet(c.id);
           if(r==='owner')out.cash=finance.view(c);
           out.squad=starters.view(c.id);
+          if(r==='owner' && !c.pending)out.coachMarket=coaches.view(c,now,out.cash,out.squad.active);
           if(r==='owner' && !c.pending)out.specialists=starters.specialists(c.id,w,version(w),now,out.squad.players,out.cash);
           if(!c.pending)out.form=starters.reports.form(c.id);
           if(out.squad.active && !c.pending)out.market=market.activity(c,now);
