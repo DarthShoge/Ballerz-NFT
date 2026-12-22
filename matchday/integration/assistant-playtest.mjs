@@ -13,6 +13,7 @@ import {serverEnv} from '../test-support/isolated-server.js';
 import {demoKey} from '../scripts/devnet-demo-key.mjs';
 import {clubMessage} from '../public/club-message.js';
 import {weekMessage} from '../public/week-message.js';
+import {squadPath} from '../public/squad-links.js';
 
 const dir=mkdtempSync(join(tmpdir(),'coast-assistant-'));
 const key=Keypair.generate(),wallet=String(key.publicKey);
@@ -69,6 +70,21 @@ try{
   await page.goto(origin);
   const room=page.locator('.staff > summary');
   await room.filter({hasText:'No assistant'}).waitFor();
+  if(automated || process.argv.includes('--keeper')){
+    const {clubs:[club]}=await (await login.request(origin+'/api/office')).json();
+    const keepers=club.squad.players.filter(p=>p.position==='GK');
+    const keeper=keepers.find(p=>p.assessment.developing)??keepers[0];
+    await page.goto(origin+squadPath(club.id,keeper.id));
+    const group=page.locator('#profile .rating-profile details').filter({hasText:'Goalkeeping'});
+    await group.scrollIntoViewIfNeeded();
+    const readings=await group.locator('dd span').allTextContents();
+    assert.equal(readings.length,7);
+    for(const reading of readings){
+      const [lo,hi]=reading.split('–').map(Number);
+      assert.ok(hi>lo && hi-lo<=28);
+    }
+    if(automated)await page.goto(origin);
+  }
   if(!automated){
     console.log('Hazel Bay ready. Close the test window when finished.');
     await once(page,'close');

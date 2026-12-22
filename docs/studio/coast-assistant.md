@@ -40,7 +40,7 @@ From `matchday`, run `node --test test/coast-recruitment.test.mjs test/coast-pra
 
 | Appointment | Reading |
 | --- | --- |
-| No assistant | 40–80 |
+| No assistant | 38–62 |
 | Cheap | 40–60 |
 | Mid | 45–55 |
 | Good | 45–50 |
@@ -50,7 +50,9 @@ The free assistant starts at cheap grade. In a private test database the league 
 
 The trial counts each completed focused session and each started block of 90 accumulated match minutes as one observation. One, two and four observations raise confidence by one, two and three levels respectively, capped at good. Unplayed selections, cancelled sessions, passive team practice and retries earn no observations.
 
-For tuning, a player below 45% of their forecast midpoint receives extra uncertainty in both estimates. A cheap coach initially sees 35–65 for the example skill. Two observations remove the extra uncertainty. The generational bot always sees the actual skill. Even the best coach gets a forecast for potential. The game keeps its separately drawn development ceiling private.
+For the #271 goalkeeper check, run `node integration/assistant-playtest.mjs --keeper`. Compare handling, reflexes and distribution. The initial estimate spans at most 24 points for a mature player and 28 for a developing player. Neighbouring estimates overlap, so a ten-point difference can move the displayed range without revealing the exact skill.
+
+A player below 45% of their forecast midpoint receives extra uncertainty in both estimates. For skill 47 the initial estimate is 36–64 and a cheap coach sees 38–62. Each of the first two observations removes one point of uncertainty from each end alongside the normal confidence improvement. The generational bot always sees the actual skill. Even the best coach gets a forecast for potential. The game keeps its separately drawn development ceiling private.
 
 Exact values previously delivered to browsers cannot be recalled. New Coast draws use private skill rolls. Existing signed players and frozen fixtures retain their original playing values. Recheck the draft, squad, live match and replay tests before changing any player payload. Human playtesting and grade calibration remain release checks.
 
