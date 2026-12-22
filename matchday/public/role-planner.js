@@ -1,3 +1,4 @@
+import {skillLine} from './rating-bar.js';
 import {capacityPlan,roleOptions,roleTargets,windowText} from './role-capacity.js';
 import {workspace,signClubAction,Unconfirmed} from './club-workspace.js';
 import {formationPlayers,validPlan} from './club-plan.js';
@@ -191,8 +192,8 @@ try {
     }
     const drafted=!!player().draftAttributes;
     if(player().assessment?.ranges){
-      el('basis').textContent=player().name+' · '+skills.map(k=>k+' '+player().assessment.ranges[k].join('–')).join(' · ')+
-        '. Available roles are checked against the full squad.';
+      el('basis').replaceChildren(player().name,...skills.map(k=>skillLine(k,player().assessment.ranges[k].join('–'))),
+        'Available roles are checked against the full squad.');
       return;
     }
     const scale=n=>(n*5).toFixed(1)+'/100';

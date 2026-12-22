@@ -1,3 +1,4 @@
+@import url("./rating-bar.css");
 *{box-sizing:border-box}
 :root{--ink:#132f27;--green:#134d3d;--bright:#d9fa76;--line:#d5ddd3;--muted:#48655b;--gold:#ffcb58;--paper:#f5f4ec;--white:#fffefa}
 body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.4 'Segoe UI',Arial,sans-serif}
@@ -218,3 +219,11 @@ select:disabled{opacity:.62;cursor:default}
 .rating-profile dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px}
 .rating-profile dd{margin:0;font-weight:700}
 .rating-profile p{margin:3px 0 9px}
+.card .rating-overview .skill-line{display:block;margin:6px 0}
+.card .rating-overview .skill-line b{white-space:normal}
+.card .stat .rating-band,.card .scout-stars .rating-band{margin-inline:auto}
+#preview span:has(.rating-band){display:inline-block;vertical-align:top}
+@media(max-width:600px){
+  .card .rating-profile dl:has(.rating-band){display:block}
+  .card .rating-profile dd:has(.rating-band){margin-bottom:8px}
+}

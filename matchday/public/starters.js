@@ -1,3 +1,4 @@
+import {withBar} from './rating-bar.js';
 import {scoreFor} from './club-calendar.js';
 import {comparison,recruitmentStep,progressFor} from './recruitment.js';
 import {teamSheet} from './team-sheet.js';
@@ -9,7 +10,9 @@ export function squadPanel(c,now,{el,p,button,details,date,sign}){
   const send=(action,params)=>sign(c,action,{version:t.version,...params});
   const label=x=>x.position+' · '+x.name;
   function row(x,extra){
-    const item=el('article',el('strong',label(x)),el('span',x.age+' yrs · Ability '+(x.abilityRange?.join('–')??x.ability)+' · Potential '+(x.range?.join('–')??'Unscouted')));
+    const item=el('article',el('strong',label(x)),el('span',x.age+' yrs · ',
+      withBar(el('span','Ability '+(x.abilityRange?.join('–')??x.ability)),x.abilityRange,1000),' · ',
+      withBar(el('span','Potential '+(x.range?.join('–')??'Unscouted')),x.range,1000)));
     if(x.fee)item.append(el('span',bb(x.fee)+' fee · '+bb(x.wage)+' annual wage'));
     if(extra)item.append(extra);
     return item;

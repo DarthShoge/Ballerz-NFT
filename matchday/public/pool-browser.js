@@ -1,4 +1,5 @@
-import {groups,skillText,scoutSummary} from './player-ratings.js';
+import {withBar} from './rating-bar.js';
+import {groups,skillText,scoutSummaryNode} from './player-ratings.js';
 import {budget,choose,money,spent,squad} from './recruitment-rules.js';
 import {attributeName} from './recruit-profiles.js';
 import {portrait} from './player-art.js';
@@ -115,11 +116,12 @@ export function explorePool(box,{read,save,inspect}){
       const skill=node('div','','candidate-readings');
       for(const s of row.trade){
         const line=node('span',s.skill+' ');
-        line.append(node('b',s.score));
+        line.append(withBar(node('b',s.score),s.score));
         if(!row.approximate)line.append(node('em',s.difference?(s.difference>0?' +':' ')+s.difference:' =',s.difference<0?'down':'up'));
         skill.append(line);
       }
-      skill.append(node('span',scoutSummary(row)||(row.range?'Estimate '+row.range.join('–'):'Unscouted')));
+      skill.append(row.assessment?scoutSummaryNode(row):
+        withBar(node('span',row.range?'Estimate '+row.range.join('–'):'Unscouted'),row.range,1000));
       const fee=node('div','','candidate-cost');
       fee.append(node('b',row.cost?money(row.cost):'Free'),node('span',row.canPick?money(row.left)+' left':
         row.left<0?money(-row.left)+' short':'Cornerstone limit'));

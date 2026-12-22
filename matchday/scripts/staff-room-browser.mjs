@@ -92,8 +92,10 @@ try{
     await dialog.getByText(/Declined/).waitFor();
     await dialog.getByText('Close').click();
     await page.locator('.staff > label select').selectOption('off');
+    assert.match(await page.locator('.staff').innerText(),/manual training plans stay in place/);
     await page.getByText('Dismiss assistant').click();
     await page.getByText(/Declined Reload club/).waitFor();
+    assert.ok(await page.getByRole('link',{name:'Reload club'}).evaluate(e=>e===document.activeElement));
     await page.getByText('Review in role planner').click();
     await page.getByText(/Try assistant XI/).click();
     assert.equal(await page.locator('#tactic').inputValue(),'press');
@@ -108,11 +110,13 @@ try{
     assert.equal(await page.locator('#profile meter').count(),0);
     await page.goto('https://test.invalid/recruit.html');
     await page.locator('#shortlist .scout-stars').first().waitFor();
+    await page.locator('#shortlist .stat b .rating-band').first().waitFor();
     assert.equal(await page.locator('#shortlist .scout-stars').count(),6);
     assert.match(await page.locator('#shortlist .stat b').first().innerText(),/\d+–\d+/);
     await page.locator('#shortlist summary').first().click();
     assert.match(await page.locator('#shortlist .rating-profile').first().innerText(),/individual sessions/);
     await page.locator('#tiers button').nth(1).click();
+    assert.equal(await page.locator('#shortlist .stat b .rating-band').count(),0);
     assert.doesNotMatch(await page.locator('#shortlist .stat b').first().innerText(),/–/);
     const readings=await page.evaluate(async()=>{
       const {skillText,readScout}=await import('/player-ratings.js');

@@ -1,3 +1,4 @@
+import {withBar,skillLine,ratingBar} from './rating-bar.js';
 // Aerial remains available to old match records. New profiles split winning
 // the jump from directing the header.
 export const groups = {
@@ -61,10 +62,14 @@ export function potentialText(a){
   const [lo,hi]=a.potentialStars??[];
   return starsText(a.potential)+(lo<hi?' ('+lo+'–'+hi+'/5)':'');
 }
-export function scoutSummary(p){
+export function scoutSummaryNode(p){
   const a=p.assessment;
-  if(!a)return '';
-  return 'Technical '+starsText(a.technical)+' · Potential '+potentialText(a);
+  const row=document.createElement('span');
+  const potential=document.createElement('em');
+  potential.className='potential-reading';
+  potential.textContent='Potential '+potentialText(a);
+  row.append('Technical '+starsText(a.technical)+' · ',withBar(potential,a.potentialStars,5));
+  return row;
 }
 
 export function tacticalReadings(player) {
@@ -82,7 +87,17 @@ export function tacticalReadings(player) {
     ['Vertical possession','firstTouch','passing','decisions']
   ];
   return lines.filter(([, ...keys])=>keys.every(k=>Number.isFinite(a[k])))
-    .map(([title,...keys])=>[title,keys.map(k=>label(k)+' '+skillText(player,k,Math.round(a[k]))).join(' · ')]);
+    .map(([title,...keys])=>[title,keys.map(k=>[label(k),skillText(player,k,Math.round(a[k]))])]);
+}
+
+export function addReadings(parent,skills){
+  if(skills.some(([,score])=>ratingBar(score))){
+    parent.append(...skills.map(([name,score])=>skillLine(name,score)));
+  }else{
+    const p=document.createElement('p');
+    p.textContent=skills.map(([name,score])=>name+' '+score).join(' · ');
+    parent.append(p);
+  }
 }
 
 export function profileDetails(player, {expanded=false}={}) {
@@ -100,6 +115,7 @@ export function profileDetails(player, {expanded=false}={}) {
       if(!value)continue;
       const row=add('p',name+' '+(name==='Potential'?potentialText(a):starsText(value)));
       const [lo,hi]=a.potentialStars??[];
+      if(name==='Potential')withBar(row,a.potentialStars,5);
       row.setAttribute('aria-label',name+' estimate '+(name==='Potential'&&lo<hi?lo+' to '+hi:value)+' out of 5');
     }
     add('p',a.scouted?'Scouting grade · '+label(a.grade):'Initial assessment');
@@ -109,18 +125,46 @@ export function profileDetails(player, {expanded=false}={}) {
     else if(a.ranges)add('p',a.minutes+' match minutes · '+a.sessions+
       ' individual sessions. Playing time and completed sessions narrow the skill ranges.');
   }
+  if(player.assessment?.ranges && player.assessment.grade!=='generational'){
+    const key=add('p','Solid to the low estimate, striped to the high estimate.');
+    key.className='rating-key';
+    key.insertAdjacentHTML('afterbegin',ratingBar([40,70]));
+  }
   const overview=add('div','');
   overview.className='rating-overview';
   for(const [title,line] of tacticalReadings(player)){
     add('strong',title,overview);
-    add('p',line,overview);
+    addReadings(overview,line);
   }
-  if(player.readiness) {
-    add('h4','Recent form and readiness · /100');
-    add('p',states.map(k=>label(k)+' '+Math.round(player.readiness[k])).join(' · '));
-    add('p','Based on recent minutes, results and teammates. Fatigue and frustration are better when low.');
+  if(player.readiness || player.trainingAdvice){
+    const card=add('section','');
+    card.className='form-readiness';
+    if(player.readiness){
+      const title=add('h4','Recent form and readiness',card);
+      add('small','Out of 100',title);
+      const grid=add('ul','',card);
+      // Keep the two lower-is-better measures together, in their original units.
+      const measures=['confidence','morale','sharpness','familiarity','trust','chemistry','fatigue','frustration'];
+      for(const key of measures){
+        const value=player.readiness[key];
+        if(!Number.isFinite(value))continue;
+        const row=add('li','',grid);
+        if(key==='fatigue'||key==='frustration')row.className='lower-better';
+        const score=Math.round(value);
+        add('span',key==='chemistry'?'Team chemistry':label(key),row);
+        add('strong',String(score),row);
+        const track=add('div','',row);
+        track.setAttribute('aria-hidden','true');
+        add('i','',track).style.width=score+'%';
+      }
+      add('p','Lower fatigue and frustration are better. Scores reflect recent minutes, results and teammates.',card);
+    }
+    if(player.trainingAdvice){
+      const tip=add('aside','',card);
+      add('strong','Training suggestion',tip);
+      add('p',player.trainingAdvice.replace(/^Training suggestion · /,''),tip);
+    }
   }
-  if(player.trainingAdvice) add('p',player.trainingAdvice);
   const sections=Object.entries(profileGroupsFor(player));
   for(const [group,keys] of sections){
     const block=add('details','');
@@ -136,6 +180,7 @@ export function profileDetails(player, {expanded=false}={}) {
         meter.min=0;meter.max=100;meter.value=value;meter.setAttribute('aria-hidden','true');
       }
       add('span',skillText(player,key,String(value)),cell);
+      withBar(cell,player.assessment?.ranges?.[key]);
     }
   }
   return panel;

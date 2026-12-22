@@ -1,3 +1,4 @@
+import {withBar} from './rating-bar.js';
 import {profileDetails,readScout,skillText,starsText,potentialText} from './player-ratings.js';
 import {staffPanel,scoutBrief} from './assistant.js';
 import {advice,budget,choose,costs,highSlots,lineup as shapeLayout,money,poolFor as allocate,preset,spent,squad,tactics,tiers} from './recruitment-rules.js';
@@ -170,6 +171,7 @@ function render(){
     for(const [name,n] of [['Technical',p.assessment.technical],['Potential',p.assessment.potential]]){
       const row=el('div',name+' '+(name==='Potential'?potentialText(p.assessment):starsText(n)),'scout-stars');
       const [lo,hi]=p.assessment.potentialStars;
+      if(name==='Potential')withBar(row,p.assessment.potentialStars,5);
       row.setAttribute('aria-label',name+' estimate '+(name==='Potential'&&lo<hi?lo+' to '+hi:n)+' out of 5');
       card.append(row);
     }
@@ -183,7 +185,7 @@ function render(){
         diff.title='Compared with '+current.name;
         value.append(diff);
       }
-      row.append(value);card.append(row);
+      row.append(withBar(value,p.assessment.ranges?.[k]));card.append(row);
     }
     const pick=el('button',selected?'Selected':!next?'Unavailable':'Draft '+p.name.split(' ')[1]);
     pick.disabled=!next||selected;
@@ -223,7 +225,12 @@ for(const [key,name] of Object.entries(tactics))$('style').add(new Option(name,k
 const pair=()=>[Number($('from').value),Number($('to').value)];
 function preview(){
   const before=squad(poolFor(null),state.picks),after=squad(poolFor(pair()),state.picks);
-  $('preview').replaceChildren(...pair().map(i=>el('p',before[i].name+' · '+before[i].assessment.forecastRange.join('–')+' → '+after[i].assessment.forecastRange.join('–'))));
+  $('preview').replaceChildren(...pair().map(i=>{
+    const row=el('p',before[i].name+' · ');
+    const estimate=p=>withBar(el('span',p.assessment.forecastRange.join('–')),p.assessment.forecastRange,1000);
+    row.append(estimate(before[i]),' → ',estimate(after[i]));
+    return row;
+  }));
 }
 $('swap').onclick=()=>{
   const {slots,xi}=lineup(state.shape),team=squad(poolFor(null),state.picks);
