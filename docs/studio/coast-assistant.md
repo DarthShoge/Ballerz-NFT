@@ -9,6 +9,23 @@ Playtest decision from manager feedback on 20 December for #130, #227, #229, S19
 
 ## Staff Room trial
 
+### Manager walkthrough for #271
+
+From `matchday`, run `node integration/assistant-playtest.mjs` with Playwright Chromium installed. For installed Chrome use `$env:BALLERZ_TEST_BROWSER='chrome'` in PowerShell first. This opens a temporary Hazel Bay club with 18 free players and no assistant. The trial uses a disposable identity on loopback. It asks for confirmation on free assistant, role plan and weekly training changes. Close the window to discard the trial. Never connect a real wallet. Use a fresh run for each manager.
+
+Give the manager these goals before showing the detailed controls below. Ask what they expect to change before each confirmation.
+
+1. Hire a free assistant for selection and training. Describe its authority, cost and the uncertainty in a player's skill and potential.
+2. Review the suggested XI. Give a reserve a starting place and save the change. Explain which lineup will be used for the next fixture.
+3. Take back a pending training slot and book it manually. Training checks every 15 seconds and pending sessions can complete after a minute. If they have completed, start a fresh trial and try training first.
+4. Dismiss the assistant and verify which plans remain. Try a keyboard-only pass and check what a screen reader announces on changing duties, cancelling a session and declining a prompt.
+
+Record each manager's device, input method, goals completed without help, points of confusion and any unexpected outcome in #271. Omit names, wallet details and private player reports. Keep human feedback separate from automated checks. Recruitment comparisons and paid scouting require the wider Coast trial.
+
+For the automated version run `node integration/assistant-playtest.mjs --check`. It uses the same local server and signs scripted actions with the disposable identity.
+
+### Facilitator notes
+
 [Coaching roadmap #266](https://github.com/DarthShoge/Ballerz-NFT/issues/266) · [S19](backlog.md#s19) · [AI staff decisions](founder-rules.md#ai-staff)
 
 1. Open **Staff Room** on Manager home or in recruitment. As owner, hire the assistant for 0 BB. Compare the scout's assessment across the three candidates in the selected price tier. Change tiers and verify the advice changes with the candidates.
@@ -23,7 +40,7 @@ From `matchday`, run `node --test test/coast-recruitment.test.mjs test/coast-pra
 
 | Appointment | Reading |
 | --- | --- |
-| No assistant | 40–80 |
+| No assistant | 38–62 |
 | Cheap | 40–60 |
 | Mid | 45–55 |
 | Good | 45–50 |
@@ -33,7 +50,9 @@ The free assistant starts at cheap grade. In a private test database the league 
 
 The trial counts each completed focused session and each started block of 90 accumulated match minutes as one observation. One, two and four observations raise confidence by one, two and three levels respectively, capped at good. Unplayed selections, cancelled sessions, passive team practice and retries earn no observations.
 
-For tuning, a player below 45% of their forecast midpoint receives extra uncertainty in both estimates. A cheap coach initially sees 35–65 for the example skill. Two observations remove the extra uncertainty. The generational bot always sees the actual skill. Even the best coach gets a forecast for potential. The game keeps its separately drawn development ceiling private.
+For the #271 goalkeeper check, run `node integration/assistant-playtest.mjs --keeper`. Compare handling, reflexes and distribution. The initial estimate spans at most 24 points for a mature player and 28 for a developing player. Neighbouring estimates overlap, so a ten-point difference can move the displayed range without revealing the exact skill.
+
+A player below 45% of their forecast midpoint receives extra uncertainty in both estimates. For skill 47 the initial estimate is 36–64 and a cheap coach sees 38–62. Each of the first two observations removes one point of uncertainty from each end alongside the normal confidence improvement. The generational bot always sees the actual skill. Even the best coach gets a forecast for potential. The game keeps its separately drawn development ceiling private.
 
 Exact values previously delivered to browsers cannot be recalled. New Coast draws use private skill rolls. Existing signed players and frozen fixtures retain their original playing values. Recheck the draft, squad, live match and replay tests before changing any player payload. Human playtesting and grade calibration remain release checks.
 

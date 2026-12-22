@@ -1,3 +1,4 @@
+import {withBar} from './rating-bar.js';
 import {signClubAction} from './club-workspace.js';
 import {squadPath,trainingPath,plannerPath} from './squad-links.js';
 import {reportPath} from './club-form.js';
@@ -14,7 +15,7 @@ function showReport(parent,club,report){
   parent.append(node('p',report.text));
   for(const p of report.shortlist??[]){
     const stars=p.potentialStars?' · Technical '+p.technical+'/5 ★ · Potential '+[...new Set(p.potentialStars)].join('–')+'/5 ★':'';
-    parent.append(node('p',p.name+' · '+p.age+' · '+p.role+' · '+p.cost+' BB · '+p.traits.join(', ')+stars));
+    parent.append(withBar(node('p',p.name+' · '+p.age+' · '+p.role+' · '+p.cost+' BB · '+p.traits.join(', ')+stars),p.potentialStars,5));
   }
   for(const p of report.players)link(parent,p.name,squadPath(club.id,p.id));
   for(const g of report.sources??[])link(parent,g.opponent+' · '+g.score.join('–'),reportPath(club.id,g.kind,g.fixture));

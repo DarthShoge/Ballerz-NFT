@@ -707,7 +707,7 @@ test('a manager can reclaim an assistant slot and keep it after restart',async t
 test('only a generational bot sees 47, even after many matches and private sessions',()=>{
   const p={position:'MF',kind:'club-bound',profileRatings:{passing:47}};
   const shown=(grade,minutes,sessions)=>skillText({assessment:assessment(p,grade,minutes,sessions)},'passing');
-  assert.deepEqual(grades.map(g=>shown(g)),['40–80','40–60','45–55','45–50','47']);
+  assert.deepEqual(grades.map(g=>shown(g)),['38–62','40–60','45–55','45–50','47']);
   assert.equal(shown('cheap',30,0),'45–55');
   assert.equal(shown('cheap',30,1),'45–50');
   for(const grade of grades.slice(0,-1))assert.equal(shown(grade,9000,200),'45–50');
@@ -718,7 +718,7 @@ test('a larger development gap widens both reports until the club has seen the p
   const player={kind:'club-bound',position:'MF',profileRatings:{passing:47},range:[550,640]};
   const young=assessment({...player,ability:200},'cheap');
   const mature=assessment({...player,ability:520},'cheap');
-  assert.deepEqual(young.ranges.passing,[35,65]);
+  assert.deepEqual(young.ranges.passing,[38,62]);
   assert.deepEqual(mature.ranges.passing,[40,60]);
   assert.ok(young.potentialStars[0]<mature.potentialStars[0]);
   assert.ok(young.forecastRange[1]>mature.forecastRange[1]);
@@ -772,6 +772,26 @@ test('manager commands cannot upgrade a coach, and changing or revoking duties r
   assert.equal((await readSkill()).grade,'cheap');
 });
 
+test('an unscouted developing goalkeeper has distinct bounded skill estimates',()=>{
+  const p={kind:'club-bound',position:'GK',ability:200,range:[550,640],
+    profileRatings:{handling:47,reflexes:57,kicking:67,oneOnOnes:77}};
+  const raw=assessment(p);
+  assert.deepEqual(raw.ranges,{handling:[36,64],reflexes:[46,74],kicking:[56,84],oneOnOnes:[66,94]});
+  assert.deepEqual(assessment(p,'none',90).ranges.handling,[39,61]);
+  assert.deepEqual(assessment(p,'none',0,2).ranges.handling,[45,55]);
+  assert.ok(raw.potentialStars[0]<raw.potentialStars[1]);
+  for(let value=1;value<=100;value++){
+    const player={...p,profileRatings:{handling:value}};
+    let prev=[0,101];
+    for(const grade of grades.slice(0,-1)){
+      const [lo,hi]=assessment(player,grade).ranges.handling;
+      assert.ok(lo<=value && value<=hi && hi-lo<=28 && lo<hi);
+      assert.ok(prev[0]<=lo && hi<=prev[1] && hi-lo<prev[1]-prev[0]);
+      prev=[lo,hi];
+    }
+  }
+});
+
 test('scouting intervals contain every fractional skill and narrow without exposing a point',()=>{
   for(let i=100;i<=10000;i++){
     const value=i/100;
@@ -791,6 +811,7 @@ test('free recruits keep private skills across draft, club, practice, live play 
   const hidden=p=>{
     assert.doesNotMatch(JSON.stringify(p),/"(?:profileSeed|attributes|draftAttributes|ratings100|profileRatings|skillGains|passingAlias|defending|forecastKey|ceiling)"\s*:(?!\[)/);
     assert.ok(p.assessment.ranges.passing);
+    assert.ok(Object.values(p.assessment.ranges).every(([lo,hi])=>hi>lo && hi-lo<=28));
     for(const k of ['passing','finishing','stamina','defending'])assert.ok(!(k in p));
   };
   const draft=await read();

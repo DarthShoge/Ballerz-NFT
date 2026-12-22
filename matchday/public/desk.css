@@ -1,3 +1,4 @@
+@import url("./rating-bar.css");
 *{box-sizing:border-box}
 body{font:15px/1.45 'Segoe UI',Arial,sans-serif}
 .desk{margin:auto;padding:20px var(--inset) 45px;max-width:1510px;overflow-wrap:anywhere}

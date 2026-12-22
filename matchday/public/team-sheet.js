@@ -1,3 +1,4 @@
+import {withBar} from './rating-bar.js';
 import {squadPath} from './squad-links.js';
 
 // Preserve the manager's picks first. A late absence must not displace a fit starter.
@@ -108,7 +109,7 @@ export function teamSheet(club,g,{el,p,button,details,send},rolePlan){
       players[selected]=next;
       render();bench.querySelector('select').focus({preventScroll:true});
     };
-    bench.append(el('label','Player at '+slot,change));
+    bench.append(withBar(el('label','Player at '+slot,change),player.abilityRange,1000));
     if(!g.neutral){
       const link=el('a','View player profile');link.href=squadPath(club,player.id);
       link.target='_blank';link.rel='noopener';bench.append(link);

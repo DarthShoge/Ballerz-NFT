@@ -1,3 +1,4 @@
+import {withBar} from './rating-bar.js';
 import {connectLoanWallet} from './loan-wallet.js';
 import {clubMessage} from './club-message.js';
 
@@ -48,7 +49,7 @@ function assignment(c,r){
   const a=el('article',el('strong',c.name));
   const seen=c.progress.find(e=>e.mint===q.id);
   if(seen?.range){
-    a.append(p('Updated estimate · '+date(seen.at)),el('strong',compare(seen.range,reveal?.ceiling)));
+    a.append(p('Updated estimate · '+date(seen.at)),withBar(el('strong',compare(seen.range,reveal?.ceiling)),seen.range,1000));
   }else if(!reveal){
     const active=c.active===q.id;
     a.append(p((seen?.appearances??0)+' of 3 appearances'+(active?' · Following':'')));
@@ -81,11 +82,11 @@ function render(){
   const heading=el('h2',q.name);heading.tabIndex=-1;
   const current=state.now<q.opens?q.ability:r.current;
   const stats=el('div',el('div','Current ability',el('b',String(current))),
-    el('div',reveal?'Revealed ceiling':'Estimated ceiling',el('b',reveal?String(reveal.ceiling):q.range.join('–'))));
+    el('div',reveal?'Revealed ceiling':'Estimated ceiling',withBar(el('b',reveal?String(reveal.ceiling):q.range.join('–')),reveal?null:q.range,1000)));
   stats.className='ratings';
   report.append(el('small',q.position+' · Age '+q.age+' at issue · '+date(q.at)),heading,stats,
-    p(reveal?'Career peak '+r.peak+' of '+reveal.ceiling+' · Opening estimate '+compare(q.range,reveal.ceiling):
-      'Potential is an estimate on a 1,000-point scale. A player may finish below the range.'),
+    withBar(p(reveal?'Career peak '+r.peak+' of '+reveal.ceiling+' · Opening estimate '+compare(q.range,reveal.ceiling):
+      'Potential is an estimate on a 1,000-point scale. A player may finish below the range.'),reveal?q.range:null,1000),
     el('h3','Opening report'),p('Ability '+q.ability+' · Fee '+bb(q.fee)+' · Wage reserve '+bb(q.wages)));
   for(const [skill,value] of q.skills){
     const bar=el('progress');bar.max=20;bar.value=value;bar.setAttribute('aria-label',skill);

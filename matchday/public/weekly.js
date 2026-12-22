@@ -1,3 +1,4 @@
+import {withBar} from './rating-bar.js';
 import {localTime as when} from './club-time.js';
 import {connectLoanWallet} from './loan-wallet.js';
 import {preference,trainingTeam} from './manager-context.js';
@@ -45,6 +46,7 @@ function update(){
     p.absence?'Unavailable · '+p.absence:'Available for training',roleDraft(p.roleDraft)].filter(Boolean).join(' · ');
   const linked=p.playerId && practiceLinks[$('skill').value];
   if(linked) $('condition').textContent+=' · Related match skills '+linked.map(label).join(', ');
+  withBar($('condition'),p.abilityRange,1000);
   $('other').hidden=!b;
   choices('alternative',(b?.skills??[]).map(s=>[s,skill(s)]));
   const {preview,block}=bookingPreview({team:current(),primary:p,backup:b,skill:$('skill').value,
@@ -66,6 +68,7 @@ function render(mint){
   if(!t.plans.length)$('plans').append(node('p','No plans saved. Team training continues.'));
   for(const p of t.plans){
     const entry=node('article',''),button=node('button',p.repeat?'Stop plan':'Cancel session');
+    button.setAttribute('aria-label',button.textContent+' for '+describe(p.primary));
     button.className='secondary';
     button.onclick=()=>sign({action:'stop',id:p.id});
     entry.append(node('strong',describe(p.primary)),node('p',p.specialist?'First team coach · This week only':
