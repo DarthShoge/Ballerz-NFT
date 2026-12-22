@@ -75,6 +75,14 @@ try{
     const keepers=club.squad.players.filter(p=>p.position==='GK');
     const keeper=keepers.find(p=>p.assessment.developing)??keepers[0];
     await page.goto(origin+squadPath(club.id,keeper.id));
+    const readiness=page.locator('#profile .form-readiness');
+    await readiness.waitFor();
+    const scores=await readiness.locator('li').evaluateAll(rows=>rows.map(row=>[
+      Number(row.querySelector('strong').textContent),parseFloat(row.querySelector('i').style.width)]));
+    assert.deepEqual(scores,['confidence','morale','sharpness','familiarity','trust','chemistry','fatigue','frustration']
+      .map(key=>[keeper.readiness[key],keeper.readiness[key]]));
+    assert.deepEqual(await readiness.locator('.lower-better span').allTextContents(),['Fatigue','Frustration']);
+    assert.equal(await readiness.locator('aside p').textContent(),keeper.trainingAdvice.replace(/^Training suggestion · /,''));
     const group=page.locator('#profile .rating-profile details').filter({hasText:'Goalkeeping'});
     await group.scrollIntoViewIfNeeded();
     const readings=await group.locator('dd span').allTextContents();
@@ -92,6 +100,7 @@ try{
     if(process.env.BALLERZ_DESK_SHOTS){
       for(const width of [360,1280]){
         await page.setViewportSize({width,height:850});
+        await readiness.screenshot({path:join(process.env.BALLERZ_DESK_SHOTS,'readiness-'+width+'.png')});
         await group.evaluate(el=>el.scrollIntoView({block:'center'}));
         await page.screenshot({path:join(process.env.BALLERZ_DESK_SHOTS,'keeper-'+width+'.png')});
       }
@@ -104,6 +113,7 @@ try{
     if(automated)await page.goto(origin);
   }
   if(!automated){
+    if(process.argv.includes('--keeper'))await page.locator('#profile .form-readiness').evaluate(el=>el.scrollIntoView({block:'center'}));
     console.log('Hazel Bay ready. Close the test window when finished.');
     await once(page,'close');
   }else{

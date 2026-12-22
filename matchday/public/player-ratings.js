@@ -136,12 +136,35 @@ export function profileDetails(player, {expanded=false}={}) {
     add('strong',title,overview);
     addReadings(overview,line);
   }
-  if(player.readiness) {
-    add('h4','Recent form and readiness · /100');
-    add('p',states.map(k=>label(k)+' '+Math.round(player.readiness[k])).join(' · '));
-    add('p','Based on recent minutes, results and teammates. Fatigue and frustration are better when low.');
+  if(player.readiness || player.trainingAdvice){
+    const card=add('section','');
+    card.className='form-readiness';
+    if(player.readiness){
+      const title=add('h4','Recent form and readiness',card);
+      add('small','Out of 100',title);
+      const grid=add('ul','',card);
+      // Keep the two lower-is-better measures together, in their original units.
+      const measures=['confidence','morale','sharpness','familiarity','trust','chemistry','fatigue','frustration'];
+      for(const key of measures){
+        const value=player.readiness[key];
+        if(!Number.isFinite(value))continue;
+        const row=add('li','',grid);
+        if(key==='fatigue'||key==='frustration')row.className='lower-better';
+        const score=Math.round(value);
+        add('span',key==='chemistry'?'Team chemistry':label(key),row);
+        add('strong',String(score),row);
+        const track=add('div','',row);
+        track.setAttribute('aria-hidden','true');
+        add('i','',track).style.width=score+'%';
+      }
+      add('p','Lower fatigue and frustration are better. Scores reflect recent minutes, results and teammates.',card);
+    }
+    if(player.trainingAdvice){
+      const tip=add('aside','',card);
+      add('strong','Training suggestion',tip);
+      add('p',player.trainingAdvice.replace(/^Training suggestion · /,''),tip);
+    }
   }
-  if(player.trainingAdvice) add('p',player.trainingAdvice);
   const sections=Object.entries(profileGroupsFor(player));
   for(const [group,keys] of sections){
     const block=add('details','');

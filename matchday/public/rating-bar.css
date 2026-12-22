@@ -42,6 +42,92 @@ i.rating-band {
 .skill-line:has(.rating-band) b {grid-area:1/3}
 .rating-overview .skill-line:last-child {margin-bottom:10px}
 .attribute-value i.rating-band {width:100%;min-width:4ch}
+.rating-profile .form-readiness {
+  container-type:inline-size;
+  margin:14px 0;
+  padding:14px;
+  border:1px solid #d2dfd0;
+  border-radius:9px;
+  background:#fbfcf7;
+  color:#153c30;
+  text-align:left;
+}
+.form-readiness h4 {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:5px 8px;
+  margin:0 0 14px;
+  font-weight:750;
+  font-size:15px;
+  line-height:1.25;
+}
+.form-readiness h4 small {
+  margin-left:auto;
+  padding:3px 6px;
+  border-radius:4px;
+  background:#eaf0e5;
+  font-size:11px;
+  font-weight:600;
+  color:#506758;
+}
+.form-readiness ul {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px 20px;
+  list-style:none;
+  margin:0;
+  padding:0;
+}
+.form-readiness li {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:end;
+  gap:5px;
+  font-size:13px;
+  line-height:1.2;
+  font-weight:500;
+}
+.form-readiness li strong {font-size:14px;font-variant-numeric:tabular-nums}
+.form-readiness li div {
+  grid-column:1/-1;
+  height:7px;
+  background:#e2eae0;
+  border-radius:5px;
+}
+.form-readiness li i {display:block;height:100%;background:#146047;border-radius:inherit}
+.form-readiness .lower-better {color:#784609}
+.form-readiness .lower-better div {background:#f2e7cf}
+.form-readiness .lower-better i {background:#ba7017}
+.form-readiness .lower-better span::after {content:' ↓';font-weight:700}
+.rating-profile .form-readiness>p {font-size:12px;color:#506758;line-height:1.4;margin:12px 0 0}
+.form-readiness aside {
+  padding:12px 14px 12px 44px;
+  margin:14px -14px -14px;
+  border-radius:0 0 8px 8px;
+  background:#ebf4dd;
+  position:relative;
+}
+.form-readiness aside::before {
+  content:'';
+  position:absolute;
+  left:14px;
+  top:12px;
+  width:20px;
+  height:20px;
+  border-radius:50%;
+  background:radial-gradient(circle,#146047 0 2px,transparent 2px 4px,#146047 4px 6px,transparent 6px 8px,#146047 8px);
+}
+.rating-profile .form-readiness aside p {margin:3px 0 0;line-height:1.45;font-size:13px}
+@container (max-width:310px){
+  .form-readiness ul {gap:11px 14px}
+  .form-readiness li {font-size:12px}
+  .form-readiness h4 {font-size:14px}
+}
+@container (max-width:245px){
+  .form-readiness ul {grid-template-columns:1fr}
+  .form-readiness h4 small {margin-left:0}
+}
 .rating-profile dd i.rating-band {width:100%;max-width:100%}
 @media(forced-colors:active){
   i.rating-band {forced-color-adjust:none;--solid:CanvasText;--shade:GrayText;--track:Canvas;outline:1px solid GrayText}
