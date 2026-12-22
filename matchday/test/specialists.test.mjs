@@ -1,8 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {specialistDesk,bookSpecialist,staffFunds} from '../src/specialists.js';
+import {specialistDesk,bookSpecialist,staffFunds,activeScout} from '../src/specialists.js';
+import {GAME_WEEK_MS} from '../src/world-clock.js';
 import {rates} from '../public/staff-terms.js';
 import {trainingHold} from '../src/training-squads.js';
+
+test('scout coverage ignores legacy, expired, inherited and invalid appointment records',()=>{
+  const order={id:'diallo',owner:'owner',epoch:1,season:'s',week:100,at:110,ref:'ref',report:{},
+    scouting:{coverage:'generational',qualification:'Senior'}};
+  const read=(changes={},now=120)=>activeScout({active:true,recruitment:{season:'s',receipt:{}},
+    staffOrders:[{...order,...changes}]},'owner',1,100,now);
+  assert.equal(read().grade,'generational');
+  assert.equal(read({},100+GAME_WEEK_MS),undefined);
+  for(const change of [{scouting:undefined},{scouting:{qualification:'Qualified',coverage:'generational'}},
+    {owner:'other'},{epoch:0},{season:'old'},{at:130},{cancelled:115},{ref:undefined},{report:undefined}]){
+    assert.equal(read(change),undefined);
+  }
+});
 
 test('fixture buffers, minute ceilings and reserved rest days override delegation',()=>{
   const choices={minutes:'90',rest:'3'};

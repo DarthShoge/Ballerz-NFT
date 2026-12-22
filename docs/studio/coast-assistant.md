@@ -29,7 +29,7 @@ From `matchday`, run `node --test test/coast-recruitment.test.mjs test/coast-pra
 | Good | 45–50 |
 | Generational | 47 |
 
-The free assistant starts at cheap grade. In a private test database the league operator can send `{"action":"scout-grade","club":"<club id>","grade":"mid"}` to `node scripts/starter-review.mjs <database>` on standard input. The accepted grades are `cheap`, `mid`, `good` and `generational`. Owners can change duties. Dismissal ends the appointment and hiring anew starts at cheap. Only the current club's authorised readers receive its grade. Paid hiring terms belong to Phase 2.
+The free assistant starts at cheap grade. In a private test database the league operator can send `{"action":"scout-grade","club":"<club id>","grade":"mid"}` to `node scripts/starter-review.mjs <database>` on standard input. The accepted grades are `cheap`, `mid`, `good` and `generational`. Owners can change duties. Dismissal ends the appointment and hiring anew starts at cheap. Only the current club's authorised readers receive its grade.
 
 The trial counts each completed focused session and each started block of 90 accumulated match minutes as one observation. One, two and four observations raise confidence by one, two and three levels respectively, capped at good. Unplayed selections, cancelled sessions, passive team practice and retries earn no observations.
 
@@ -57,7 +57,7 @@ Review the remaining allowance and expiry before signing. The server checks the 
 
 ### Instructions and evidence (#273, #277, #278)
 
-**Advise** gives an opinion. **Prepare** adds a private draft to review. The owner selects constraints from fixed options. Player names and match comments are display text and cannot issue instructions. No specialist can sign a sheet, publish, bid, change a scouting grade or renew.
+**Advise** gives an opinion. **Prepare** adds a private draft to review. The owner selects constraints from fixed options. Player names and match comments are display text and cannot issue instructions. No specialist can sign a sheet, publish, bid or renew.
 
 **Delegate** is available only to the first team coach. It authorises one named focused session for the contract, including a two-report bundle. The report fee covers analysis. A blocked session costs no extra fee. The coach checks the last three matches, the signed minutes ceiling, the reserved game day, active division fixtures and one game day on either side of a recorded fixture. The normal training queue checks availability, registration, transfer status and the same six club and two player limits as manual work. Existing sessions take priority. The free assistant skips the named player. A manager can stop a session in Training or the owner can revoke the duty in the Staff Room. A released session never silently rebooks.
 
@@ -95,7 +95,20 @@ One completed, uncancelled week earns one credit when the club recorded a compet
 | 3–7 | Established | Qualified |
 | 8 or more | Experienced | Senior |
 
-These provisional labels describe experience within the specialist's field. They leave scouting precision, team permissions, training capacity, match performance and pricing unchanged. Human playtesting should check whether managers understand the distinction between experience and effectiveness before any wider use.
+### Scout qualifications and costs (#305)
+
+After signing the Coast squad, open **Staff Room → Browse specialists → Amadou Diallo**. Choose scouting quality before signing. Prices below use the trial staff allowance in test BB.
+
+| Qualification | Current skill 47 before observations | One report | Two reports |
+| --- | --- | ---: | ---: |
+| Trainee | Mid · 45–55 | 150 | 270 |
+| Trainee with upgraded coverage | Good · 45–50 | 300 | 540 |
+| Qualified or Senior | Good · 45–50 | 150 | 270 |
+| Senior with optional generational bot | Exact · 47 | 500 | 900 |
+
+Both durations cover the rest of the current game week. The shortlist shows technical and potential stars. Authorised readers see the stronger of Diallo's coverage and the assistant grade on squad and match views. Hiring both adds no extra levels. Only explicit bot selection reveals exact current skills for free players in normal play. Potential stays estimated. Anyone who already saw a rating may remember it.
+
+Cancel to end the upgrade immediately on subsequent reads. Delivered work remains charged. Check expiry, pending handover and a new owner for loss of coverage. Old receipts without signed scouting terms confer no upgrade. Other qualifications leave team permissions, training capacity and match performance unchanged. Confirm trial prices and demand in #274 and #279.
 
 ## Retired coaches and rentals (#282–285)
 

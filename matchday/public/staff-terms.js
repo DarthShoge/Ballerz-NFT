@@ -14,6 +14,7 @@ export const filters={
 };
 export function quote(offer,choices){
   const {term}=choices;
-  const maximum=rates(offer.fee)[term];
-  return {...offer.terms,...choices,maximum:String(maximum)};
+  const fee=offer.packages?offer.packages.find(p=>p.coverage===(choices.coverage??offer.terms.coverage)).fee:offer.fee;
+  const maximum=rates(fee)[term];
+  return {...offer.terms,...choices,fee:String(fee),maximum:String(maximum)};
 }

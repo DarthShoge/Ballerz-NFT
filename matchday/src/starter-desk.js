@@ -1,6 +1,6 @@
 import {appointment,assistantXI,modes} from './coast-assistant.js';
 import {assessment,grades} from './scout-view.js';
-import {specialistDesk,bookSpecialist,changeStaff,retireOrders} from './specialists.js';
+import {specialistDesk,bookSpecialist,changeStaff,retireOrders,activeScout} from './specialists.js';
 import {careerEvidence} from './coach-careers.js';
 import {simulationUnits,clubContext,publicProfile,trainingAdvice,readinessView,kickoffState} from './player-development.js';
 import {clubReports} from './club-reports.js';
@@ -60,9 +60,15 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const c=club(t.id);
     return c.pending?null:appointment(t,c.owner,one('SELECT epoch FROM office_versions WHERE wallet=?',c.owner)?.epoch??0);
   }
-  function scoutGrade(t){
-    const appointment=staff(t);
-    return appointment?(appointment.grade??'cheap'):'none';
+  function scouting(t,assistant=staff(t)){
+    const grade=assistant?(assistant.grade??'cheap'):'none';
+    if(!t.staffOrders?.length || t.recruitment?.season!==one('SELECT season FROM coast_intake WHERE id=1')?.season)return {grade};
+    const c=club(t.id);
+    if(c.pending)return {grade};
+    const epoch=one('SELECT epoch FROM office_versions WHERE wallet=?',c.owner)?.epoch??0;
+    const start=one('SELECT start_at FROM world_clock WHERE id=1')?.start_at??0;
+    const scout=activeScout(t,c.owner,epoch,start,clock());
+    return scout && grades.indexOf(scout.grade)>=grades.indexOf(grade)?scout:{grade};
   }
   function ensure(id){
     const prior=read(id);
@@ -225,9 +231,11 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
   // A focused session counts for the player who actually completed it.
   function observations(id){
     const t=read(id);
+    return t?.active?rosterObservations(t,scouting(t).grade):new Map();
+  }
+  function rosterObservations(t,grade){
+    const id=t.id;
     const result=new Map();
-    if(!t?.active)return result;
-    const grade=scoutGrade(t);
     for(const p of t.roster)result.set(p.id,{minutes:0,sessions:0,grade,range:p.range,ability:p.ability});
     for(const {doc} of db.prepare('SELECT doc FROM office_reports WHERE club=?').iterate(id)){
       const match=JSON.parse(doc);
@@ -260,8 +268,9 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
       p.trainingAdvice=trainingAdvice(p,p.profileRatings);
     }
     const assistant=staff(t);
+    const info=scouting(t,assistant);
     if(t.active){
-      const evidence=observations(id);
+      const evidence=rosterObservations(t,info.grade);
       for(const p of players){
         const row=evidence.get(p.id);
         p.assessment=assessment(p,row?.grade,row?.minutes,row?.sessions);
@@ -270,13 +279,14 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     const reasons=[];
     const recommendation=t.active && ['selection','both'].includes(assistant?.mode) &&
       assistantXI(roster,absence,t.rolePlan??{formation:t.recruitment.shape,tactic:'balanced'},contexts,reasons);
-    if(t.recruitment && !assistant)for(const player of players)delete player.range;
+    if(t.recruitment && info.grade==='none')for(const player of players)delete player.range;
     for(const player of players)if(player.kind==='coast-grant')player.resale=resaleExamples(player.grantClaimBB);
     const rolePlan=t.rolePlan && validPlan(players,t.rolePlan,formations,tactics)?t.rolePlan:null;
     const data={version:String(t.version),active:!!t.active,players,academy:t.academy,
       ...(recommendation && validPlan(players,recommendation,formations,tactics) &&
         {suggestedXI:{...recommendation,reasons}}),
-      ...(t.recruitment && {assistant:assistant?.mode??'off',scoutGrade:scoutGrade(t),recruitment:t.recruitment.receipt??{pending:true,badge:t.recruitment.badge,season:t.recruitment.season}}),
+      ...(info.end && {scoutContract:info}),
+      ...(t.recruitment && {assistant:assistant?.mode??'off',scoutGrade:info.grade,recruitment:t.recruitment.receipt??{pending:true,badge:t.recruitment.badge,season:t.recruitment.season}}),
       rolePlan,planStale:!!t.revisitPlan || (!!t.rolePlan && !rolePlan),
       incoming:incomingStatus(db,t.id,clock()).status,
       legal:legalXI(t.roster),projected:legalXI(t.roster.filter(p=>!t.retiring?.includes(p.id))),
@@ -690,5 +700,5 @@ export function starterDesk(db,clock,admission,treasury,readRoster=team=>team){
     db.prepare('DELETE FROM starter_games WHERE id=?').run(g.id);
   }
   return {reports,moves,admin,sign,view,observations,specialists,friendly,ensure,rotate,payment,marketPlayers,marketTitle,transferBasis,due,
-    draft:(id,body)=>{const t=ensure(id);return recruitment(t,body,save,scoutGrade(t));},league:{assign,release,play,open,publish}};
+    draft:(id,body)=>{const t=ensure(id);return recruitment(t,body,save,scouting(t).grade);},league:{assign,release,play,open,publish}};
 }

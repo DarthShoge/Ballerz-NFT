@@ -71,6 +71,12 @@ try{
     assert.match(await career.innerText(),/Forward selection · Trainee/);
     assert.match(await career.innerText(),/0 verified weeks/);
     await career.locator('summary').press('Enter');
+    await dialog.getByRole('button',{name:/Amadou Diallo/}).click();
+    await dialog.getByLabel('Scouting quality').selectOption('good');
+    assert.match(await dialog.innerText(),/700 test BB remaining/);
+    await dialog.getByLabel('Duration').selectOption('week');
+    assert.match(await dialog.innerText(),/460 test BB remaining/);
+    assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth));
     await dialog.getByRole('button',{name:/Rui Silva/}).click();
     assert.match(await dialog.innerText(),/650 test BB remaining/);
     await dialog.getByRole('button',{name:/Maya Patel/}).click();

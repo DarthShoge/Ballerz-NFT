@@ -49,7 +49,8 @@ function commandShape(o){
   if(!Object.hasOwn(fields,o.action))return false;
   const keys=['origin','wallet','epoch','action','id','rev','params','nonce','expires'];
   if(Object.keys(o).length!==keys.length || !keys.every(k=>Object.hasOwn(o,k)))return false;
-  const allowed=fields[o.action];
+  const allowed=o.action==='squadSpecialist' && o.params.specialist==='diallo'
+    ?[...fields[o.action],'coverage','qualification']:fields[o.action];
   // An optional signed selection belongs only to a competitive tactics sheet.
   // The starter desk checks its keys and IDs against the exact submitted XI.
   return Object.keys(o.params).every(k=>allowed.includes(k) || (o.action==='squadTactics' && k==='setPieces')) &&

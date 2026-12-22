@@ -134,7 +134,8 @@ test('specialist bundles reserve, release and settle at most once across restart
     assert.equal(candidate.cost,0);
     assert.equal(candidate.role,unselected.role);
     assert.ok(candidate.traits.includes(unselected.keys[0]));
-    assert.deepEqual(Object.keys(candidate).sort(),['age','cost','name','role','traits']);
+    assert.deepEqual(Object.keys(candidate).sort(),['age','cost','name','potentialStars','role','technical','traits']);
+    assert.ok(candidate.technical>0 && candidate.technical<=5 && candidate.potentialStars.length===2);
   }
   assert.equal(shop().reserved,135);
   assert.equal(shop().spent,135);
@@ -166,6 +167,80 @@ test('specialist bundles reserve, release and settle at most once across restart
   ctx.advance(shop().end-ctx.view(a).now);
   assert.equal(shop().archive.at(-1).released,315);
   assert.equal(shop().reserved,0);
+});
+
+test('signed scout packages follow verified qualifications and revoke exact access on cancellation',async t=>{
+  const {ctx,id,read,wallet,store}=league(t);
+  ctx.act(a,'squadDraft',(await read()).params,id);
+  const current=()=>ctx.find(a,id);
+  const shop=()=>current().specialists;
+  const scout=()=>shop().offers.find(o=>o.id==='diallo');
+  const hire=params=>ctx.act(a,'squadSpecialist',params,id);
+  const db=ctx.track(new DatabaseSync(ctx.file));
+  const visible=async()=>{
+    const data=await (await officeApi(new Request(origin+'/api/office'),ctx.office,{wallet,epoch:0})).json();
+    const p=data.clubs.find(c=>c.id===id).squad.players[0];
+    assert.doesNotMatch(JSON.stringify(p),/"profileRatings"|"profileSeed"|"ceiling"|"attributes"|"forecastKey"/);
+    return p.assessment;
+  };
+  const first=scout().terms;
+  assert.throws(()=>hire({...first,coverage:'generational',qualification:'Senior',maximum:'500',fee:'500'}));
+  assert.throws(()=>hire({...first,coverage:'good'}));
+  assert.throws(()=>hire({...first,qualification:'Qualified'}));
+  for(let week=0;week<8;week++){
+    const offer=scout();
+    assert.equal(offer.career.experience,week);
+    assert.equal(offer.terms.coverage,week<3?'mid':'good');
+    assert.equal(offer.terms.fee,'150');
+    const order=week===1?quote(offer,{term:'job',coverage:'good'}):offer.terms;
+    if(week===1)assert.equal(order.maximum,'300');
+    hire(order);
+    const report=await visible();
+    assert.equal(report.grade,order.coverage);
+    assert.equal(report.ranges.passing.length,2);
+    const doc={fixture:'game'+week,club:id,kind:'division',at:ctx.view(a).now+1,opponent:'Rivals',score:[2,1],players:[]};
+    db.prepare('INSERT INTO office_reports VALUES(?,?,?,?,?)').run(id,doc.fixture,doc.kind,doc.at,JSON.stringify(doc));
+    ctx.advance(shop().end-ctx.view(a).now);
+    assert.equal(current().squad.scoutGrade,'none');
+    assert.throws(()=>hire(order));
+  }
+  assert.equal(scout().terms.qualification,'Senior');
+  assert.equal(scout().terms.coverage,'good');
+  assert.equal(quote(scout(),{term:'week',coverage:'generational'}).maximum,'900');
+  hire(quote(scout(),{term:'job',coverage:'generational'}));
+  ctx.restart();
+  assert.equal(shop().spent,500);
+  assert.deepEqual((await visible()).ranges.passing,[current().squad.players[0].profileRatings.passing]);
+  const fixture=(await (await ctx.fixture(a,'',{clubId:id,opponent:'computer'})).json()).id;
+  const match=async()=> (await (await ctx.fixture(a,'/'+fixture)).json()).clubs;
+  const teams=await match();
+  assert.ok(teams[0].squad.every(p=>p.assessment.ranges.passing.length===1));
+  assert.ok(teams[1].squad.every(p=>p.assessment.ranges.passing.length===2));
+  const initial=await (await ctx.fixture(a,'/'+fixture)).json();
+  const live=await (await ctx.fixture(a,'/'+fixture+'/ready',initial.defaults[0])).json();
+  assert.ok(live.clubs[0].squad.every(p=>p.assessment.grade==='generational'));
+  const row=store.read(fixture),state=JSON.parse(row.state);
+  for(let i=1;i<=40 && state.live;i++)advanceLiveFixture(state,state.live.startedAt+i*60000,{fastForward:true});
+  assert.ok(state.result && store.update(fixture,row.version,state));
+  assert.ok((await match())[0].squad.every(p=>p.assessment.ranges.passing.length===1));
+  ctx.act(a,'squadStaffChange',{version:current().squad.version,week:String(shop().week),ref:scout().contract.id,operation:'cancel'},id);
+  assert.equal(shop().spent,500);
+  assert.equal((await visible()).ranges.passing.length,2);
+  assert.ok((await match())[0].squad.every(p=>p.assessment.ranges.passing.length===2));
+});
+
+test('scout coverage survives assistant changes without transferring to the next owner',async t=>{
+  const {ctx,id,read}=league(t);
+  ctx.act(a,'squadDraft',(await read()).params,id);
+  const current=()=>ctx.find(a,id);
+  ctx.act(a,'squadSpecialist',current().specialists.offers.find(o=>o.id==='diallo').terms,id);
+  const squad=current().squad;
+  ctx.act(a,'squadAssistant',{version:squad.version,season:squad.recruitment.season,mode:'scout'},id);
+  assert.equal(current().squad.scoutGrade,'mid');
+  ctx.act(a,'handover',{wallet:addr(b)},id);
+  assert.equal(current().squad.scoutGrade,'none');
+  ctx.act(b,'accept',{},id);
+  assert.equal(ctx.find(b,id).squad.scoutGrade,'none');
 });
 
 test('career context only counts final competitive results for this club during a signed appointment',async t=>{

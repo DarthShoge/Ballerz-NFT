@@ -7,7 +7,10 @@ export function clubMessage(order){
     'Specialist order '+params.ref+' · '+params.operation+'. Only delivered reports cost test BB.':
     action==='squadStaffCap'?'Set weekly specialist limit to '+params.cap+' test BB until changed.':
     action==='squadSpecialist'?
-    'Hire '+params.name+' · '+params.duty+' · '+params.term+'. '+params.job+'. Maximum '+params.maximum+
+    'Hire '+params.name+' · '+params.duty+' · '+params.term+'. '+params.job+'. '+
+    (params.coverage?params.qualification+' · '+params.coverage+' scouting through this game week. '+
+      (params.coverage==='generational'?'Bot reveals exact current skills to club readers. Potential remains estimated. ':''):'')+
+    'Maximum '+params.maximum+
     ' test BB. '+(params.duty==='delegate'?'Allow one named training session. ':'')+'No renewal or token transfer.':
     action==='squadAssistant'?
     (params.mode==='off'?'Dismiss assistant and stop pending assistant work.':
