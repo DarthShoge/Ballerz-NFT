@@ -92,8 +92,10 @@ try{
     await dialog.getByText(/Declined/).waitFor();
     await dialog.getByText('Close').click();
     await page.locator('.staff > label select').selectOption('off');
+    assert.match(await page.locator('.staff').innerText(),/manual training plans stay in place/);
     await page.getByText('Dismiss assistant').click();
     await page.getByText(/Declined Reload club/).waitFor();
+    assert.ok(await page.getByRole('link',{name:'Reload club'}).evaluate(e=>e===document.activeElement));
     await page.getByText('Review in role planner').click();
     await page.getByText(/Try assistant XI/).click();
     assert.equal(await page.locator('#tactic').inputValue(),'press');

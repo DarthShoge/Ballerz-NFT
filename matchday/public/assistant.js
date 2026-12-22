@@ -38,11 +38,18 @@ export function staffPanel(data,club,work,week){
   label.append(select);
   const status=document.createElement('p');
   status.setAttribute('role','status');
+  const change=document.createElement('p');
+  change.setAttribute('role','status');
+  const training=choice=>['training','both'].includes(choice);
   const button=document.createElement('button');
   button.type='button';button.className='solid';
   select.onchange=()=>{
     button.disabled=select.value===mode;
     button.textContent=select.value==='off'?'Dismiss assistant':mode==='off'?'Hire assistant':'Update duties';
+    change.textContent=button.disabled?'':select.value==='off'?
+      'Dismissal stops future assistant work. Your saved XI and manual training plans stay in place.'+
+        (training(mode)?' Pending assistant slots can take up to 30 seconds to clear in Training.':''):
+      training(select.value)?'Training checks for spare slots every 15 seconds. Review pending sessions in Training.':'';
   };
   select.onchange();
   button.onclick=async()=>{
@@ -55,6 +62,7 @@ export function staffPanel(data,club,work,week){
       link.href=location.href;link.textContent='Reload club';
       link.onclick=e=>{e.preventDefault();location.reload();};
       status.replaceChildren(e.message+' ',link);
+      link.focus();
     }
   };
   panel.append(title,help,duties);
@@ -65,7 +73,7 @@ export function staffPanel(data,club,work,week){
       (contract?' · Amadou Diallo · '+contract.qualification+' until '+new Date(contract.end).toLocaleString():' · Assistant');
     panel.append(grade);
   }
-  if(club.role==='owner')panel.append(label,button,status);
+  if(club.role==='owner')panel.append(label,change,button,status);
   else panel.append('The owner manages appointments.');
   if(club.role==='owner' && club.specialists){
     panel.append(specialistPanel(data,club,work));
@@ -88,6 +96,7 @@ export function staffPanel(data,club,work,week){
         add('p',slot+' · '+club.squad.players.find(p=>p.id===id).name+' — '+strengths.map(skillName).join(', '));
       });
     }else add('p','Too few eligible players for this shape. Review cover or change formation.');
+    add('p','To change a pick, try the assistant XI in the role planner, select a reserve and choose a starting place. Turn off XI selection to use your saved team for new fixtures.');
     add('a','Review in role planner',plannerPath(club.id));
   }
   if(club.squad.active && ['training','both'].includes(mode)){
@@ -96,7 +105,7 @@ export function staffPanel(data,club,work,week){
     const sessions=work?.report.filter(r=>r.assistant && !r.specialist && r.week===week)??[];
     for(const r of sessions)add('p',r.name+' · '+skillName(r.skill)+' · '+r.status+'. '+
       focusReason(r.focus));
-    if(!sessions.length)add('p',work?'No assistant sessions recorded this week.':'Training report unavailable.');
+    if(!sessions.length)add('p',work?'No assistant sessions recorded yet this week. Training checks for spare slots every 15 seconds.':'Training report unavailable.');
     add('a','Manage training',work?.players.length?trainingPath(club.id,work.players[0].mint):'/weekly.html');
   }
   return panel;

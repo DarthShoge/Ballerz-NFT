@@ -66,6 +66,7 @@ function render(mint){
   if(!t.plans.length)$('plans').append(node('p','No plans saved. Team training continues.'));
   for(const p of t.plans){
     const entry=node('article',''),button=node('button',p.repeat?'Stop plan':'Cancel session');
+    button.setAttribute('aria-label',button.textContent+' for '+describe(p.primary));
     button.className='secondary';
     button.onclick=()=>sign({action:'stop',id:p.id});
     entry.append(node('strong',describe(p.primary)),node('p',p.specialist?'First team coach · This week only':
