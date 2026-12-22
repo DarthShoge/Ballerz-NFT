@@ -77,6 +77,14 @@ for(const draft of [false,true])test('private division from registration through
   await link('Choose a name').click();
   await page.getByLabel('Club name',{exact:true}).fill('Hazel Bay');
   for(const name of ['Reserve name','Register club',...(draft?[]:['Use free squad'])]){
+    if(draft && name==='Register club'){
+      await page.getByLabel('Initials',{exact:true}).fill('HBY');
+      await button('Crest').click();
+      const emblem=page.getByLabel('Emblem',{exact:true});
+      assert.equal(await emblem.locator('option').count(),6);
+      await emblem.selectOption({label:'Sails'});
+      await screen('badges');
+    }
     const response=page.waitForResponse(r=>r.url()===origin+'/api/office' && r.request().method()==='POST');
     await button(name).click();
     assert.equal((await response).status(),200,name);
@@ -98,12 +106,8 @@ for(const draft of [false,true])test('private division from registration through
     assert.equal(await page.locator('#incumbent svg').innerHTML(),incumbent);
     assert.match(await page.locator('#incumbent').innerText(),/700,000 BB left/);
     await page.locator('#tiers button').nth(1).click();
-    await page.locator('#colours summary').click();
-    assert.equal(await page.locator('#badge-options button').count(),6);
-    await button('Red sails').click();
-    await page.locator('#badge-name').filter({hasText:'Red sails'}).waitFor();
-    await screen('badges');
-    await page.locator('#colours summary').click();
+    assert.ok(await page.locator('#colours').isHidden());
+    assert.equal(await page.locator('header [data-club-badge="custom"] text').textContent(),'HBY');
     await screen('draft');
     const directory=page.locator('#directory');
     await button('Browse 162 players').click();
@@ -183,7 +187,7 @@ for(const draft of [false,true])test('private division from registration through
     await button('Exhibition report').click();
     await trialRows.first().filter({hasText:trialName}).waitFor();
     await page.locator('#friendly').press('Escape');
-    await page.locator('#badge-name').filter({hasText:'Red sails'}).waitFor();
+    await page.locator('header [data-club-badge="custom"] text').filter({hasText:'HBY'}).waitFor({state:'attached'});
     assert.ok(await page.isDisabled('#swap'));
     assert.equal(await page.inputValue('#shape'),'4-2-3-1');
     const portrait=await page.locator('#incumbent svg').innerHTML();
@@ -207,7 +211,7 @@ for(const draft of [false,true])test('private division from registration through
     await page.getByLabel('Find a player').fill('');
     await page.getByText(name.replace(' ★',''),{exact:true}).first().click();
     await page.locator('#profile .signing').filter({hasText:'Cornerstone'}).waitFor();
-    await page.locator('#coast-side [data-club-badge="Red sails"]').waitFor({state:'attached'});
+    await page.locator('#coast-side [data-club-badge="custom"]').waitFor({state:'attached'});
     assert.equal(await page.locator('#profile .player-art').innerHTML(),portrait);
     await screen('profile-mobile');
     await page.getByText('Treasury claim',{exact:true}).waitFor();
@@ -390,7 +394,7 @@ for(const draft of [false,true])test('private division from registration through
   page=await start();
   await page.goto(origin);
   if(draft)await page.getByText('Team sheet locked · Match in progress').waitFor();
-  if(draft)await page.locator('.ground [data-club-badge="Red sails"]').waitFor();
+  if(draft)await page.locator('.ground [data-club-badge="custom"]').waitFor();
   await link('Open Devnet league').click();
   await link('Resume match').click();
   assert.equal(new URL(page.url()).searchParams.get('fixture'),id);
