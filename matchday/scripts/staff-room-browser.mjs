@@ -110,11 +110,13 @@ try{
     assert.equal(await page.locator('#profile meter').count(),0);
     await page.goto('https://test.invalid/recruit.html');
     await page.locator('#shortlist .scout-stars').first().waitFor();
+    await page.locator('#shortlist .stat b .rating-band').first().waitFor();
     assert.equal(await page.locator('#shortlist .scout-stars').count(),6);
     assert.match(await page.locator('#shortlist .stat b').first().innerText(),/\d+–\d+/);
     await page.locator('#shortlist summary').first().click();
     assert.match(await page.locator('#shortlist .rating-profile').first().innerText(),/individual sessions/);
     await page.locator('#tiers button').nth(1).click();
+    assert.equal(await page.locator('#shortlist .stat b .rating-band').count(),0);
     assert.doesNotMatch(await page.locator('#shortlist .stat b').first().innerText(),/–/);
     const readings=await page.evaluate(async()=>{
       const {skillText,readScout}=await import('/player-ratings.js');

@@ -1,4 +1,4 @@
-import {profileDetails,displayRating,displayGain,readOffice,scoutSummary} from './player-ratings.js';
+import {profileDetails,displayRating,displayGain,readOffice,scoutSummaryNode} from './player-ratings.js';
 import {windowText} from './role-capacity.js';
 import {localTime as when} from './club-time.js';
 import {preference,destination} from './manager-context.js';
@@ -8,6 +8,7 @@ import {playerForm,formTable,formOptions} from './club-form.js';
 import {portrait} from './player-art.js';
 import {clubNavigation} from './club-navigation.js';
 import {signatureSkills,signingTier} from './recruit-profiles.js';
+import {withBar,skillLine} from './rating-bar.js';
 import {marketPath,squadPath,trainingPath,linkedSquad,plannerPath} from './squad-links.js';
 
 const $=id=>document.getElementById(id);
@@ -64,12 +65,12 @@ function list(){
       const skills=signatureSkills(p);
       const focus=row.cells[3];
       focus.className='focus-skills';
-      focus.replaceChildren(...skills.map(({label,score})=>el('span',label+' '+score)));
-      if(p.assessment)focus.prepend(el('span',scoutSummary(p)));
+      focus.replaceChildren(...skills.map(({label,score})=>skillLine(label,score)));
+      if(p.assessment)focus.prepend(scoutSummaryNode(p));
       if(!skills.length)focus.textContent='—';
       if(!p.unavailable && club.squad.rolePlan)
         row.cells[4].textContent=club.squad.rolePlan.xi.includes(p.id)?'Saved XI':'Reserve';
-    }
+    }else if(!kind)withBar(row.cells[3],p.abilityRange,1000);
     body.append(row);
   }
   $('count').textContent=body.rows.length+' of '+club.squad.players.length+' players · '+club.squad.academy.length+' academy reserves';
@@ -97,15 +98,15 @@ function showProfile(){
     const hero=el('div','');hero.className='signing';
     hero.append(el('strong',p.profile),el('span',signingTier(p.recruitmentBB)));
     const skills=el('div','');
-    for(const {label,score} of signatureSkills(p))skills.append(el('span',label+' '+score));
+    for(const {label,score} of signatureSkills(p))skills.append(skillLine(label,score));
     hero.append(skills);
     box.append(hero);
   }
   if(p.profileRatings)box.append(profileDetails(p,{expanded:true}));
   const info=document.createElement('dl');
-  const stat=(name,value)=>info.append(el('dt',name),el('dd',value));
-  stat('Current ability',(p.abilityRange?.join('–')??p.ability)+' / 1,000');
-  stat('Scouted potential',p.range?.join('–')??'Unscouted');
+  const stat=(name,value,range)=>info.append(el('dt',name),withBar(el('dd',value),range,1000));
+  stat('Current ability',(p.abilityRange?.join('–')??p.ability)+' / 1,000',p.abilityRange);
+  stat('Scouted potential',p.range?.join('–')??'Unscouted',p.range);
   if(p.draftAttributes){
     stat('Recruitment cost',number(p.recruitmentBB)+' test BB');
   }

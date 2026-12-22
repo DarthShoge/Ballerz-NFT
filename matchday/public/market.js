@@ -1,3 +1,4 @@
+import {withBar} from './rating-bar.js';
 import {settlementPanel,transferHistory} from './transfer-review.js';
 import {windowText} from './role-capacity.js';
 import {workspace,signClubAction,Unconfirmed} from './club-workspace.js';
@@ -21,7 +22,7 @@ const status=text=>{$('status').textContent=text;};
 const detail=$('detail');
 function facts(entries){
   const list=el('dl');
-  for(const [term,value] of entries)list.append(el('dt',term),el('dd',value));
+  for(const [term,value,range,max] of entries)list.append(el('dt',term),withBar(el('dd',value),range,max));
   return list;
 }
 async function refresh(context,restore){
@@ -178,7 +179,7 @@ async function refresh(context,restore){
     const diff=n=>(n>0?'+':'')+n;
     function draw(){
       const q=local.find(x=>x.id===select.value);
-      summary.replaceChildren(facts([['Ability',p.ability+' vs '+(q.abilityRange?.join('–')??q.ability+' ('+diff(p.ability-q.ability)+')')],
+      summary.replaceChildren(facts([['Ability',p.ability+' vs '+(q.abilityRange?.join('–')??q.ability+' ('+diff(p.ability-q.ability)+')'),q.abilityRange,1000],
         ['Age',p.age+' vs '+q.age],['Annual wage difference',(p.wage>q.wage?'+':'')+money(p.wage-q.wage)]]),
         link('View '+q.name,squadPath(club.id,q.id)),playerForm(club,q.id,'Your player · '+q.name));
     }
@@ -251,12 +252,12 @@ async function refresh(context,restore){
     }
     detail.append(el('small',p.own?ownState(p):p.offer?p.club:'Recruitment pool'),el('h2',p.name));
     if(!p.closed){
-      detail.append(el('p',p.position+' · Age '+p.age+' · Ability '+(p.abilityRange?.join('–')??p.ability)+' · '+money(p.wage)+' / year'));
+      detail.append(withBar(el('p',p.position+' · Age '+p.age+' · Ability '+(p.abilityRange?.join('–')??p.ability)+' · '+money(p.wage)+' / year'),p.abilityRange,1000));
     }
     if(p.own){
       if(p.draftAttributes){
         detail.append(el('p',signingTier(p.recruitmentBB)+' · '+p.profile),
-          facts(signatureSkills(p).map(s=>[s.label,s.score+' / 100'])));
+          facts(signatureSkills(p).map(s=>[s.label,s.score+' / 100',s.score])));
       }
       detail.append(bar(link('Player profile',squadPath(club.id,p.id)),link('Plan role',plannerPath(club.id,p.id))));
       detail.append(playerForm(club,p.id));
@@ -276,7 +277,7 @@ async function refresh(context,restore){
       else if(owner)publish(p);
     }else if(p.offer){showOffer(p.offer,false);compare(p);}
     else{
-      if(!p.closed)detail.append(facts([['Estimated ceiling',p.range.join('–')],['Signing fee',money(p.fee)],
+      if(!p.closed)detail.append(facts([['Estimated ceiling',p.range.join('–'),p.range,1000],['Signing fee',money(p.fee)],
         ['Fee and wages',money(p.fee+p.wage)]]));
       detail.append(bar(tracked.includes(p.id)?
         button('Remove from shortlist',()=>sign('marketForget',{player:p.id},'Removed from shortlist.')):
@@ -307,7 +308,8 @@ async function refresh(context,restore){
       row.setAttribute('aria-pressed',String(current===p));
       const [note,cost]=describe(p);
       const name=el('span',p.name),label=el('span',note);
-      name.append(el('small',p.closed?p.id:p.position+' · '+(p.draftAttributes?p.profile:(p.abilityRange?.join('–')??p.ability)+' ability')));
+      name.append(withBar(el('small',p.closed?p.id:p.position+' · '+(p.draftAttributes?p.profile:(p.abilityRange?.join('–')??p.ability)+' ability')),
+        !p.closed&&!p.draftAttributes?p.abilityRange:null,1000));
       label.append(el('small',cost));
       row.append(name,label);results.append(row);
     }

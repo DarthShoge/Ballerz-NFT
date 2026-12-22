@@ -1,3 +1,4 @@
+import {withBar} from './rating-bar.js';
 import {types,attributeName} from './recruit-profiles.js';
 import {squadPath,plannerPath,trainingPath} from './squad-links.js';
 import {portrait} from './player-art.js';
@@ -50,9 +51,9 @@ export function coverDesk(box,club,selected){
       const role=p.status??(p.starter===undefined?'No saved XI':p.starter?'Saved XI':'Reserve');
       article.append(heading,el('strong',role),el('p',p.minutes===null?'No recent appearance recorded':p.minutes+' recent league minutes'));
       const stats=el('dl');
-      const stat=(key,value)=>stats.append(el('dt',key),el('dd',value));
+      const stat=(key,value,max)=>stats.append(el('dt',key),withBar(el('dd',value),value,max));
       for(const s of p.skills)stat(s.name,s.range??s.score??'Unknown');
-      stat('Scouted potential',p.range?.join('–')??'Unknown');
+      stat('Scouted potential',p.range?.join('–')??'Unknown',1000);
       stat('Original cost',bb(p.cost));
       stat('Annual wage',p.wage===0?'Waived for trial':Number.isSafeInteger(p.wage)?bb(p.wage):'Unknown');
       article.append(stats,el('p',p.claim?'Treasury claim · '+bb(p.claim):'Club-bound'));

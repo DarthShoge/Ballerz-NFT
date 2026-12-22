@@ -79,6 +79,24 @@ try{
     await group.scrollIntoViewIfNeeded();
     const readings=await group.locator('dd span').allTextContents();
     assert.equal(readings.length,7);
+    assert.equal(await group.locator('dd .rating-band').count(),7);
+    for(const selector of ['#rows .skill-line','#profile .signing','#profile .rating-overview']){
+      assert.ok(await page.locator(selector+' .rating-band').count(),selector);
+    }
+    const bands=await group.locator('dd .rating-band').evaluateAll(nodes=>nodes.map(bar=>{
+      const width=bar.getBoundingClientRect().width;
+      const percent=part=>Math.round(parseFloat(getComputedStyle(bar,part).width)*100/width);
+      return [percent('::after'),percent('::before')];
+    }));
+    assert.deepEqual(bands,readings.map(text=>text.split('–').map(Number)));
+    if(process.env.BALLERZ_DESK_SHOTS){
+      for(const width of [360,1280]){
+        await page.setViewportSize({width,height:850});
+        await group.evaluate(el=>el.scrollIntoView({block:'center'}));
+        await page.screenshot({path:join(process.env.BALLERZ_DESK_SHOTS,'keeper-'+width+'.png')});
+      }
+      await page.setViewportSize({width:360,height:800});
+    }
     for(const reading of readings){
       const [lo,hi]=reading.split('–').map(Number);
       assert.ok(hi>lo && hi-lo<=28);

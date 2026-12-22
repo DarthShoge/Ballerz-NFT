@@ -1,3 +1,4 @@
+import {withBar} from './rating-bar.js';
 import {phaseSlot,phases} from './role-selection.js';
 import {marketPath} from './squad-links.js';
 import {friendlyPath} from './club-calendar.js';
@@ -224,7 +225,7 @@ export async function openSelection({model,plan,catalog,starter,alternative=null
     const table=node('table');
     const head=node('tr');head.append(node('th','Out of 100'),...headings.map(p=>node('th',p.name)));table.append(head);
     for(const [name,a,b] of compareLines(headings,data.form)){
-      const row=node('tr');row.append(node('th',name),node('td',a),node('td',b));table.append(row);
+      const row=node('tr');row.append(node('th',name),withBar(node('td',a),a),withBar(node('td',b),b));table.append(row);
     }
     numbers.replaceChildren(node('h3','Both available'),table,node('p','Minutes and ratings cover the last five club reports. A dash means no recorded evidence.','hint'));
     for(const p of headings){

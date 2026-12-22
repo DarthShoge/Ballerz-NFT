@@ -1,3 +1,4 @@
+import {withBar} from './rating-bar.js';
 import {localTime as when} from './club-time.js';
 import {connectLoanWallet} from './loan-wallet.js';
 import {preference,trainingTeam} from './manager-context.js';
@@ -45,6 +46,7 @@ function update(){
     p.absence?'Unavailable · '+p.absence:'Available for training',roleDraft(p.roleDraft)].filter(Boolean).join(' · ');
   const linked=p.playerId && practiceLinks[$('skill').value];
   if(linked) $('condition').textContent+=' · Related match skills '+linked.map(label).join(', ');
+  withBar($('condition'),p.abilityRange,1000);
   $('other').hidden=!b;
   choices('alternative',(b?.skills??[]).map(s=>[s,skill(s)]));
   const {preview,block}=bookingPreview({team:current(),primary:p,backup:b,skill:$('skill').value,

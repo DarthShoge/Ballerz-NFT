@@ -1,3 +1,4 @@
+import {withBar} from './rating-bar.js';
 import {startFriendly} from './club-workspace.js';
 import {staffPanel} from './assistant.js';
 import {initial,el,link,group,icon,crest,markSeen,isRead} from './club-shell.js';
@@ -69,7 +70,7 @@ function compare(event){
   table.append(head);
   for(const [key,a,b] of [['Speciality',...pair.map(p=>p.profile)],...compareLines(pair,m.club.form.slice(0,5))]){
     const row=el('tr');
-    row.append(el('th',key),el('td',a),el('td',b));table.append(row);
+    row.append(el('th',key),withBar(el('td',a),a),withBar(el('td',b),b));table.append(row);
   }
   const actions=group('buttons');
   if(m.pair[0].starter && m.pair[1].starter===false){
@@ -110,7 +111,7 @@ function lead(){
     for(const p of m.pair){
       const a=link('',squadPath(m.club.id,p.id),'candidate');
       a.append(el('small',p.profile+(p.starter===null?'':p.starter?' · Saved XI':' · Reserve'),'over'),el('b',p.name));
-      for(const r of p.readings)a.append(group('row',el('span',r.name),el('strong',r.range??r.value)));
+      for(const r of p.readings)a.append(group('row',el('span',r.name),withBar(el('strong',r.range??r.value),r.range)));
       pair.append(a);
     }
     panel.append(pair,el('small','Available options by combined skill · Out of 100'));
