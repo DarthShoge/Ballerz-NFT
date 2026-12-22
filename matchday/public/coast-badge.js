@@ -31,14 +31,41 @@ const designs=[
   ['#ffe7b2','#51356f','M31 13h13L32 30h12L21 55l6-20H16z'],
   ['#e1faa6','#1c5239','M26 52V40Q9 43 16 30Q12 22 23 21Q30 5 37 21Q48 22 44 30Q51 43 34 40V52Z']
 ];
-let current=badges[0];
-export function clubBadge(name){
+const outlines={
+  Shield:'M30 2 57 9v28Q54 55 30 66 6 55 3 37V9Z',
+  Round:'M30 6a28 28 0 1 1 0 56 28 28 0 1 1 0-56',
+  Diamond:'M30 1 59 34 30 67 1 34Z',
+  Hexagon:'M30 2 57 18V50L30 66 3 50V18Z'
+};
+export function customCrest(x){
+  const svg=svgBox('0 0 60 68','coast-badge');
+  for(const [scale,colour] of [[1,x.secondary],[.91,x.accent],[.86,x.primary]]){
+    path(svg,outlines[x.shape],colour);
+    svg.lastChild.setAttribute('transform','translate(30 34) scale('+scale+') translate(-30 -34)');
+  }
+  path(svg,designs[x.emblem][2]??'M10 13 30 28 50 13v10L30 39 10 23zm0 18 20 15 20-15v10L30 56 10 41Z',x.secondary);
+  svg.lastChild.setAttribute('fill-rule','evenodd');
+  svg.lastChild.setAttribute('transform','translate(30 29) scale(.58) translate(-30 -34)');
+  const label=document.createElementNS(svg.namespaceURI,'text');
+  label.textContent=x.initials;
+  for(const [k,v] of Object.entries({x:30,y:47,'text-anchor':'middle',fill:x.accent,'font-size':7,'font-weight':900,'font-family':'sans-serif'}))label.setAttribute(k,v);
+  svg.append(label);
+  return svg;
+}
+let current=badges[0],identity;
+export function clubBadge(name,style){
+  identity=style;
   current=badges.includes(name)?name:badges[0];
   for(const node of document.querySelectorAll('.coast-badge[data-club-badge]')){
-    if(node.dataset.clubBadge!==current)node.replaceWith(crest());
+    if(identity || node.dataset.clubBadge!==current)node.replaceWith(crest());
   }
 }
 export function crest(rival,badge=current){
+  if(!rival && arguments.length<2 && identity){
+    const svg=customCrest(identity);
+    svg.dataset.clubBadge='custom';
+    return svg;
+  }
   const svg=svgBox('0 0 60 68','coast-badge');
   const choice=badges.includes(badge)?badge:badges[0];
   if(!rival)svg.dataset.clubBadge=choice;

@@ -1,8 +1,11 @@
+import {features,visitorBadge} from './ground-discovery.js';
+import {editor,profile,matchesClub} from './identity-editor.js';
+import {customCrest} from './coast-badge.js';
 import {friendlyPath,friendlyStatus} from './club-calendar.js';
 import {coachExchange} from './coach-exchange.js';
 import {localTime as date} from './club-time.js';
 import {clubNavigation} from './club-navigation.js';
-import {squadPath} from './squad-links.js';
+import {squadPath,matchesPath} from './squad-links.js';
 import {preference} from './manager-context.js';
 import {leaguePanel} from './league.js';
 import {squadPanel} from './starters.js';
@@ -107,7 +110,7 @@ function sign(c,action,params={}){
           status.prepend(Object.assign(el('a','Play my league'),{href:'/division.html'}),' · ');
       }
     }
-    if(action==='confirm'){
+    if(action==='confirm'||action==='foundClub'){
       const owner=data.clubs.find(item=>item.role==='owner');
       if(owner){
         preference(document.body.dataset.wallet).set(owner.id);
@@ -181,7 +184,8 @@ function naming(c){
       'Your club is not registered yet. To keep this name, wait for a decision in your inbox. If approved, you have 10 minutes to register.'):
       c?'Confirm to update this club. Your squad and club ID stay the same.':'Your club is not registered yet. Sign once more before the reservation expires.'));
     if(!c && h.ticket)box.append(alternative(h));
-    if(!h.ticket)box.append(button(c?'Confirm rename':'Register club',()=>sign(c,'confirm',{name,handle,expires})));
+    if(!h.ticket)box.append(c?button('Confirm rename',()=>sign(c,'confirm',{name,handle,expires})):
+      editor(h,identity=>sign(null,'foundClub',{name,handle,expires,identity})));
     box.append(button('Release name',()=>sign(c,'release',{handle,expires}),true));
     return box;
   }
@@ -203,9 +207,27 @@ function directory(){
   const list=byId('list');
   list.replaceChildren();
   const q=search.value.trim().toLowerCase();
+  if(!q){
+    const followed=data.clubs.filter(c=>c.community?.following);
+    const picks=features(data.clubs);
+    function shortcut(title,c){
+      const a=Object.assign(el('a',c.name),{href:'/stadium.html#'+c.id});
+      const card=el('article',el('small',title),el('div',a),p(c.ground.name+' · Prestige '+c.community.prestige+'/100'));
+      if(c.community.landmark)card.append(el('strong','★ Landmark visitor'));
+      else if(c.ground.id && c.community.prestige>=50)card.append(p('★ Landmark stamp available'));
+      if(c.community.lastCrowd!=null)card.append(p('Last home crowd · '+c.community.lastCrowd.toLocaleString('en-GB')));
+      list.append(card);
+    }
+    for(const c of followed)shortcut('Following · '+visitorBadge(c.community.stamps),c);
+    picks.forEach((c,i)=>shortcut(i?'Discover a quieter ground':'Featured ground',c));
+    if(picks.length || followed.length)list.append(el('h3','All clubs'));
+  }
   for(const c of data.clubs){
-    if(![c,...c.aliases].some(t=>(t.name+' @'+t.handle).toLowerCase().includes(q)))continue;
-    const row=el('article',el('strong',c.name),p('@'+c.handle+' · '+c.role));
+    if(!matchesClub(c,q))continue;
+    const link=el('a',c.name);
+    link.href='#profile-'+c.id;
+    const row=el('article',link,p('@'+c.handle+' · '+c.role));
+    if(c.identity)row.prepend(customCrest(c.identity));
     if(c.aliases.length)row.append(p('Previously '+c.aliases.map(a=>a.name+' @'+a.handle).join(', ')));
     if(c.role!=='owner')row.append(details('Report this name',form('Submit report',params=>sign(c,'report',params),field('Evidence for the reviewer','evidence'))));
     list.append(row);
@@ -231,6 +253,17 @@ function panel(c){
   const owner=c.role==='owner';
   const box=el('section',el('small',c.role+' · @'+c.handle),el('h2',c.name));
   box.id='club-'+c.id;
+  if(c.ground)box.append(el('p',groundLink(c)));
+  if(c.facilities)box.append(el('p',Object.assign(el('a','Coaching and youth facilities'),{href:'/facilities.html#'+c.id})));
+  box.append(Object.assign(el('a','View club profile'),{href:'#profile-'+c.id}));
+  if(owner && !c.frozen){
+    const design=details(c.identity?'Edit club identity':'Design crest and kits');
+    design.ontoggle=()=>{
+      if(design.open && design.childElementCount===1)
+        design.append(editor(c,identity=>sign(c,'styleClub',{identity})));
+    };
+    box.append(design);
+  }
   if(c.invited)box.append(button('Accept '+c.invited+' role',()=>sign(c,'join',{role:c.invited})));
   if(c.pending){
     const t=c.pending;
@@ -331,6 +364,7 @@ async function refresh(message=''){
   if(!data.notices.length)alerts.append(p('No new notices.'));
   alerts.append(button('Refresh office',()=>run(()=>refresh()),true));
   directory();status.textContent=message;
+  displayProfile();
   if(!message && location.hash){
     const target=byId(location.hash.slice(1).split('&')[0]);
     if(target && workspace.parentElement.contains(target)){
@@ -339,6 +373,32 @@ async function refresh(message=''){
     }
   }
 }
+function groundLink(c){
+  const label=c.ground.name+' · '+c.ground.capacity.toLocaleString('en-GB')+' seats';
+  return Object.assign(el('a',(c.role==='owner'?'Manage stadium · ':'Visit stadium · ')+label),
+    {href:'/stadium.html#'+c.id});
+}
+function displayProfile(){
+  byId('club-profile')?.remove();
+  if(!location.hash.startsWith('#profile-')||!data)return;
+  const c=data.clubs.find(item=>'#profile-'+item.id===location.hash);
+  const section=el('section',el('h2','Club profile'));
+  section.id='club-profile';
+  section.append(c?profile(c):p('Club unavailable.'));
+  if(c?.ground)section.append(el('p',groundLink(c)));
+  if(c && !['owner','manager'].includes(c.role)){
+    for(const mine of data.clubs.filter(item=>item.squad?.active && !item.frozen)){
+      const existing=mine.friendlies.some(f=>f.opponent===c.id);
+      const link=el('a',existing?'Review invitations for '+mine.name:'Arrange a friendly as '+mine.name);
+      link.href=matchesPath(mine.id)+'&rival='+encodeURIComponent(c.id);
+      section.append(el('p',link));
+    }
+  }
+  section.append(Object.assign(el('a','Close profile'),{href:'#search'}));
+  workspace.prepend(section);
+  focusSection(section.id);
+}
+addEventListener('hashchange',displayProfile);
 search.oninput=()=>{if(data)directory();};
 run(()=>refresh());
 addEventListener('pageshow',e=>{if(e.persisted)run(()=>refresh());});

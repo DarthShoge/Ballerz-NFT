@@ -66,6 +66,8 @@ export function staffPanel(data,club,work,week){
     }
   };
   panel.append(title,help,duties);
+  if(club.facilities?.staff)panel.append(Object.assign(document.createElement('a'),{
+    href:'/facilities.html?staff#'+club.id,textContent:'Recruit coaches and scouts'}));
   const contract=club.squad.scoutContract;
   if((mode!=='off'||contract) && club.squad.scoutGrade){
     const grade=document.createElement('p');

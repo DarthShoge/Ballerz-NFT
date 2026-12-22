@@ -4,7 +4,7 @@ import {requireClub as check} from './club-names.js';
 
 // One funded pilot per world. SQLite serializes operator transitions with signed sheets.
 // The public projection must never include controller hashes, orders or unpublished sheets.
-export function leagueDesk(db,clock,admission,starters,treasury){
+export function leagueDesk(db,clock,admission,starters,treasury,gates,ground){
   db.exec('CREATE TABLE IF NOT EXISTS league_season(singleton INTEGER PRIMARY KEY CHECK(singleton=1),wake INTEGER,doc TEXT NOT NULL)');
   const read=()=>JSON.parse(db.prepare('SELECT doc FROM league_season').get()?.doc??'null');
   const active=s=>s.games??s.qualifiers;
@@ -33,6 +33,7 @@ export function leagueDesk(db,clock,admission,starters,treasury){
         return assign(s);
       }
       starters.league.assign(g,s);g.live=true;
+      if(!g.neutral)gates.lock(g.id,g.sides[0],ground(g.sides[0]),80);
       g.sides.forEach(c=>busy.add(c));
     }
   }
@@ -61,6 +62,7 @@ export function leagueDesk(db,clock,admission,starters,treasury){
     for(const g of active(s)){
       if(!g.live || g.final || g.kickoff>now)continue;
       const state=starters.league.play(g.id,{id:s.id,exits:s.exits,void:g.void});
+      if(!g.neutral)gates.settle(g.id,state.result);
       g.final={kind:state.result.kind,score:state.result.score,eligible:state.leagueEligible};
       g.live=false;
     }

@@ -1,3 +1,4 @@
+import {matchIdentity} from './club-identity.js';
 import {randomUUID,randomBytes} from 'node:crypto';
 import {requireClub as check} from './club-names.js';
 import {sql} from './store.js';
@@ -5,7 +6,7 @@ import {friendlySetup} from './friendly-ratings.js';
 
 // Called inside the signed office transaction. Only the two clubs see an
 // invitation. Both current squads are read together when the guest accepts.
-export function clubFriendlies(db,club,starters){
+export function clubFriendlies(db,club,starters,ground){
   db.exec(`CREATE TABLE IF NOT EXISTS club_friendlies(
     ticket TEXT PRIMARY KEY,home TEXT NOT NULL,away TEXT NOT NULL,
     hostRev INTEGER NOT NULL,guestRev INTEGER NOT NULL,expires INTEGER NOT NULL,
@@ -56,11 +57,11 @@ export function clubFriendlies(db,club,starters){
     const [home,away]=[other,current].map(c=>{
       const {selection,active,squad,ratings}=starters.friendly(c.id,id);
       check(active);
-      return {selection,ratings,team:{id:c.id,name:c.name,shortName:c.handle.slice(0,3).toUpperCase(),active,squad}};
+      return {selection,ratings,team:{id:c.id,name:c.name,...matchIdentity(c),active,squad}};
     });
     const ids=[...home.team.squad,...away.team.squad].map(x=>x.id);
     check(new Set(ids).size===ids.length,'Check player registrations before kick-off.');
-    create.run(id,JSON.stringify({officeClub:other.id,awayClub:current.id,officeHome:home.team,officeAway:away.team,
+    create.run(id,JSON.stringify({ground:ground(other.id),officeClub:other.id,awayClub:current.id,officeHome:home.team,officeAway:away.team,
       friendlyRatings:friendlySetup(home.ratings,away.ratings),
       officeSelection:home.selection,awaySelection:away.selection,managers:[null,null],invite:null,plans:[null,null],
       result:null,formationVersion:2,matchSeed:randomBytes(4).readUInt32LE()}));

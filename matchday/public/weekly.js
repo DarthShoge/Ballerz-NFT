@@ -143,6 +143,11 @@ async function refresh(message=''){
   if(linked){
     $('teams').value=linked.team.id;
     render(linked.player.mint);
+    const focus=options.get('focus');
+    if(linked.player.skills.includes(focus)){
+      $('skill').value=focus;
+      update();
+    }
     return;
   }
   if(!existing && preferred)$('teams').value=preferred;

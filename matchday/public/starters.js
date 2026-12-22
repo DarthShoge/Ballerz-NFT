@@ -14,6 +14,13 @@ export function squadPanel(c,now,{el,p,button,details,date,sign}){
       withBar(el('span','Ability '+(x.abilityRange?.join('–')??x.ability)),x.abilityRange,1000),' · ',
       withBar(el('span','Potential '+(x.range?.join('–')??'Unscouted')),x.range,1000)));
     if(x.fee)item.append(el('span',bb(x.fee)+' fee · '+bb(x.wage)+' annual wage'));
+    for(const site of [c.facilities?.coaching,c.facilities?.youth]){
+      const plan=site?.plans?.find(p=>p.player===x.id);
+      if(plan){
+        const mentor=t.players.find(p=>p.id===plan.mentor);
+        item.append(el('span','Focus · '+plan.goal+(mentor?' with '+mentor.name:'')));
+      }
+    }
     if(extra)item.append(extra);
     return item;
   }

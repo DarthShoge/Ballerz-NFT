@@ -1,3 +1,4 @@
+import {clinicBooking,staffResult} from './staff-careers.js';
 import {randomUUID} from 'node:crypto';
 import {trainingChoices} from './coast-assistant.js';
 import {abilityReport,freePlayer} from './scout-view.js';
@@ -62,6 +63,7 @@ export function weeklyTraining(db,clock=Date.now){
     db.prepare('INSERT INTO focused_sessions VALUES(?,?,?,?,?,?,?,?,?,?,NULL,?)').run(
       id,p.player,p.mint,week,p.club,order.wallet,p.authority,order.primary.skill,
       order.appointment?JSON.stringify(order):weekMessage(order),room?'reserved':'skipped',now);
+    if(room)clinicBooking(db,order.team,id,p.player,order.primary.skill,now);
   }
   function verify(wallet,origin,order,signature,world){
     const fields=['action','origin','wallet','epoch','team','id','week','expires'];
@@ -132,6 +134,7 @@ export function weeklyTraining(db,clock=Date.now){
     // Replace the single reservation in place under the same write lock.
     const weight=load.weight(p.mint,week);
     progress.apply(p,week,now,{...row,mint:p.mint,skill:target.skill},weight);
+    staffResult(db,team.id,row.id,p,target.skill,week,now);
     db.prepare(`UPDATE focused_sessions SET mint=?,player=?,authority=?,skill=?,status='completed',weight=?
       WHERE id=?`).run(p.mint,p.player,p.authority,target.skill,weight,row.id);
     setNote.run(note,row.id);

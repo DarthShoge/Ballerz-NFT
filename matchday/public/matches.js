@@ -65,6 +65,8 @@ function render({data,club}){
   const candidates=data.clubs.filter(c=>c.id!==club.id && !['owner','manager'].includes(c.role) &&
     !friendlies.some(f=>f.opponent===c.id));
   $('rival').append(new Option('Select a club',''),...candidates.map(c=>new Option(c.name+' · @'+c.handle,c.id)));
+  const rival=params.get('rival');
+  if(candidates.some(c=>c.id===rival))$('rival').value=rival;
   if(!candidates.length){
     $('invite').hidden=true;
     $('invitations').append(el('p','No other clubs available to invite.'));
@@ -94,6 +96,7 @@ function render({data,club}){
   }
   $('status').textContent='';
   $('content').hidden=false;
+  if(rival)($('rival').value?$('rival'):$('invitations')).scrollIntoView({block:'center'});
 }
 addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
 addEventListener('hashchange',()=>location.reload());

@@ -959,7 +959,8 @@ test('pending manager can keep a review or replace it and resume the same club a
   await link('First team').waitFor();
   assert.equal(current().id,club.id);
   assert.equal(saved().clubs.filter(c=>c.role==='owner').length,1);
-  assert.deepEqual(signed.map(o=>o.action),['replaceReservation','confirm','squadFree']);
+  assert.deepEqual(signed.map(o=>o.action),['replaceReservation','foundClub','squadFree']);
+  assert.deepEqual(current().identity,signed[1].params.identity);
   await fit();
 });
 

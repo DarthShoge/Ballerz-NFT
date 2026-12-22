@@ -59,6 +59,7 @@ export function openStore(filename,clock=Date.now) {
         const home=office.team(state.officeClub,wallet,true);
         if(!home || state.schedule || !state.computerAway)return false;
         const {selection,ratings,...squad}=office.starters.friendly(state.officeClub,id);
+        state.ground=office.ground(state.officeClub);
         state.officeHome={id:state.officeClub,...home,...squad};
         if(selection)state.officeSelection=selection;
         // Scale new AI practice fixtures only. Keep the
@@ -106,7 +107,7 @@ export function openStore(filename,clock=Date.now) {
           const prior=read.get(id);
           if(!prior || prior.version!==version){db.exec('ROLLBACK');return false;}
           const old=JSON.parse(prior.state);
-          if(old.result || old.schedule || old.officeClub!==state.officeClub || old.awayClub!==state.awayClub ||
+          if(!isDeepStrictEqual(old.ground,state.ground) || old.result || old.schedule || old.officeClub!==state.officeClub || old.awayClub!==state.awayClub ||
             (old.officeHome?.active && (!isDeepStrictEqual(old.plans,state.plans) || old.matchSeed!==state.matchSeed)) ||
             !isDeepStrictEqual(old.computerRoster,state.computerRoster) ||
             !isDeepStrictEqual(old.officeHome,state.officeHome) || !isDeepStrictEqual(old.officeAway,state.officeAway) ||
